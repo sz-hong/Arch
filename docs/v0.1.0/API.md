@@ -10,6 +10,10 @@ Studio 透過 Tauri 的受限命令呼叫原生端，原生端連到本機 Core�
 
 請求欄位為 v、id、method、params。成功回應含 v、id、result，失敗含 v、id、error，兩者互斥。事件以 v、event、seq、run_id、at、data 傳送。命令可並行，依 id 配對，事件與回應可交錯。未知版本、方法及未宣告的命令參數均拒絕，客戶端可忽略新增的回應欄位。變更既有欄位意義須升主版本。
 
+## Actor 與客戶端的界線
+
+Studio 沿用 run.start、run.cancel 與事件訂閱。Core 由已授權的 Session 解析 Agent，客戶端不持有 Actor 位址。run.start 成功代表已持久受理，實際派送進度另查事件。若回覆途中斷線，沿用原 id 重送並以 run.get 取得最新狀態。內部信箱容量及 Actor 重建不改變公開協議。
+
 ## 命令目錄
 
 下表欄位預設必填。ID、文字、時間使用字串，問號表示選填。清單共用 cursor? 與 limit?，預設 20、上限 100，回傳 items 和 next_cursor，末頁為 null。游標綁定範圍與排序，不能當作授權。

@@ -10,7 +10,7 @@ flowchart LR
     Shell <-->|本機 IPC| Core[Arch Core]
     Core --> Policy[權限與資源檢查]
     Core --> Store[(SQLite)]
-    Core --> Run[單一 Agent Runtime]
+    Core --> Run[總經理 Actor 與 Run Task]
     Run --> GW[Model Gateway]
     GW --> Mock[離線模擬器]
     GW -->|HTTPS| Provider[已核准的模型端點]
