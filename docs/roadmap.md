@@ -32,19 +32,9 @@
 6. **長期演進**　動態聘用與歸檔、知識審查、模型路由、角色評估、從檢查點分支重試。新版 Prompt 或 Skill 經回歸評估及審核後再發布，保留回滾能力。
 7. **自主維護**　以[Arch 內部專案](self-maintenance.md)演練從發現問題到交付候選版本，確認正式發布受 Owner 控制。
 
-## 技術候選
+## 平台與技術選型
 
-先評估本機優先、可自行部署的 TypeScript 模組化單體。下表供選型比較，尚未安裝依賴。
-
-| 範圍 | 候選 |
-| --- | --- |
-| 介面 | Next.js、React Flow、Tailwind CSS、shadcn/ui，桌面版可評估 Tauri |
-| API 與執行 | Fastify 或 NestJS、Zod、SSE 或 WebSocket、自建 Agent Runtime |
-| 模型與外部工具 | Vercel AI SDK 或 LiteLLM、MCP TypeScript SDK，跨系統協作可評估 A2A |
-| 儲存與檢索 | PostgreSQL、pgvector、Git、MinIO 或 S3 |
-| 背景工作 | Redis + BullMQ，長時間工作流程可評估 Temporal |
-| 隔離與治理 | Git worktree、Docker、Casbin 或 OPA |
-| 追蹤與開發 | OpenTelemetry、Langfuse、pnpm、Turborepo |
+桌面版採用 Tauri + React，優先降低整體記憶體占用。建議先以 Rust 實作 Core 與 Worker、TypeScript 實作介面，單機以 SQLite 起步。詳見[技術提案與記憶體量測計畫](platform.md)。尚未安裝依賴。
 
 可優先研究 Paperclip 的組織治理、MetaGPT 的角色流程、OpenCode 的模型工具整合與 LangGraph 的狀態恢復。採用前需查核版本、維護情況與授權。
 
@@ -53,5 +43,6 @@
 - 同專案跨部門提出修復請求後，誰能承諾工期、分配預算及調整優先序？
 - 同一角色參與多個專案時，哪些經驗可共用？哪些資料必須永久限定在原專案？
 - 哪些金額、風險或產品範圍變更達到[重大決策](decisions.md)門檻？
-- [IDE 式工作台](workbench.md)優先採用桌面版或網頁版？優先支援哪些模型 API？
+- 開源核心採用哪種授權？哪些進階功能商業化？
+- 優先支援哪些模型 API？
 - 是否正式採用 [Arch 名稱與英文全稱](../README.md)？

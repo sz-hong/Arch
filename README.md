@@ -4,6 +4,7 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 > 目前處於設計階段。以下文件記錄產品構想與提案，尚未實作執行引擎。
 
+- [桌面架構與開源核心](docs/platform.md) 說明 Tauri + React、記憶體量測與商業功能分界提案。
 - [Arch 自主開發與維護](docs/self-maintenance.md) 說明內部研發、隔離驗證、獨立監察與 Owner 發布權。
 - [混合工作環境與人機協作](docs/workspaces.md) 說明工作區配置、結對開發與依任務選擇開發方法。
 - [動態通訊與跨部門會議](docs/communication.md) 說明部門與專案通訊、Owner 直接對話和臨時召集。
