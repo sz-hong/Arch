@@ -2,7 +2,7 @@
 
 ## 已確認的方向
 
-採用 IDE 與 Coding Agent 的互動方式。使用者可從圖形介面自行新增 Skill、連接 MCP Server，日常仍可只跟總經理對話。以下版面與操作流程為設計提案。
+採用[Arch 自有品牌](UI_DESIGN.md)，結合 Cursor、Windsurf 的 AI 協作方式與 Linear 的資訊層次。使用者可從圖形介面自行新增 Skill、連接 MCP Server，日常仍可只跟總經理對話。以下版面與操作流程為設計提案。
 
 ## 工作區
 

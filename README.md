@@ -15,6 +15,7 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 - [主動探索與產品立案](docs/autonomy.md) 說明背景檢視、長期目標追蹤與新產品提案流程。
 - [自主培養與能力傳承](docs/training.md) 說明新成員如何入職、補足能力缺口與交接技能。
 - [單一公司、多專案與混合部署](docs/projects.md) 說明部門模板、總經理調度及跨專案派任。
+- [Studio 介面設計](docs/UI_DESIGN.md) 整理 Arch 的品牌方向與公司總覽、開發、驗收之間的操作流程。
 - [IDE 式工作台](docs/workbench.md) 說明如何透過介面新增 Skill、連接 MCP Server 與管理授權。
 - [組織與學習](docs/organization.md) 記錄混合型自主組織的方向，以及如何驗證跨部門學習成效。
 - [架構草案](docs/architecture.md) 說明組織、任務、通訊、上下文與權限如何一起運作。
