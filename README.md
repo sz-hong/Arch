@@ -13,6 +13,8 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 | [系統架構](docs/v0.1.0/ARCHITECTURE.md) · [Studio](docs/v0.1.0/STUDIO.md) | [版本路線](docs/v0.1.0/ROADMAP.md) · [驗收矩陣](docs/v0.1.0/ACCEPTANCE.md) |
 | [資料庫](docs/v0.1.0/DATABASE.md) · [API Protocol](docs/v0.1.0/API.md) · [Agent Runtime](docs/v0.1.0/RUNTIME.md) | [安全設計](SECURITY.md) · [開發指南](CONTRIBUTING.md) · [Agent 指引](AGENTS.md) |
 
+[公司資料匯出、匯入、備份與遷移](docs/v0.1.0/PORTABILITY.md) 說明整間公司的資料範圍、還原與跨機交接設計。
+
 ## 全產品主題文件
 
 - [桌面架構與開源核心](docs/platform.md) 說明 Rust 與 TypeScript 分工、三平台支援目標、自適應資源管理及商業功能分界提案。

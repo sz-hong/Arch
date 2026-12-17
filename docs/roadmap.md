@@ -36,7 +36,7 @@
 
 ## 平台與技術選型
 
-Windows、macOS 與 Linux 同列首波支援目標。Core 與 Worker 採用 Rust，桌面版採用 Tauri、React 與 TypeScript。第一階段即驗證自適應調度和手動上限。單機儲存建議先評估 SQLite。詳見[平台決策與驗收計畫](platform.md)。尚未安裝依賴。
+Windows、macOS 與 Linux 同列首波支援目標。Core 與 Worker 採用 Rust，桌面版採用 Tauri、React 與 TypeScript。第一階段即驗證自適應調度和手動上限。採用混合儲存，首版以單一 SQLite 為核心，支援[公司資料備份與遷移](v0.1.0/PORTABILITY.md)。詳見[平台決策與驗收計畫](platform.md)。尚未安裝依賴。
 
 可優先研究 Paperclip 的組織治理、MetaGPT 的角色流程、OpenCode 的模型工具整合與 LangGraph 的狀態恢復。採用前需查核版本、維護情況與授權。
 
