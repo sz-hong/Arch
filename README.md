@@ -4,6 +4,17 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 > 目前處於設計階段。以下文件記錄產品構想與提案，尚未實作執行引擎。
 
+## v0.1.0 開發入口
+
+**[架構與開發手冊](docs/v0.1.0/README.md)** 整理首版範圍、三平台桌面架構與開發順序。Arch 目前為暫名。首版以一名總經理的完整工作流程為目標，五角色協作是後續里程碑。
+
+| 設計與實作 | 驗證與治理 |
+| --- | --- |
+| [系統架構](docs/v0.1.0/ARCHITECTURE.md) · [Studio](docs/v0.1.0/STUDIO.md) | [版本路線](docs/v0.1.0/ROADMAP.md) · [驗收矩陣](docs/v0.1.0/ACCEPTANCE.md) |
+| [資料庫](docs/v0.1.0/DATABASE.md) · [API Protocol](docs/v0.1.0/API.md) · [Agent Runtime](docs/v0.1.0/RUNTIME.md) | [安全設計](SECURITY.md) · [開發指南](CONTRIBUTING.md) · [Agent 指引](AGENTS.md) |
+
+## 全產品主題文件
+
 - [桌面架構與開源核心](docs/platform.md) 說明 Rust 與 TypeScript 分工、三平台支援目標、自適應資源管理及商業功能分界提案。
 - [Arch 自主開發與維護](docs/self-maintenance.md) 說明內部研發、隔離驗證、獨立監察與 Owner 發布權。
 - [混合工作環境與人機協作](docs/workspaces.md) 說明工作區配置、結對開發與依任務選擇開發方法。
