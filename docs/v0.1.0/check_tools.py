@@ -59,6 +59,39 @@ def decide(intent, grant, *, pending=False, now=10, local=None):
     return "allow" if grant.publish_hash == digest(intent) else "deny"
 
 
+def select_sandbox(workload, allowed, required, verified):
+    """Synthetic capabilities of one available instance per backend."""
+    preferences = {
+        "native": ("os", "container", "vm"),
+        "module": ("wasm",),
+        "untrusted": ("container", "vm"),
+        "desktop": ("os", "vm"),
+    }
+    for backend in preferences.get(workload, ()):
+        if backend in allowed and backend in verified and required <= verified[backend]:
+            return backend
+    return None
+
+
+def check_sandbox():
+    limits = {"memory", "timeout"}
+    verified = {"os": limits, "container": limits | {"mounts"},
+                "vm": limits | {"mounts", "guest_kernel"},
+                "wasm": limits | {"host_imports"}}
+    allowed = set(verified)
+    assert select_sandbox("native", allowed, limits, verified) == "os"
+    assert select_sandbox("module", allowed, limits | {"host_imports"}, verified) == "wasm"
+    assert select_sandbox("native", allowed, limits | {"mounts"}, verified) == "container"
+    assert select_sandbox("untrusted", allowed, limits | {"guest_kernel"}, verified) == "vm"
+    assert select_sandbox("untrusted", {"container"}, {"guest_kernel"}, verified) is None
+    assert select_sandbox("native", allowed, {"guest_kernel", "host_imports"}, verified) is None
+    assert select_sandbox("module", allowed - {"wasm"}, limits, verified) is None
+    assert select_sandbox("desktop", allowed, {"window_scope"}, verified) is None
+    assert select_sandbox("native", allowed, limits, {}) is None
+    assert select_sandbox("unknown", allowed, limits, verified) is None
+    print("Sandbox selection OK (10 synthetic cases)")
+
+
 def check_policy():
     op = Intent()
     grant = Grant(publish_hash=digest(op))
@@ -135,6 +168,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--postgres", action="store_true")
     args = parser.parse_args()
+    check_sandbox()
     check_policy()
     if args.postgres:
         from check import temporary_cluster
