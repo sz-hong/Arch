@@ -48,6 +48,26 @@ def pack(scope, mandatory, recent, *, window=8192, output=1024, margin=256,
     return list(reversed(chosen)), space
 
 
+def select_optional(scope, ranked, quotas):
+    """Pre-ranked independent fragments, after reserving mandatory tokens."""
+    left = dict(quotas)
+    selected, deferred = [], []
+    for category, block in ranked:
+        if not permitted(block, scope):
+            continue
+        if block.tokens <= left[category]:
+            selected.append(block)
+            left[category] -= block.tokens
+        else:
+            deferred.append(block)
+    spare = sum(left.values())
+    for block in deferred:
+        if block.tokens <= spare:
+            selected.append(block)
+            spare -= block.tokens
+    return selected, spare
+
+
 def should_summarize(cost, savings_per_call, future_calls, available):
     return (cost is not None and 0 <= cost <= available
             and savings_per_call > 0 and future_calls > 0
@@ -128,6 +148,18 @@ def check():
             pass
         else:
             raise AssertionError("unsafe required input")
+    quotas = {"tests": 3000, "code": 2000}
+    tests = replace(note, tokens=800)
+    code = replace(log, tokens=4200)
+    ranked = [("tests", tests), ("code", code)]
+    assert select_optional(scope, ranked, quotas) == ([tests, code], 0)
+    overflow = [("code", replace(log, tokens=4201)), ("code", summary)]
+    assert select_optional(scope, ranked[:1] + overflow, quotas) == ([tests, summary], 4000)
+    assert select_optional(revoked, ranked + [("code", summary)], quotas) == ([tests], 4200)
+    # Revalidate a previously assembled prefix before either cache can reuse it.
+    prefix = [goal, summary]
+    assert all(permitted(b, scope) for b in prefix)
+    assert not all(permitted(b, revoked) for b in prefix)
     assert not should_summarize(30, 10, 3, 100)
     assert not should_summarize(30, 10, 4, 29)
     assert should_summarize(30, 10, 4, 30)
