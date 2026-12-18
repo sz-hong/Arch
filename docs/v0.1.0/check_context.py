@@ -75,12 +75,26 @@ def paths(start, scope, adjacency, hops=2, fanout=8, limit=32):
     return seen
 
 
+def seed_routes(local_ready, vector_ready, model_key, index_key):
+    """Graph entry points. Keys include model revision and preprocessing."""
+    routes = {"id", "keyword"}
+    if local_ready and vector_ready and model_key and model_key == index_key:
+        routes.add("local_vector")
+    return routes
+
+
 def check_graph():
     graph = {"test": [("verified", "decision")],
              "decision": [("loop", "test"), ("used", "release")],
              "release": [("next", "other")]}
     scope = Scope("A", "chat", frozenset({"test", "verified", "decision", "loop",
                                            "used", "release", "next", "other"}))
+    key = ("v1", "norm1", 384)
+    assert seed_routes(True, True, key, key) == {"id", "keyword", "local_vector"}
+    for local, vector, index in [(False, True, key), (True, False, key),
+                                 (True, True, ("v2", "norm1", 384)),
+                                 (True, True, ("v1", "norm2", 384))]:
+        assert seed_routes(local, vector, key, index) == {"id", "keyword"}
     result = paths("test", scope, graph)
     assert result["release"] == (("verified", "decision"), ("used", "release"))
     assert len(result) == 3 and "other" not in result
@@ -89,7 +103,7 @@ def check_graph():
     for ref in ("test", "verified", "decision", "used", "release"):
         revoked = replace(scope, allowed=scope.allowed - {ref})
         assert "release" not in paths("test", revoked, graph)
-    print("Graph examples OK (two hops, cycle, caps, node and edge revocation)")
+    print("Graph examples OK (local-only fallback, two hops, cycle, caps, node and edge revocation)")
 
 
 def check():

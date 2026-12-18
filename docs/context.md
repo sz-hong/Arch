@@ -33,7 +33,7 @@ Arch 採用策略 D。Context Engine 依任務、進度、可用 Token 與模型
 
 ## Context Engine 八個模組的協作契約
 
-首版沿用[單輪執行](v0.1.0/RUNTIME.md)，只取同專案、同 Session 已完成的完整輪次，不額外摘要或檢索長期記憶。後續工具階段加入動態上下文，記憶階段接入 [RAG 與 GraphRAG](memory.md#rag-與-graphrag-儲存及檢索提案)。以下為分階段工程提案。
+首版沿用[單輪執行](v0.1.0/RUNTIME.md)，只取同專案、同 Session 已完成的完整輪次，不額外摘要或檢索長期記憶。後續工具階段加入動態上下文，記憶階段接入 [GraphRAG 與本地 Embedding](memory.md#graphrag-儲存與檢索)。以下為分階段工程提案。
 
 | 模組 | 工作與產出 |
 | --- | --- |

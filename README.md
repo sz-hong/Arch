@@ -21,7 +21,7 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 - [Arch 自主開發與維護](docs/self-maintenance.md) 說明內部研發、隔離驗證、獨立監察與 Owner 發布權。
 - [混合工作環境與人機協作](docs/workspaces.md) 說明工作區配置、結對開發與依任務選擇開發方法。
 - [動態通訊與跨部門會議](docs/communication.md) 說明部門與專案通訊、Owner 直接對話和臨時召集。
-- [動態上下文管理](docs/context.md) 說明 Token 預算、快取、分支及恢復，並銜接 [RAG 與 GraphRAG](docs/memory.md)。
+- [動態上下文管理](docs/context.md) 說明 Token 預算、快取、分支及恢復，並銜接 [GraphRAG 與本地 Embedding](docs/memory.md)。
 - [混合記憶架構](docs/memory.md) 說明摘要、歷史檢索、知識圖譜與記憶強度如何協作。
 - [獨立監察部門](docs/oversight.md) 直屬 Owner，監察總經理及所有營運部門。
 - [Planning Engine](docs/v0.1.0/PLANNING.md) 說明分層委派、任務依賴、模板重用與局部重規劃。

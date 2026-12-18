@@ -21,7 +21,7 @@ Arch 讓一位 Owner 經營一間可同時推進多個產品的 AI 公司。日�
 | 這次要交付什麼、如何驗收 | 本頁與[驗收矩陣](ACCEPTANCE.md) |
 | 系統怎麼分工、日後如何增加部門 | [架構與決策](ARCHITECTURE.md) |
 | 如何分工、重用計畫與局部重規劃 | [Planning Engine](PLANNING.md) |
-| 長期資料如何進入模型視窗 | [Context Engine](../context.md) 與 [RAG、GraphRAG](../memory.md) |
+| 長期資料如何進入模型視窗 | [Context Engine](../context.md) 與 [GraphRAG 與本地 Embedding](../memory.md) |
 | 如何選擇下一步、控制模型成本與核對外部操作 | [Agent Harness 架構與執行提案](HARNESS.md) |
 | 一次工作如何啟動、取消、恢復 | [Runtime](RUNTIME.md) |
 | 前後端如何並行開發 | [介面契約](API.md)與[互動流程](STUDIO.md) |
@@ -56,7 +56,7 @@ Arch 讓一位 Owner 經營一間可同時推進多個產品的 AI 公司。日�
 
 ## 開發前保留的選項
 
-- [公司資料匯出、匯入、備份與遷移](PORTABILITY.md)的格式、排程與保留政策待定。搜尋與向量擴充、佇列及 WASM 引擎依量測選型。
+- [公司資料匯出、匯入、備份與遷移](PORTABILITY.md)的格式、排程與保留政策待定。向量索引參數、本地 Embedding 模型、佇列及 WASM 引擎依量測選型。
 - 首個相容端點提案採 Chat Completions 文字子集。實際服務、模型、費率來源與支援清單待整合驗證。
 - 最低作業系統版本、資源預設值、資料保存期限、發布簽章及通路尚未決定。
 - Open Core 已確認。正式名稱、英文全稱、開源授權與付費分界仍待 Owner 決定。此文件未授予軟體授權。
