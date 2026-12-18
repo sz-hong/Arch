@@ -16,6 +16,8 @@ python3 -B docs/v0.1.0/check_context.py --postgres
 git diff --check
 ```
 
+另可在隔離的 Python 環境安裝 onnx、onnxruntime 與 numpy，再執行 `python3 docs/v0.1.0/check_embedding_worker.py`。此實驗只在子程序載入 CPU 推理引擎，使用合成模型，無須下載 BGE-M3。批次上限 3 筆及閒置 0.5 秒僅供驗證。
+
 ## 建議的開發環境
 
 - Rust stable、Cargo、Node.js LTS、pnpm 與 Git。建立骨架時提交工具鏈版本、Cargo.lock 和前端鎖檔，CI 與本機一致。
