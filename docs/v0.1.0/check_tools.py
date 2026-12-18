@@ -28,20 +28,27 @@ class Grant:
     isolated: bool = True
     publish: bool = True
     target: str = "release-A"
-    approver: str = "owner"
+    expires: int = 20
+    publish_hash: str = ""
+    local_window: str = ""
 
 
 def digest(intent):
     return sha256(json.dumps(asdict(intent), sort_keys=True).encode()).hexdigest()
 
 
-def decide(intent, grant, approval=None, *, pending=False, now=10):
-    if (not grant.active or grant.frozen or not grant.isolated
+def decide(intent, grant, *, pending=False, now=10, local=None):
+    if (now >= grant.expires or not grant.active or grant.frozen or not grant.isolated
             or (intent.project, intent.subject) != (grant.project, grant.subject)):
         return "deny"
     # The fixture maps registered operations to effects, never trusting model labels.
     if intent.target != grant.target or intent.adapter not in {"mcp", "browser", "desktop", "shell"}:
         return "deny"
+    if local is not None:
+        window, focused, epoch, current_epoch, owner_control = local
+        if (intent.adapter != "desktop" or not grant.local_window or window != grant.local_window
+                or not focused or epoch != current_epoch or owner_control):
+            return "deny"
     if intent.capability == "release.receipt":
         return "allow"
     if intent.capability != "release.publish" or not grant.publish:
@@ -49,33 +56,36 @@ def decide(intent, grant, approval=None, *, pending=False, now=10):
     # pending refers to the same target and artifact across adapters.
     if pending:
         return "reconcile"
-    if approval is None:
-        return "wait"
-    approved_hash, approver, expires = approval
-    if (approver != grant.approver or approver == intent.subject
-            or now >= expires or approved_hash != digest(intent)):
-        return "deny"
-    return "allow"
+    return "allow" if grant.publish_hash == digest(intent) else "deny"
 
 
 def check_policy():
-    op, grant = Intent(), Grant()
-    approval = (digest(op), "owner", 20)
-    assert decide(op, grant) == "wait"
-    assert decide(op, grant, approval) == "allow"
-    assert decide(op, grant, approval, now=20) == "deny"
-    assert decide(op, grant, (digest(op), op.subject, 20)) == "deny"
+    op = Intent()
+    grant = Grant(publish_hash=digest(op))
+    assert decide(op, Grant()) == "deny"
+    assert decide(op, grant) == "allow"
+    assert decide(op, grant, now=20) == "deny"
+    desktop = replace(op, adapter="desktop", capability="release.receipt")
+    live = ("window-A", True, 2, 2, False)
+    assert decide(desktop, grant, local=live) == "deny"
+    shared = replace(grant, local_window="window-A")
+    assert decide(desktop, shared, local=live) == "allow"
+    for invalid in [("window-B", True, 2, 2, False), ("window-A", False, 2, 2, False),
+                    ("window-A", True, 2, 3, False), ("window-A", True, 2, 2, True)]:
+        assert decide(desktop, shared, local=invalid) == "deny"
     for change in (dict(active=False), dict(frozen=True), dict(isolated=False),
                    dict(project="p2"), dict(subject="other")):
-        assert decide(op, replace(grant, **change), approval) == "deny"
+        assert decide(op, replace(grant, **change)) == "deny"
     for field in ("target", "artifact", "schema", "operation", "adapter", "capability"):
-        assert decide(replace(op, **{field: "changed"}), grant, approval) == "deny"
+        assert decide(replace(op, **{field: "changed"}), grant) == "deny"
     for adapter in ("mcp", "browser", "desktop", "shell"):
         alternate = replace(op, operation="op2", adapter=adapter)
+        receipt = replace(alternate, capability="release.receipt")
+        assert decide(receipt, replace(grant, isolated=False)) == "deny"
         assert decide(alternate, replace(grant, publish=False)) == "deny"
         assert decide(alternate, grant, pending=True) == "reconcile"
         assert decide(replace(alternate, capability="release.receipt"), grant, pending=True) == "allow"
-    print("Tool examples OK (scope, freeze, expiry, changed intent, pending publication)")
+    print("Tool examples OK (sandbox, desktop takeover, scope, freeze, expiry, changed intent, pending publication)")
 
 
 def check_postgres(connect):

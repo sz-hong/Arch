@@ -95,7 +95,7 @@ flowchart TD
 {"kind":"tool","capability":"price.normalize","version":"1.3.0","args":{"input_ref":"quote-7","period":"month"}}
 ```
 
-Core 逐項驗證 [Registry](../capabilities.md) 綁定及依賴、參數 Schema、資源範圍、Sandbox、網路、輸出大小及授權。核准綁定操作、參數雜湊、主體、專案、版本及期限，任何一項變更須重新判定。明確禁止時不得改用其他工具規避。輸出視為不可信資料，截取必要部分並保留完整受控引用。MCP 及外接 Agent 同樣受限。
+Core 逐項驗證 [Registry](../capabilities.md) 綁定及依賴、參數 Schema、資源範圍、Sandbox、網路、輸出大小及授權。工具缺權即拒絕，不逐級送審。預授權比對操作、參數雜湊、主體、專案、版本及期限，任何一項變更須重新判定。明確禁止時不得改用其他工具規避。輸出視為不可信資料，截取必要部分並保留完整受控引用。MCP 及外接 Agent 同樣受限。
 
 ## 持久化與恢復
 

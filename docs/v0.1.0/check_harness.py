@@ -35,7 +35,7 @@ def decide(s):
     if s.remaining_steps <= 0 or s.stalled:
         return "escalate"
     if s.approval != "valid":
-        return "wait_approval" if s.approval == "required" else "reject"
+        return "wait_approval" if s.action != "tool" and s.approval == "required" else "reject"
     if s.action not in {"model", "tool", "local"}:
         return "reject"
     if s.action == "model" and s.calls_left <= 0:
@@ -102,7 +102,7 @@ def check():
         ({"operation": "observed", "evidence": "pass"}, "record_success"),
         ({"stalled": True}, "escalate"),
         ({"remaining_steps": 0}, "escalate"),
-        ({"approval": "required", "action": "tool"}, "wait_approval"),
+        ({"approval": "required", "action": "tool"}, "reject"),
         ({"approval": "expired", "action": "tool"}, "reject"),
         ({"calls_left": 0}, "call_limit"),
         ({"available": 69}, "budget_limit"),
