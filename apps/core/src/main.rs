@@ -1,11 +1,27 @@
-//! Developer probe only. No listener or business commands.
+//! Single-owner local service and native diagnostics.
 use arch_protocol::{hello, read_frame, write_frame};
 use std::io;
 
-fn main() -> io::Result<()> {
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> io::Result<()> {
     let paused = arch_runtime::is_paused(&arch_adapters::Offline);
     let version = env!("CARGO_PKG_VERSION");
     match std::env::args().nth(1).as_deref() {
+        Some("--serve") => {
+            let dir = arch_ipc::directory()?;
+            tokio::select! {
+                result = arch_ipc::serve(&dir, version, paused) => result,
+                result = tokio::signal::ctrl_c() => result,
+            }
+        }
+        Some("--connect") => {
+            let hello =
+                arch_ipc::handshake(&arch_ipc::directory()?, &[arch_protocol::VERSION]).await?;
+            serde_json::to_writer(io::stdout().lock(), &hello)?;
+            println!();
+            Ok(())
+        }
+        Some("--stop") => arch_ipc::shutdown(&arch_ipc::directory()?).await,
         Some("--probe") => {
             let request = include_bytes!("../../../packages/protocol/hello.json");
             let reply = hello(request, version, paused)?;
@@ -19,7 +35,7 @@ fn main() -> io::Result<()> {
         }
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "use --probe or --stdio-once",
+            "use --serve, --connect, --stop, --probe or --stdio-once",
         )),
     }
 }

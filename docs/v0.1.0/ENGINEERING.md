@@ -4,7 +4,9 @@
 
 ## 可執行範圍
 
-目前能建置桌面外殼、檢視離線握手資料、啟動一次性 Core 探針。探針固定回報 paused=true 與空能力清單，不讀取公司資料、不開網路、不呼叫模型。Studio 顯示的初始回應來自測試檔。Tauri 只提供 protocol_version，回傳桌面端編譯時的協議版本。正式背景服務與桌面連線留在 A01。
+01-B 已提供獨立 Core 與受驗證的本機握手。Tauri 只開放無參數的 core_hello，從同目錄啟動或重用 arch-core。Studio 顯示最後一次握手時間及版本，可手動重連。瀏覽器版保留離線測試資料。Core 固定回報 paused=true 與空能力清單，尚未連接資料庫、排程器或模型。
+
+每個帳號的 .arch-ipc 目錄使用 core.lock 排他鎖。只有持鎖者能更新 session.key、清理殘留 socket 與建立監聽。關閉時先釋放監聽與金鑰，再釋放鎖。鎖檔保留以維持相同檔案身分。程序異常結束後由作業系統釋放鎖，下次啟動輪替金鑰。多個桌面程序同時啟動時，失去鎖競爭的 Core 退出，桌面重試連接既有服務。
 
 ## 編譯依賴
 
@@ -15,6 +17,9 @@ flowchart LR
   Studio[apps/studio] --> TS[packages/protocol]
   Desktop[apps/desktop] --> Protocol[crates/protocol]
   Core[apps/core] --> Protocol
+  Desktop --> IPC[crates/ipc]
+  Core --> IPC
+  IPC --> Protocol
   Core --> Runtime[crates/runtime]
   Core --> Adapters[crates/adapters]
   Adapters --> Runtime
@@ -28,8 +33,9 @@ flowchart LR
 | arch-runtime | 定義 ServiceControl，讀取暫停狀態 | Tokio 排程、取消與恢復。由此定義儲存、模型、時間及資源介面 |
 | arch-adapters | Offline 提供固定狀態 | 按 postgres、mock、gateway、vault、resources 分模組實作介面。由 Core 選擇實作 |
 | arch-protocol | 版本、幀讀寫、system.hello 輸入及結果 | 新命令的資料結構與錯誤映射。保持獨立於 Tauri、資料庫與業務狀態 |
-| arch-core | 組合 Runtime、Adapter 與協議 | 程序生命週期、排他鎖、IPC 驗證、將命令轉為應用操作 |
-| arch-desktop | Tauri 2 入口與受限命令 | 啟動或連接 Core、原生憑證輸入與事件橋接。避免直接連資料庫 |
+| arch-ipc | 單例鎖、對端身分、連線驗證及握手 | 維持驗證後的長連線與事件流 |
+| arch-core | 啟停本機服務、組合 Runtime 與 Adapter | 持鎖後初始化儲存，將命令轉為應用操作 |
+| arch-desktop | Tauri 2 入口與受限握手、啟動或連接 Core | 原生憑證輸入與事件橋接。避免直接連資料庫 |
 | @arch/protocol | 共用 JSON 範例與 TypeScript 執行期解碼 | 擴充命令時加入契約產生流程，現階段以雙端測試驗證手寫解碼 |
 | @arch/studio | React 協議檢查畫面 | 依功能拆分專案、對話與呼叫檢視。集中桌面呼叫與事件訂閱 |
 
@@ -44,6 +50,6 @@ Cargo 預設成員排除桌面端，無 WebView 的環境也能跑 Core 測試�
 
 ## 接續順序
 
-1. 完成 A01。Core 加入單例鎖與受驗證的本機傳輸，桌面橋接先只開放握手。用雙視窗、錯誤版本及重連驗證。
+1. 補齊 A01 三平台實機雙視窗測試。以錯誤版本及重連檢查畫面與程序數。
 2. A02、A09 建立 PostgreSQL 生命週期與首版遷移。先核對 schema.sql，再建立正式遷移來源，避免維護兩份獨立 DDL。
 3. A03–A07 串起 mock、取消、恢復、對帳與專案隔離。A08 才串真實模型。A10 另驗證三平台視窗、輸入法及記憶體。

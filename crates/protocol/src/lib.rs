@@ -105,3 +105,9 @@ pub fn write_frame(mut output: impl Write, reply: &Reply) -> io::Result<()> {
     output.write_all(&(data.len() as u32).to_be_bytes())?;
     output.write_all(&data)
 }
+
+impl Reply {
+    pub fn is_success(&self) -> bool {
+        matches!(self.body, Body::Result { .. })
+    }
+}

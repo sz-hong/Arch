@@ -12,6 +12,15 @@ Studio 透過 Tauri 的受限命令呼叫原生端，原生端連到本機 Core�
 
 請求欄位為 v、id、method、params。成功回應含 v、id、result，失敗含 v、id、error，兩者互斥。事件以 v、event、seq、run_id、at、data 傳送。命令可並行，依 id 配對，事件與回應可交錯。未知版本、方法及未宣告的命令參數均拒絕，客戶端可忽略新增的回應欄位。變更既有欄位意義須升主版本。
 
+### 01-B 本機認證與握手
+
+目前只實作一次性握手及原生 CLI 停止服務。後續業務命令、長連線與事件回放仍為草案。
+
+1. Linux 與 macOS 使用私有目錄下的 core.sock，核對對端有效 UID。Windows 使用拒絕遠端連線的 named pipe，DACL 限當前使用者，雙方檢查對端程序的帳號 SID。
+2. 每次 Core 啟動產生 32 bytes 隨機金鑰，以目前帳號專用檔案保存。每條連線在 JSON 幀之前，雙方各寫出 32 bytes 隨機數，再讀取對端隨機數。雙方各寫出 32 bytes HMAC-SHA256，再驗證對端證明。輸入依序為發送方 ASCII 字串 server 或 client、伺服端隨機數、客戶端隨機數。金鑰不經線路傳送。只信任本機帳號，無法區分持有同一帳號權限的其他程式。
+3. Core 最多並行處理 16 條連線。每條從認證到完成限 3 秒。認證失敗即斷線，無共同版本回 unsupported_version 並結束。Tauri 只傳回解碼後的握手結果或固定錯誤代碼。
+4. 原生 --stop 在同一條已成功協商的連線送出第二幀，固定 v=1、id=stop、method=system.shutdown、params 為空物件。成功回傳 result.stopping=true，表示已接受停止要求。此控制命令限目前無業務工作的階段，未開放給 WebView。接入任務前須加入停止接單及保存進度流程。
+
 ## Actor 與客戶端的界線
 
 Studio 沿用 run.start、run.cancel 與事件訂閱。Core 由已授權的 Session 解析 Agent，客戶端不持有 Actor 位址。run.start 成功代表已持久受理，實際派送進度另查事件。若回覆途中斷線，沿用原 id 重送並以 run.get 取得最新狀態。內部信箱容量及 Actor 重建不改變公開協議。

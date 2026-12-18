@@ -9,3 +9,7 @@ textarea { width: 100%; box-sizing: border-box; min-height: 17rem; margin: 12px 
 button { background: #393b75; color: white; border: 0; padding: 8px 14px; border-radius: 6px; cursor: pointer }
 button:hover { background: #50539a }
 :focus-visible { outline: 2px solid #adafff }
+dl { display: grid; grid-template-columns: 1fr auto; gap: 1rem; padding: 1.25rem; border-radius: 8px; background: #20212a }
+dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums }
+button:disabled { cursor: wait; opacity: .65 }
+[role=alert] { color: #ffbaaa }

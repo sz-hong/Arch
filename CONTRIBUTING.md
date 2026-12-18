@@ -1,6 +1,6 @@
 # Arch 開發指南
 
-先讀[v0.1.0 手冊](docs/v0.1.0/README.md)與[驗收矩陣](docs/v0.1.0/ACCEPTANCE.md)。目前已有[工程骨架](docs/v0.1.0/ENGINEERING.md)及離線協議探針。
+先讀[v0.1.0 手冊](docs/v0.1.0/README.md)與[驗收矩陣](docs/v0.1.0/ACCEPTANCE.md)。目前已有[工程骨架](docs/v0.1.0/ENGINEERING.md)、背景 Core 與本機 IPC 握手。
 
 ## 現在可執行的檢查
 
@@ -50,6 +50,21 @@ pnpm desktop build --debug --no-bundle
 ```
 
 最後一項建置嵌入前端資產的桌面執行檔，不產生安裝包。CI 設定見 [.github/workflows/check.yml](.github/workflows/check.yml)。真實 API 整合測試另行執行，禁止在 repo 或測試快照保存憑證。
+
+## 01-B 本機服務操作
+
+pnpm desktop dev 會先建置同目錄的 arch-core。Studio 先嘗試握手，服務不存在才啟動。關閉視窗後 Core 仍在背景。修改 Core 後先停止舊服務，再建置並重新連線。瀏覽器版 pnpm dev 保留離線範例。
+
+可在 repo 根目錄另開終端機測試。若已由桌面啟動則跳過前兩行。Windows 使用 target/debug/arch-core.exe 執行相同參數。
+
+```sh
+cargo build --locked -p arch-core
+./target/debug/arch-core --serve
+./target/debug/arch-core --connect
+./target/debug/arch-core --stop
+```
+
+在第一個終端機執行建置及 --serve，另一個終端機執行 --connect 與 --stop。前景服務也可用 Ctrl+C 停止。Windows 更新執行檔前請先用現有檔案停止服務。IPC 目錄在目前帳號家目錄的 .arch-ipc，禁止分享或提交 session.key。驗證失敗時先檢查帳號、目錄權限及服務版本，不要刪除使用中的鎖檔。
 
 ## 交付方式
 

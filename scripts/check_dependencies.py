@@ -12,8 +12,9 @@ allowed = {
     "arch-runtime": {"arch-domain"},
     "arch-adapters": {"arch-runtime"},
     "arch-protocol": set(),
-    "arch-core": {"arch-adapters", "arch-runtime", "arch-protocol"},
-    "arch-desktop": {"arch-protocol"},
+    "arch-ipc": {"arch-protocol"},
+    "arch-core": {"arch-ipc", "arch-adapters", "arch-runtime", "arch-protocol"},
+    "arch-desktop": {"arch-ipc", "arch-protocol"},
 }
 errors = []
 for package in metadata["packages"]:
