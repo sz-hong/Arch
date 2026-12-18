@@ -2,6 +2,8 @@
 
 [手冊首頁](README.md) · [Runtime](RUNTIME.md) · [資料庫](DATABASE.md)
 
+本頁定義 v0.1.0 本機協議。對外 REST、CLI、SDK、MCP Server 與遠端 Worker 的分工見[混合通訊協議](INTEGRATIONS.md)。下列長度前綴僅適用於本機 Core IPC。
+
 ## 連線與訊息
 
 Studio 透過 Tauri 的受限命令呼叫原生端，原生端連到本機 Core。Windows 使用限目前使用者的 named pipe，macOS 與 Linux 使用私有目錄下的 Unix domain socket。首版無 HTTP 對外介面。每條連線先驗證 OS 對端身分及原生端持有的短效連線憑證，再協商版本。不得把連線憑證傳入 WebView。
