@@ -40,7 +40,7 @@
 
 ## 資料設計與責任
 
-沿用[多 Agent 資料模型](v0.1.0/DATABASE.md)的 capability 與 binding，建議將邏輯身分和不可變版本分開。SQLite 保存索引及關聯，內容與測試證據以雜湊引用本地檔案或 Git。下列為後續欄位提案。
+沿用[多 Agent 資料模型](v0.1.0/DATABASE.md)的 capability 與 binding，建議將邏輯身分和不可變版本分開。PostgreSQL 保存索引及關聯，內容與測試證據以雜湊引用本地檔案或 Git。下列為後續欄位提案。
 
 | 紀錄 | 關鍵欄位與約束 |
 | --- | --- |

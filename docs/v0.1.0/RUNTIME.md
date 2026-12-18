@@ -14,7 +14,7 @@ Arch 採用 Hybrid Actor Runtime。每位 Agent 有獨立的邏輯身分與信�
 | Dispatcher | 接受已驗證的命令，完成資料庫交易後通知對應 Actor。啟動、釋放名額與定期核對時重新掃描已受理工作 |
 | Agent Actor | 依受理事件序號挑選工作，透過條件更新領取 Run。依 session_id 分開組裝上下文，不跨專案重用輸入 |
 | Run Task | 透過 Gateway 非同步讀取模型串流，回傳帶 run_id 的結果。Actor 等待期間仍能處理停止要求 |
-| Storage | 序列化寫入。狀態、事件與費用同交易提交。阻塞式 SQLite 作業移到專用執行緒，交易期間不等待網路 |
+| Storage | PostgreSQL 連線池限制並行數。狀態、事件與費用同交易提交，交易期間不等待模型或工具 |
 
 ### 訊息與故障邊界
 

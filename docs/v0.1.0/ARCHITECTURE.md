@@ -9,7 +9,7 @@ flowchart LR
     UI[React + TypeScript] -->|受限命令| Shell[Tauri Rust]
     Shell <-->|本機 IPC| Core[Arch Core]
     Core --> Policy[權限與資源檢查]
-    Core --> Store[(SQLite)]
+    Core --> Store[(PostgreSQL)]
     Core --> Run[總經理 Actor 與 Run Task]
     Run --> GW[Model Gateway]
     GW --> Mock[離線模擬器]
@@ -29,7 +29,7 @@ Core 為單一背景程序，內含排程、政策、儲存與本機 Runtime。S
 | Gateway | 供應商協議、暫時憑證、用量解析 | 不轉傳憑證到其他端點 |
 | Storage | 交易、版本、唯一性與查詢 | 不把未授權資料送往 UI 再過濾 |
 
-依賴方向由介面指向 Core 的應用服務。領域邏輯只依賴儲存、模型、時間、資源與事件介面。SQLite、作業系統及模型 SDK 在邊界實作，保留模擬器替換能力。
+依賴方向由介面指向 Core 的應用服務。領域邏輯只依賴儲存、模型、時間、資源與事件介面。PostgreSQL、作業系統及模型 SDK 在邊界實作，保留模擬器替換能力。
 
 ## 從一位總經理擴充到一間公司
 

@@ -1,36 +1,28 @@
 # 單機資料與交易
 
-[手冊首頁](README.md) · [可在空白 SQLite 執行的草案](schema.sql) · [狀態機](RUNTIME.md)
+[手冊首頁](README.md) · [可在空白 PostgreSQL 執行的草案](schema.sql) · [狀態機](RUNTIME.md)
 
 ## 已確認的儲存架構
 
-採用混合儲存。單機版以單一 SQLite 保存需要共同提交的狀態、預算及事件。大型成果由檔案系統保存，資料庫記錄版本與雜湊。Git 管理原始碼。Rust 儲存介面將交易、成果讀寫及版本存取分開，快取及衍生索引可重建。完整搬遷流程見[公司資料可攜性](PORTABILITY.md)。
+採用混合儲存。各部署以 PostgreSQL 保存需要共同提交的狀態、預算及事件。大型成果由檔案系統保存，資料庫記錄版本與雜湊。Git 管理原始碼。Rust 儲存介面將交易、成果讀寫及版本存取分開，快取及衍生索引可重建。完整搬遷流程見[公司資料可攜性](PORTABILITY.md)。
 
-## 交易引擎選型複評
+## PostgreSQL 交易設計提案
 
-混合儲存維持不變。現有 SQLite 草案作為單機基線，**PostgreSQL 為多寫入者部署的優先候選**。引擎選擇待實測，以下為評估提案。每次部署只使用一個權威交易庫，遠端 Worker 透過 Core 操作。
-
-| 引擎 | 對 Arch 的影響 |
-| --- | --- |
-| [SQLite WAL](https://sqlite.org/wal.html) | 本機無常駐資料庫服務，可同時讀寫，同一資料庫一次只有一個寫入者。多個 Agent 的短交易經 Core 排隊時需量測等待時間 |
-| [PostgreSQL](https://www.postgresql.org/docs/current/mvcc.html) | 不同專案可並行更新不同資料列，外鍵與唯一約束適合帳本及授權，JSONB 可存差異化的能力描述。需管理服務、連線池、升級與備份 |
-| [MongoDB](https://www.mongodb.com/docs/manual/core/transactions/) | 支援多文件交易，須使用複本集或分片叢集。跨集合關聯與一致性驗證增加工程工作。現行社群伺服器採 [SSPL](https://www.mongodb.com/legal/licensing/server-side-public-license)，若限定 OSI 認可授權則排除 |
-
-### PostgreSQL 驗證重點
+[三種部署](../platform.md#已確認的部署模式)均以 PostgreSQL 作為唯一核心交易資料庫。按需加入的向量索引、分析庫與快取不持有獨立帳本，也不能接替主庫授權或派工。SQLx、pgvector 等套件仍待選型。
 
 - 將 Core 的受理、取消、結算、事件回放定為交易介面。受理以唯一鍵去重，在同一交易條件更新預算、寫入 run、預留、收據與事件。公司共用額度列仍會競爭。按固定順序取得各層預算鎖，外部 API 呼叫放在交易外。
 - 回放游標須防止漏讀晚提交的事件。PostgreSQL sequence 的取號順序不保證提交順序。原型先以交易內鎖定的計數列分配事件序號，量測全域排序造成的等待。測試先取號者延後提交或回滾時，重連仍能取得所有已提交事件。
-- 沿用[遷移流程](PORTABILITY.md)的範圍與驗證條件。跨引擎使用版本化邏輯匯出，停寫後匯入隔離目標，核對帳本、待結算工作、關聯、事件及檔案雜湊，通過後切換。原生 SQLite 快照只供同引擎還原。
+- 一般執行角色不具 DDL、停用觸發器、直接指定事件序號或任意修改計數器的權限。正式部署需另配置最小權限角色與受控追加函式。草案僅驗證資料結構與交易行為。
 
 ### 比較方法
 
 同一硬體、資料量與耐久性要求下，用合成工作分別測試 1、8、32 個並行請求。分開測不同專案寫入、同一筆額度搶占、事件追加與回放同時發生。記錄每秒完成交易、端到端 p95/p99 延遲、鎖等待、失敗率及 Core 與資料庫合計記憶體。使用相同批次大小，排除模型網路耗時。
 
-先驗證不超支、不重複受理、事件不遺漏與故障後可還原。再依目標負載的延遲及常駐資源成本選型。現有 check.py 僅驗證 SQLite 草案，沒有跨引擎效能結果。
+先驗證不超支、不重複受理、事件不遺漏與故障後可還原。再依延遲及常駐資源成本調校連線池與批次大小。check.py --postgres 使用臨時叢集驗證交易及還原，效能另測。
 
 ## 首版設計提案
 
-資料庫由 Core 持有。首版使用 OS 帳號作為本機 Owner 身分，安裝時在一筆交易內建立 company、總經理 agent、零成本 mock profile 與本期 budget。真實端點須另行設定。每個連線啟用外鍵檢查，寫入透過單一寫入者序列化。資料庫放在平台的應用程式資料目錄，排除原始碼工作區及同步目錄。
+資料庫由 Core 持有。首版使用 OS 帳號作為本機 Owner 身分，安裝時在一筆交易內建立 company、總經理 agent、零成本 mock profile 與本期 budget。真實端點須另行設定。外鍵由 PostgreSQL 強制執行。受管本機資料目錄放在平台的應用程式資料目錄，排除原始碼工作區及同步目錄。
 
 ```mermaid
 erDiagram
@@ -63,7 +55,7 @@ erDiagram
 
 金額使用非負整數，1 美元等於 1,000,000 微美元。單機提案以 UTC 月為 period，依受理時間歸屬。每筆預留取模型計費上界並向上取整，使用溢位檢查。正式支援多層預算後，所有適用額度在同一交易核對。
 
-1. 受理時用 BEGIN IMMEDIATE，先查 request_id，再執行下列條件更新。成功後同交易新增 run、usage 與 queued 事件。插入衝突時整筆回滾。額度不足時只記拒絕事件。
+1. 受理時用 BEGIN（READ COMMITTED），依 request_id 取得交易級 advisory lock 後查收據，再執行下列條件更新。成功後同交易新增 run、usage 與 queued 事件。插入衝突時整筆回滾。額度不足時只記拒絕事件。
 2. 結算只允許 held 或 pending 轉入 settled 或 released 一次。扣回原預留並加入實際費用或釋放未送出的預留，同交易提交狀態與事件。舊月份保留至所有請求已對帳。
 3. 未知費用保持 pending，budget.held 不變。若供應商實際費用超過預估，照實入帳、告警並暫停新增付費工作，保留費率差異供查核。
 
@@ -73,11 +65,11 @@ WHERE period = :period AND :reserve >= 0
   AND :reserve <= limit_usd_micro - spent - held;
 ```
 
-受影響列數須為 1。核對每期 held 等於所有 held、pending 的 reserved 加總，spent 等於 settled 的 actual 加總。啟動時不符則暫停付費派工並顯示對帳需求。
+上例使用具名參數示意，驅動程式綁定實際型別。受影響列數須為 1。核對每期 held 等於所有 held、pending 的 reserved 加總，spent 等於 settled 的 actual 加總。啟動時不符則暫停付費派工並顯示對帳需求。
 
 ## 升級與保留
 
-首次建立才執行 schema.sql。後續依 user_version 套用編號遷移，先以 SQLite 備份 API 建立一致快照，再於交易內升級及檢查外鍵。失敗時回滾，保留舊檔，遇到較新格式拒絕寫入。以空庫及含未結算工作、繁中內容的舊版副本演練還原。備份沿用原資料權限。
+首次建立才執行 schema.sql。後續依 schema_migration 套用編號遷移，先依[備份流程](PORTABILITY.md)建立一致快照，再於交易內升級及檢查外鍵。失敗時回滾，保留原庫，遇到較新格式拒絕寫入。以空庫及含未結算工作、繁中內容的舊版副本演練還原。備份沿用原資料權限。
 
 專案封存後拒絕新工作，仍可依權限檢視。原文、索引、快取與備份保留期需由 Owner 決定。後續增加 department、assignment、task、artifact_version、decision、approval 與 memory 時，沿用 project_id 和 run_id，分離經審查的公司知識與專案原文。
 

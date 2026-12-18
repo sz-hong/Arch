@@ -4,10 +4,11 @@
 
 ## 現在可執行的檢查
 
-從 repo 根目錄使用含 sqlite3 的 Python 3 執行。檢查使用記憶體與自動清理的臨時 SQLite 資料庫，不連線至模型。
+從 repo 根目錄使用 Python 3 執行。預設檢查文件與協議。修改交易、SQL 或備份時加跑 --postgres。此項需要非 root 的 Unix 環境、psycopg 3 及同版本 PostgreSQL 工具（initdb、pg_ctl、pg_dump、pg_restore）在 PATH 中。檢查會在私有暫存目錄啟動僅使用 Unix socket 的測試叢集，結束時停止並清理。此測試不涵蓋桌面安裝或遠端部署。
 
 ```sh
 python3 docs/v0.1.0/check.py
+python3 docs/v0.1.0/check.py --postgres
 git diff --check
 ```
 
@@ -26,7 +27,7 @@ git diff --check
 | apps/core | Rust 背景程序，組合 IPC、排程與本機 Runtime |
 | crates/domain | 身分、狀態、成本、政策與領域錯誤 |
 | crates/runtime | 執行迴圈、模型和儲存介面 |
-| crates/adapters | SQLite、憑證、模型、資源與模擬器實作 |
+| crates/adapters | PostgreSQL、憑證、模型、資源與模擬器實作 |
 | packages/protocol | 由共用契約產生的 TypeScript 型別、相容性測試資料 |
 | tests、benchmarks | 端到端案例、故障模擬、平台基準 |
 

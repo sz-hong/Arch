@@ -8,7 +8,7 @@ Arch 讓一位 Owner 經營一間可同時推進多個產品的 AI 公司。日�
 
 已確認由 Arch 原生 Runtime 直接呼叫模型 API，外部 Agent 為選配。長期採用[按用途配置多模型與動態路由](../decisions.md)，首版由 Owner 為總經理選定單一模型設定。
 
-混合儲存與完整公司資料可攜性已確認。首版以單一 SQLite 作為交易基線，搭配檔案系統與 Git。多寫入者部署優先[評估 PostgreSQL](DATABASE.md#交易引擎選型複評)。
+混合儲存與完整公司資料可攜性已確認。[PostgreSQL](DATABASE.md) 是唯一核心交易資料庫，搭配檔案系統與 Git，其他專用儲存按需加入。[三種部署模式](../platform.md#已確認的部署模式)共用 Core、資料模型及 API，預設由 Arch 管理本機 PostgreSQL。
 
 已確認採用[混合通訊協議](INTEGRATIONS.md)，產品將提供 Public API、CLI、SDK 與 MCP Server。首版本機介面與後續對外整合分階段交付。
 
@@ -22,7 +22,7 @@ Arch 讓一位 Owner 經營一間可同時推進多個產品的 AI 公司。日�
 | 系統怎麼分工、日後如何增加部門 | [架構與決策](ARCHITECTURE.md) |
 | 一次工作如何啟動、取消、恢復 | [Runtime](RUNTIME.md) |
 | 前後端如何並行開發 | [介面契約](API.md)與[互動流程](STUDIO.md) |
-| 資料如何保存、升級與追查 | [資料模型](DATABASE.md)與[SQLite 草案](schema.sql) |
+| 資料如何保存、升級與追查 | [資料模型](DATABASE.md)與[PostgreSQL 草案](schema.sql) |
 | 金鑰、工具、監察與發布如何隔離 | [安全設計](../../SECURITY.md) |
 | 開發順序、環境、交付證據 | [開發指南](../../CONTRIBUTING.md)、[Agent 指引](../../AGENTS.md)、[版本路線](ROADMAP.md) |
 
@@ -53,7 +53,7 @@ Arch 讓一位 Owner 經營一間可同時推進多個產品的 AI 公司。日�
 
 ## 開發前保留的選項
 
-- [公司資料匯出、匯入、備份與遷移](PORTABILITY.md)的格式、排程與保留政策待定。搜尋與向量擴充、伺服器資料庫、佇列及 WASM 引擎依量測選型。
+- [公司資料匯出、匯入、備份與遷移](PORTABILITY.md)的格式、排程與保留政策待定。搜尋與向量擴充、佇列及 WASM 引擎依量測選型。
 - 首個相容端點提案採 Chat Completions 文字子集。實際服務、模型、費率來源與支援清單待整合驗證。
 - 最低作業系統版本、資源預設值、資料保存期限、發布簽章及通路尚未決定。
 - Open Core 已確認。正式名稱、英文全稱、開源授權與付費分界仍待 Owner 決定。此文件未授予軟體授權。
