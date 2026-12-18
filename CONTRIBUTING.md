@@ -7,11 +7,13 @@
 從 repo 根目錄使用 Python 3 執行。預設檢查文件與協議。修改交易、SQL 或備份時加跑 --postgres。此項需要非 root 的 Unix 環境、psycopg 3 及同版本 PostgreSQL 工具（initdb、pg_ctl、pg_dump、pg_restore）在 PATH 中。檢查會在私有暫存目錄啟動僅使用 Unix socket 的測試叢集，結束時停止並清理。此測試不涵蓋桌面安裝或遠端部署。
 
 ```sh
+python3 docs/v0.1.0/check_tools.py
 python3 docs/v0.1.0/check_context.py
 python3 docs/v0.1.0/check_planning.py
 python3 docs/v0.1.0/check_harness.py
 python3 docs/v0.1.0/check.py
 python3 docs/v0.1.0/check.py --postgres
+python3 -B docs/v0.1.0/check_tools.py --postgres
 python3 -B docs/v0.1.0/check_context.py --postgres
 git diff --check
 ```

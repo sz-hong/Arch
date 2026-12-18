@@ -1,0 +1,132 @@
+"""Synthetic tool policy and PostgreSQL dispatch examples. No external actions."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass, replace
+from hashlib import sha256
+import json
+from threading import Barrier
+
+
+@dataclass(frozen=True)
+class Intent:
+    operation: str = "op1"
+    project: str = "p1"
+    subject: str = "engineer"
+    target: str = "release-A"
+    artifact: str = "commit1"
+    adapter: str = "mcp"
+    schema: str = "schema1"
+    capability: str = "release.publish"
+
+
+@dataclass(frozen=True)
+class Grant:
+    project: str = "p1"
+    subject: str = "engineer"
+    active: bool = True
+    frozen: bool = False
+    isolated: bool = True
+    publish: bool = True
+    target: str = "release-A"
+    approver: str = "owner"
+
+
+def digest(intent):
+    return sha256(json.dumps(asdict(intent), sort_keys=True).encode()).hexdigest()
+
+
+def decide(intent, grant, approval=None, *, pending=False, now=10):
+    if (not grant.active or grant.frozen or not grant.isolated
+            or (intent.project, intent.subject) != (grant.project, grant.subject)):
+        return "deny"
+    # The fixture maps registered operations to effects, never trusting model labels.
+    if intent.target != grant.target or intent.adapter not in {"mcp", "browser", "desktop", "shell"}:
+        return "deny"
+    if intent.capability == "release.receipt":
+        return "allow"
+    if intent.capability != "release.publish" or not grant.publish:
+        return "deny"
+    # pending refers to the same target and artifact across adapters.
+    if pending:
+        return "reconcile"
+    if approval is None:
+        return "wait"
+    approved_hash, approver, expires = approval
+    if (approver != grant.approver or approver == intent.subject
+            or now >= expires or approved_hash != digest(intent)):
+        return "deny"
+    return "allow"
+
+
+def check_policy():
+    op, grant = Intent(), Grant()
+    approval = (digest(op), "owner", 20)
+    assert decide(op, grant) == "wait"
+    assert decide(op, grant, approval) == "allow"
+    assert decide(op, grant, approval, now=20) == "deny"
+    assert decide(op, grant, (digest(op), op.subject, 20)) == "deny"
+    for change in (dict(active=False), dict(frozen=True), dict(isolated=False),
+                   dict(project="p2"), dict(subject="other")):
+        assert decide(op, replace(grant, **change), approval) == "deny"
+    for field in ("target", "artifact", "schema", "operation", "adapter", "capability"):
+        assert decide(replace(op, **{field: "changed"}), grant, approval) == "deny"
+    for adapter in ("mcp", "browser", "desktop", "shell"):
+        alternate = replace(op, operation="op2", adapter=adapter)
+        assert decide(alternate, replace(grant, publish=False)) == "deny"
+        assert decide(alternate, grant, pending=True) == "reconcile"
+        assert decide(replace(alternate, capability="release.receipt"), grant, pending=True) == "allow"
+    print("Tool examples OK (scope, freeze, expiry, changed intent, pending publication)")
+
+
+def check_postgres(connect):
+    # Test-only schema shared by two connections in the disposable cluster.
+    with connect() as db:
+        db.execute("""
+            CREATE TABLE tool_fixture (
+                id text PRIMARY KEY, state text NOT NULL, active boolean NOT NULL,
+                consumed boolean NOT NULL DEFAULT false, held bigint NOT NULL DEFAULT 0
+            );
+            CREATE TABLE dispatch_log (operation text NOT NULL);
+            INSERT INTO tool_fixture(id,state,active)
+            VALUES ('race','prepared',true), ('revoked','prepared',false),
+                   ('lost','unknown',true), ('abort','prepared',true);
+        """)
+        gate = Barrier(2, timeout=10)
+
+        def claim(key, *, race=False, rollback=False):
+            with connect() as conn, conn.transaction(force_rollback=rollback):
+                if race:
+                    gate.wait()
+                row = conn.execute("""
+                    UPDATE tool_fixture SET state='dispatching', consumed=true, held=held+70
+                    WHERE id=%s AND state='prepared' AND active AND NOT consumed
+                    RETURNING id
+                """, (key,)).fetchone()
+                if row:
+                    conn.execute("INSERT INTO dispatch_log VALUES (%s)", row)
+            return bool(row) and not rollback
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = [pool.submit(claim, "race", race=True) for _ in range(2)]
+            assert sorted(job.result() for job in jobs) == [False, True]
+        for key in ("race", "revoked", "lost"):
+            assert not claim(key)
+        assert not claim("abort", rollback=True)
+        assert db.execute("SELECT state,consumed,held FROM tool_fixture WHERE id='abort'").fetchone() == (
+            "prepared", False, 0)
+        assert db.execute("SELECT operation FROM dispatch_log").fetchall() == [("race",)]
+        assert db.execute("SELECT sum(held) FROM tool_fixture").fetchone() == (70,)
+    print("PostgreSQL tool claim OK (one winner, one event, one hold, rollback)")
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("Run without Python optimization flags")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--postgres", action="store_true")
+    args = parser.parse_args()
+    check_policy()
+    if args.postgres:
+        from check import temporary_cluster
+        with temporary_cluster() as (connect, _, _):
+            check_postgres(connect)
