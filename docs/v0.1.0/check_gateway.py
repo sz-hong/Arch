@@ -29,9 +29,30 @@ def recover(error, original, candidates, *, required, balances, local_only,
     return "pause"
 
 
+def trial_action(route, required, *, allowed, current, sufficient, settled,
+                 quality_ok, within_cap, cheaper):
+    """Example for a cost-saving trial with a still-valid baseline."""
+    if not (allowed and current and required <= route.features):
+        return "exclude"
+    if not quality_ok or not within_cap:
+        return "rollback"
+    if not (sufficient and settled and cheaper):
+        return "keep"
+    return "promote"
+
+
 def check():
     home = Route("a", frozenset({"text", "stream"}), True, 0)
     backup = replace(home, model="b", local_verified=False, cost=4)
+
+    policy = dict(allowed=True, current=True, sufficient=True, settled=True,
+                  quality_ok=True, within_cap=True, cheaper=True)
+    assert trial_action(backup, {"text"}, **policy) == "promote"
+    assert trial_action(backup, {"tools"}, **policy) == "exclude"
+    for key, expected in (("allowed", "exclude"), ("current", "exclude"),
+                          ("quality_ok", "rollback"), ("within_cap", "rollback"),
+                          ("sufficient", "keep"), ("settled", "keep"), ("cheaper", "keep")):
+        assert trial_action(backup, {"text"}, **{**policy, key: False}) == expected
 
     def test(routes, error="transient_unsent", local=False, **options):
         return recover(error, "a", routes, required=home.features,
@@ -51,7 +72,7 @@ def check():
         assert test([backup], error, multi=True) == "reconcile"
     for error in ("401", "403", "429", "5xx", "refusal", "other"):
         assert test([home, backup], error, multi=True) == "pause"
-    print("Gateway routing and recovery examples passed")
+    print("Gateway trial, routing and recovery examples passed")
 
 
 if __name__ == "__main__":
