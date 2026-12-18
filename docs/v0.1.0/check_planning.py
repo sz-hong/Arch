@@ -56,7 +56,33 @@ def reuse(required, templates, visible):
     return selected, required - templates[selected]
 
 
+def owns_changes(role, assigned_scope, changes):
+    """Synthetic ownership check using Core-resolved scopes, before policy checks."""
+    allowed = {
+        "owner": {"company_budget", "product_requirements"},
+        "gm": {"milestone", "cross_department_dependency"},
+        "manager": {"assignment", "department_order"},
+        "employee": {"method", "tool_choice"},
+    }
+    return bool(changes and assigned_scope) and all(
+        scope == assigned_scope and field in allowed.get(role, set())
+        for scope, field in changes
+    )
+
+
 def check():
+    assert owns_changes("employee", "E", [("E", "tool_choice")])
+    assert not owns_changes("employee", "E", [("M", "method")])
+    assert not owns_changes("employee", "E", [("E", "assignment")])
+    assert owns_changes("manager", "eng", [("eng", "department_order")])
+    assert not owns_changes("manager", "eng", [("market", "assignment")])
+    edge = ("demo", "cross_department_dependency")
+    assert not owns_changes("employee", "E", [("E", "method"), edge])
+    assert not owns_changes("manager", "eng", [edge])
+    assert owns_changes("gm", "demo", [edge])
+    assert not owns_changes("gm", "demo", [("demo", "company_budget")])
+    assert owns_changes("owner", "company", [("company", "company_budget")])
+
     graph = dict(M=set(), R=set(), P={"M", "R"}, E={"R"}, Q={"P", "E"}, G={"Q"})
     assert ready(graph, set(), set()) == {"M", "R"}
     assert ready(graph, {"R"}, {"M"}) == {"E"}
@@ -92,7 +118,7 @@ def check():
     assert reuse(set(graph), templates, {"market", "full"}) == ("full", set())
     assert reuse(set(graph), templates, {"market"}) == ("market", set(graph) - {"M"})
     assert reuse(set(graph), templates, set()) == (None, set(graph))
-    print("Planning examples OK (DAG, revisions, budget, critical path, template scope)")
+    print("Planning examples OK (ownership, DAG, revisions, budget, critical path, template scope)")
 
 
 if __name__ == "__main__":
