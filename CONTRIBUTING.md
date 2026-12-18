@@ -9,6 +9,7 @@
 ```sh
 python3 docs/v0.1.0/check_gateway.py
 python3 docs/v0.1.0/check_scheduler.py
+python3 docs/v0.1.0/check_operations.py
 python3 docs/v0.1.0/check_meeting.py
 python3 docs/v0.1.0/check_style.py
 python3 docs/v0.1.0/check_performance.py
