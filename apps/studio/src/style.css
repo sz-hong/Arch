@@ -1,0 +1,11 @@
+:root { color-scheme: dark; background: #15161b; color: #e9eaf3; font: 16px/1.6 system-ui, sans-serif }
+main { max-width: 760px; margin: auto; padding: 4vh 6vw }
+header, section { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+header { border-bottom: 1px solid #383943; padding-bottom: 16px }
+span, output { color: #b4b6ff; font-size: 14px }
+p { color: #bdc0d0 }
+pre, textarea { background: #20212a; border: 1px solid #393b4a; padding: 16px; border-radius: 8px; overflow: auto; font: 14px/1.6 monospace }
+textarea { width: 100%; box-sizing: border-box; min-height: 17rem; margin: 12px 0; resize: vertical }
+button { background: #393b75; color: white; border: 0; padding: 8px 14px; border-radius: 6px; cursor: pointer }
+button:hover { background: #50539a }
+:focus-visible { outline: 2px solid #adafff }

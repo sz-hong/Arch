@@ -1,6 +1,6 @@
 # Arch 開發指南
 
-先讀[v0.1.0 手冊](docs/v0.1.0/README.md)與[驗收矩陣](docs/v0.1.0/ACCEPTANCE.md)。目前 repo 只有設計文件、資料庫草案與文件檢查，尚無可啟動的 App。
+先讀[v0.1.0 手冊](docs/v0.1.0/README.md)與[驗收矩陣](docs/v0.1.0/ACCEPTANCE.md)。目前已有[工程骨架](docs/v0.1.0/ENGINEERING.md)及離線協議探針。
 
 ## 現在可執行的檢查
 
@@ -27,26 +27,29 @@ git diff --check
 
 另可在隔離的 Python 環境安裝 onnx、onnxruntime 與 numpy，再執行 `python3 docs/v0.1.0/check_embedding_worker.py`。此實驗只在子程序載入 CPU 推理引擎，使用合成模型，無須下載 BGE-M3。批次上限 3 筆及閒置 0.5 秒僅供驗證。
 
-## 建議的開發環境
+## 建置與測試
 
-- Rust stable、Cargo、Node.js LTS、pnpm 與 Git。建立骨架時提交工具鏈版本、Cargo.lock 和前端鎖檔，CI 與本機一致。
-- 依 [Tauri 2 平台先決條件](https://v2.tauri.app/start/prerequisites/)設定 Windows 的 C++ Build Tools 與 WebView2、macOS 的 Xcode Command Line Tools、Linux 的 WebKitGTK 及發行版建置套件。
-- 首版先使用 mock、暫存資料目錄及合成資料。真實 API 整合測試與一般 CI 分離，禁止在 repo 或測試快照保存憑證。
+安裝 rustup、Node.js（見 .node-version）、pnpm 10.28.2 與 Python 3。rust-toolchain.toml 固定 Rust 1.93.0、rustfmt 和 Clippy。提交 Cargo.lock 與 pnpm-lock.yaml。以下指令從 repo 根目錄執行。
 
-## 建議目錄與依賴
+```sh
+cargo test --locked
+cargo run --locked -q -p arch-core -- --probe
+python3 scripts/check_dependencies.py
+pnpm install --frozen-lockfile
+pnpm test
+pnpm build
+```
 
-| 未來路徑 | 用途 |
-| --- | --- |
-| apps/studio | React + TypeScript，含畫面、狀態與桌面橋接 |
-| apps/desktop | Tauri 原生入口、權限設定、憑證輸入與 Core 啟動 |
-| apps/core | Rust 背景程序，組合 IPC、排程與本機 Runtime |
-| crates/domain | 身分、狀態、成本、政策與領域錯誤 |
-| crates/runtime | 執行迴圈、模型和儲存介面 |
-| crates/adapters | PostgreSQL、憑證、模型、資源與模擬器實作 |
-| packages/protocol | 由共用契約產生的 TypeScript 型別、相容性測試資料 |
-| tests、benchmarks | 端到端案例、故障模擬、平台基準 |
+pnpm dev 啟動瀏覽器版離線檢查頁。桌面端另需 [Tauri 2 平台先決條件](https://v2.tauri.app/start/prerequisites/)，Linux 需 WebKitGTK 4.1。使用 pnpm desktop dev 啟動桌面開發模式，會自動啟動前端。兩者使用同一個 1420 連接埠，請擇一啟動。
 
-先完成 [01–03](docs/v0.1.0/ROADMAP.md) 的握手、mock 與資料流。建議建立 Cargo workspace 和 pnpm workspace。待骨架存在後，CI 應執行 cargo fmt --all -- --check、cargo clippy --workspace --all-targets -- -D warnings、cargo test --workspace、前端型別與元件測試，再於三平台執行桌面建置與啟動檢查。這些是未來工作，不是目前可用的 repo 指令。
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+pnpm desktop build --debug --no-bundle
+```
+
+最後一項建置嵌入前端資產的桌面執行檔，不產生安裝包。CI 設定見 [.github/workflows/check.yml](.github/workflows/check.yml)。真實 API 整合測試另行執行，禁止在 repo 或測試快照保存憑證。
 
 ## 交付方式
 
