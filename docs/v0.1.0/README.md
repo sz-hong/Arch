@@ -20,6 +20,7 @@ Arch 讓一位 Owner 經營一間可同時推進多個產品的 AI 公司。日�
 | --- | --- |
 | 這次要交付什麼、如何驗收 | 本頁與[驗收矩陣](ACCEPTANCE.md) |
 | 系統怎麼分工、日後如何增加部門 | [架構與決策](ARCHITECTURE.md) |
+| 如何選擇下一步、控制模型成本與核對外部操作 | [Agent Harness 設計提案](HARNESS.md) |
 | 一次工作如何啟動、取消、恢復 | [Runtime](RUNTIME.md) |
 | 前後端如何並行開發 | [介面契約](API.md)與[互動流程](STUDIO.md) |
 | 資料如何保存、升級與追查 | [資料模型](DATABASE.md)與[PostgreSQL 草案](schema.sql) |

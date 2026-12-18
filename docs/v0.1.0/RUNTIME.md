@@ -54,6 +54,8 @@ Arch 採用 Hybrid Actor Runtime。每位 Agent 有獨立的邏輯身分與信�
 
 ## 後續多步 Agent 迴圈設計
 
+[Agent Harness](HARNESS.md) 詳列決策順序、六個模組的契約、版本化驗證與恢復案例。
+
 一次任務可以含多次 run，一次 run 可含多個 step。模型僅提出下一步，Core 核對結構與授權後才執行。首次加入工具時需一併擴充首版資料表及協議，不能直接將文字內容當成命令。
 
 ```text
