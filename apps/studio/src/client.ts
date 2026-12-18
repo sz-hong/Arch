@@ -10,10 +10,46 @@ export interface Project {
 export interface Session extends Scope {
   title: string | null
 }
+export type Resource = "cpu_percent" | "ram_mib" | "gpu_percent"
+export type Caps = Record<Resource, number | null>
 export interface Control {
   paused: boolean
   max_active: number
   period: string
+  active_count: number
+  queue_depth: number
+  queue_reason: string | null
+  ledger_mismatch: boolean
+  overrun: boolean
+  pending_count: number
+  pending: { run_id: string; project: string; period: string; profile_id: string; reserved: number }[]
+  budget: { limit_usd_micro: number; spent: number; held: number; available: number }
+  limits: Caps
+  enforcement: Record<Resource, "scheduler" | "unavailable">
+  metrics: Caps & { total_mib: number | null; sampled_at: string | null }
+}
+export function money(micro: number) {
+  return (
+    "$" + Math.floor(micro / 1000000).toLocaleString("en-US") + "." + String(micro % 1000000).padStart(6, "0")
+  )
+}
+const reasons: Record<string, string> = {
+  paused: "公司已暫停",
+  slots_disabled: "執行名額為零",
+  busy: "等待執行名額",
+  cpu_pressure: "CPU 負載過高",
+  memory_pressure: "記憶體不足",
+  gpu_pressure: "GPU 負載過高",
+  cpu_limit: "達 CPU 上限",
+  ram_limit: "達記憶體上限",
+  gpu_limit: "達 GPU 上限",
+  cpu_unavailable: "無法量測 CPU",
+  ram_unavailable: "無法量測記憶體",
+  gpu_unavailable: "無法量測 GPU",
+  reconciliation_required: "計費模擬需先對帳",
+}
+export function reason(code: string) {
+  return reasons[code] ?? code
 }
 export interface Page<T> {
   items: T[]
@@ -30,7 +66,13 @@ export interface Run extends Summary {
   profile_id: string
   max_output_tokens: number
   error_code: string | null
-  usage: { input_tokens: number | null; output_tokens: number | null; status: string; actual: number | null }
+  usage: {
+    reserved: number
+    input_tokens: number | null
+    output_tokens: number | null
+    status: string
+    actual: number | null
+  }
   input_bytes: number
   output_bytes: number
   last_seq: number

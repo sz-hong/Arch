@@ -1,5 +1,5 @@
 // Volatile browser-only fixture. Never mix these identifiers with a native workspace.
-import type { Project, Session, Run } from "./client"
+import type { Project, Session, Run, Caps, Control } from "./client"
 import type { RunEvent } from "@arch/protocol"
 
 const projects: Project[] = ["Orbit 工作台", "Pulse Analytics", "Atlas 品牌官網", "Arch Core"].map(
@@ -16,13 +16,66 @@ const sessions: Session[] = [
 const status = { paused: false, max_active: 1, period: new Date().toISOString().slice(0, 7) }
 type RecordRun = Run & { project_id: string; session_id: string; events: RunEvent[]; snapshot: string }
 const runs: RecordRun[] = []
+const limits: Caps = { cpu_percent: null, ram_mib: null, gpu_percent: null }
+let cap = 1000000,
+  overrun = false
+const metrics = { cpu_percent: 27, ram_mib: 6100, total_mib: 16384, gpu_percent: null }
+function gate() {
+  if (status.paused) return "paused"
+  if (!status.max_active) return "slots_disabled"
+  if (limits.cpu_percent !== null && metrics.cpu_percent >= limits.cpu_percent) return "cpu_limit"
+  if (limits.ram_mib !== null && metrics.ram_mib >= limits.ram_mib) return "ram_limit"
+  if (limits.gpu_percent !== null) return "gpu_unavailable"
+  return null
+}
+function control(): Control {
+  const pending = runs.filter((r) => r.usage.status === "pending").reverse()
+  const held = runs.reduce(
+    (n, r) => n + (["held", "pending"].includes(r.usage.status) ? r.usage.reserved : 0),
+    0,
+  )
+  const spent = runs.reduce((n, r) => n + (r.usage.actual ?? 0), 0)
+  const active_count = runs.filter((r) => r.state === "running").length
+  const queue_depth = runs.filter((r) => r.state === "queued").length
+  return {
+    ...status,
+    limits: { ...limits },
+    metrics: { ...metrics, sampled_at: new Date().toISOString() },
+    active_count,
+    queue_depth,
+    queue_reason:
+      gate() ??
+      (queue_depth && active_count ? "busy" : overrun && queue_depth ? "reconciliation_required" : null),
+    enforcement: { cpu_percent: "scheduler", ram_mib: "scheduler", gpu_percent: "unavailable" },
+    budget: { limit_usd_micro: cap, held, spent, available: Math.max(0, cap - held - spent) },
+    ledger_mismatch: false,
+    overrun,
+    pending_count: pending.length,
+    pending: pending
+      .slice(0, 20)
+      .map((r) => ({
+        run_id: r.run_id,
+        profile_id: r.profile_id,
+        project: projects.find((p) => p.project_id === r.project_id)!.name,
+        period: status.period,
+        reserved: r.usage.reserved,
+      })),
+  }
+}
 const listeners = new Set<(e: RunEvent) => void>()
 const size = (s: string) => new TextEncoder().encode(s).length
 const receipts = new Map<string, unknown>()
 let seq = 120
 function append(run: RecordRun, event: string, at = new Date().toISOString(), data: RunEvent["data"] = {}) {
   run.last_seq = ++seq
-  const frame = { v: 1, run_id: run.run_id, event: "run." + event, seq, at, data }
+  const frame = {
+    v: 1,
+    run_id: run.run_id,
+    event: event === "usage.resolved" ? event : "run." + event,
+    seq,
+    at,
+    data,
+  }
   run.events.push(frame)
   listeners.forEach((listener) => listener(frame))
 }
@@ -43,26 +96,33 @@ function create(session: Session, prompt: string, limit: number, id: string, sta
     snapshot: "",
     input_bytes: 0,
     output_bytes: 0,
-    usage: { input_tokens: null, output_tokens: null, status: "held", actual: null },
+    usage: { reserved: 0, input_tokens: null, output_tokens: null, status: "held", actual: null },
   }
   runs.unshift(run)
   append(run, "queued", created_at)
   return run
 }
-function begin(run: RecordRun, at?: string) {
-  run.state = "running"
-  const prior = runs
-    .filter((r) => r.session_id === run.session_id && r.state === "completed")
-    .slice(0, 16)
-    .reverse()
-  run.snapshot = JSON.stringify([
+function snapshot(session: string, prompt: string, limit: number) {
+  const messages = [
     { role: "system", content: "Arch GM (mock)" },
-    ...prior.flatMap((r) => [
+    { role: "user", content: prompt },
+  ]
+  let bytes = size(JSON.stringify(messages)) + 4 * limit
+  if (bytes > 262144) throw Error("context_limit")
+  for (const r of runs.filter((r) => r.session_id === session && r.state === "completed").slice(0, 16)) {
+    const pair = [
       { role: "user", content: r.prompt },
       { role: "assistant", content: r.output },
-    ]),
-    { role: "user", content: run.prompt },
-  ])
+    ]
+    bytes += size(JSON.stringify(pair))
+    if (bytes > 262144) break
+    messages.splice(1, 0, ...pair)
+  }
+  return JSON.stringify(messages)
+}
+function begin(run: RecordRun, at?: string) {
+  run.state = "running"
+  run.snapshot ||= snapshot(run.session_id, run.prompt, run.max_output_tokens)
   run.input_bytes = size(run.snapshot)
   append(run, "running", at)
 }
@@ -73,14 +133,15 @@ function delta(run: RecordRun, text: string, at?: string) {
   append(run, "delta", at, { offset, end_offset: run.output_bytes })
 }
 function finish(run: RecordRun, at?: string) {
-  run.state = "completed"
+  run.state = run.error_code ? "failed" : "completed"
   run.usage = {
-    actual: 0,
+    reserved: run.usage.reserved,
+    actual: run.profile_id === "mock" ? 0 : Math.ceil([...run.snapshot].length / 4) + [...run.output].length,
     status: "settled",
     input_tokens: [...run.snapshot].length,
     output_tokens: [...run.output].length,
   }
-  append(run, "completed", at)
+  append(run, run.state, at)
 }
 function cancel(run: RecordRun) {
   if (!["running", "queued"].includes(run.state)) return
@@ -104,8 +165,8 @@ delta(seed, "\n第一版可以先做「我的待辦」，串接指派與截止�
 finish(seed, at(3260))
 
 function schedule() {
-  if (status.paused || !status.max_active || runs.some((r) => r.state === "running")) return
-  const run = runs.filter((r) => r.state === "queued").at(-1)
+  if (gate() || runs.some((r) => r.state === "running")) return
+  const run = runs.filter((r) => r.state === "queued" && (!overrun || r.profile_id === "mock")).at(-1)
   if (!run) return
   begin(run)
   const parts = [...("Mock · " + run.prompt)]
@@ -114,6 +175,7 @@ function schedule() {
       clearInterval(timer)
       return
     }
+    if (gate()) return
     if (parts.length && [...run.output].length < run.max_output_tokens) {
       delta(
         run,
@@ -123,18 +185,17 @@ function schedule() {
       )
     } else {
       clearInterval(timer)
-      if (parts.length) {
-        run.state = "failed"
-        run.error_code = "output_limit"
-        run.usage.status = "settled"
-        run.usage.actual = 0
-        append(run, "failed")
-      } else finish(run)
+      if (parts.length) run.error_code = "output_limit"
+      finish(run)
       schedule()
     }
   }, 85)
 }
-type Params = {
+type Params = Partial<Caps> & {
+  profile_id?: string
+  limit_usd_micro?: number
+  actual_usd_micro?: number
+  evidence_ref?: string
   project_id?: string
   session_id?: string
   run_id?: string
@@ -179,11 +240,24 @@ export function call(method: string, p: Params, id: string): unknown {
     }
     case "run.get":
       return { ...runs.find((r) => r.project_id === p.project_id && r.run_id === p.run_id) }
+    case "run.estimate":
     case "run.start": {
       if (!session || project?.archived) throw Error("not_found")
+      const input = snapshot(session.session_id, p.prompt!, p.max_output_tokens!)
+      const reserved =
+        p.profile_id === "mock-metered" ? Math.ceil([...input].length / 4) + p.max_output_tokens! : 0
+      if (method === "run.estimate") return { reserved_usd_micro: reserved }
       if (status.paused) throw Error("paused")
+      if (reserved && overrun) throw Error("reconciliation_required")
+      if (reserved > control().budget.available) throw Error("budget_exceeded")
       session.title ??= p.prompt!.slice(0, 40)
       const r = create(session, p.prompt!, p.max_output_tokens!, id)
+      if (reserved) {
+        r.profile_id = "mock-metered"
+        r.snapshot = input
+        r.input_bytes = size(input)
+        r.usage.reserved = reserved
+      }
       schedule()
       return save({ run_id: r.run_id })
     }
@@ -199,10 +273,29 @@ export function call(method: string, p: Params, id: string): unknown {
       status.paused = false
       schedule()
       return save({ ...status })
-    case "limits.set":
+    case "system.status":
+      return control()
+    case "usage.resolve": {
+      const r = runs.find((r) => r.run_id === p.run_id && r.usage.status === "pending")
+      if (!r || !p.evidence_ref?.trim() || (r.profile_id === "mock" && p.actual_usd_micro !== 0))
+        throw Error("invalid_request")
+      r.usage.status = "settled"
+      r.usage.actual = p.actual_usd_micro!
+      overrun ||= r.usage.actual > r.usage.reserved
+      append(r, "usage.resolved")
+      return save({})
+    }
+    case "limits.set": {
+      const { spent, held } = control().budget
+      if (p.limit_usd_micro! < spent + held) throw Error("budget_exceeded")
+      cap = p.limit_usd_micro!
+      overrun = false
+      for (const key of ["cpu_percent", "ram_mib", "gpu_percent"] as const)
+        if (p[key] !== undefined) limits[key] = p[key]
       status.max_active = p.max_active!
       schedule()
       return save({ ...status })
+    }
     case "mock.status":
       return { ...status }
     default:

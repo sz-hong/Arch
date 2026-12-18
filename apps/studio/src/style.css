@@ -1210,3 +1210,158 @@ dialog textarea {
     display: none;
   }
 }
+.quote {
+  padding: 5px 12px;
+  font-size: 12px;
+  color: var(--sub);
+}
+dialog:has(.resources) {
+  width: min(710px, 94vw);
+}
+.resources {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.resourceTitle,
+.resourceLine,
+.balances,
+.hardware {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.resourceTitle {
+  color: var(--text);
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin: 18px 0 14px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.resources svg {
+  color: var(--violet);
+}
+.resources small {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--sub);
+}
+.balances > div,
+.hardware > div,
+.limits > label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.balances span {
+  color: var(--sub);
+}
+.balances b {
+  display: block;
+  color: var(--mint);
+  font-size: 21px;
+  font-weight: 500;
+}
+.balances div:nth-child(2) b {
+  color: var(--violet);
+}
+.balances div:last-child b {
+  color: var(--warm);
+}
+.meter {
+  display: flex;
+  overflow: hidden;
+  margin: 12px 0;
+  height: 6px;
+  border-radius: 8px;
+  background: var(--border);
+}
+.meter span {
+  background: var(--violet);
+}
+.meter span + span {
+  background: var(--warm);
+}
+.resourceLine {
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--sub);
+}
+.hardware > div,
+.reconcile {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 14px;
+}
+.hardware .resourceLine {
+  gap: 6px;
+  color: var(--body);
+}
+.hardware strong {
+  display: block;
+  margin-top: 10px;
+  font-size: 15px;
+}
+.hardware .meter span {
+  background: var(--sky);
+}
+.hardware > div:nth-child(2) .meter span {
+  background: var(--mint);
+}
+.resources input {
+  margin: 6px 0 0;
+  padding: 8px;
+  color: var(--text);
+  font-size: 14px;
+}
+.resources label {
+  color: var(--sub);
+  font-size: 12px;
+}
+.limits {
+  align-items: end;
+}
+.limits button {
+  font-size: 14px;
+  height: 40px;
+}
+.dispatch {
+  background: var(--hint);
+  color: var(--violet);
+  margin-top: 18px;
+  padding: 12px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.reconcile {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.resources [role="status"] {
+  color: var(--mint);
+}
+@media (max-width: 620px) {
+  .hardware,
+  .balances,
+  .limits,
+  .dispatch {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .balances > div {
+    display: flex;
+    justify-content: space-between;
+  }
+  .balances b {
+    font-size: 15px;
+  }
+  .tools {
+    gap: 5px;
+  }
+  .tools .divider,
+  .tools .model > svg:first-child {
+    display: none;
+  }
+}

@@ -13,9 +13,14 @@ fn allowed(method: &str, params: &Value) -> bool {
         && match method {
             "project.list" | "project.create" | "project.archive" | "session.list"
             | "session.create" | "run.list" | "run.get" | "run.read" | "run.cancel"
-            | "mock.status" | "system.resume" | "system.pause" => true,
-            "run.start" => params["profile_id"] == "mock",
-            "limits.set" => params["limit_usd_micro"] == 0,
+            | "system.status" | "usage.resolve" | "mock.status" | "system.resume"
+            | "system.pause" => true,
+            "run.start" | "run.estimate" => {
+                matches!(params["profile_id"].as_str(), Some("mock" | "mock-metered"))
+            }
+            "limits.set" => params["limit_usd_micro"]
+                .as_u64()
+                .is_some_and(|n| n <= 9_007_199_254_740_991),
             _ => false,
         }
 }
@@ -71,8 +76,17 @@ pub async fn studio_detach(streams: State<'_, Streams>, id: String) -> Reply<()>
 #[test]
 fn allow_only_mock_workspace_commands() {
     assert!(allowed("run.start", &json!({"profile_id":"mock"})));
+    assert!(allowed(
+        "run.estimate",
+        &json!({"profile_id":"mock-metered"})
+    ));
+    assert!(allowed("limits.set", &json!({"limit_usd_micro":100})));
+    assert!(!allowed(
+        "limits.set",
+        &json!({"limit_usd_micro":9007199254740992u64})
+    ));
     assert!(!allowed("run.start", &json!({"profile_id":"paid"})));
-    assert!(!allowed("limits.set", &json!({"limit_usd_micro":1})));
+    assert!(!allowed("limits.set", &json!({"limit_usd_micro":-1})));
     assert!(!allowed("system.shutdown", &json!({})));
     assert!(!allowed("profile.create", &json!({})));
 }

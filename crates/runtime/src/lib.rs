@@ -1,6 +1,7 @@
 //! Ports are owned by the application, implemented in adapters.
+pub mod resources;
 pub mod scheduler;
-pub use arch_domain::ServiceState;
+pub use arch_domain::{MAX_MONEY, ServiceState, quote};
 
 pub trait ServiceControl {
     fn state(&self) -> ServiceState;
@@ -12,11 +13,32 @@ pub fn is_paused(control: &impl ServiceControl) -> bool {
 
 use serde::{Deserialize, Serialize};
 
+// Missing means preserve the previous cap, explicit JSON null clears it.
+fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D::Error> {
+    Option::<i32>::deserialize(d).map(Some)
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
     #[serde(rename = "mock.status")]
     Control {},
+    #[serde(rename = "system.status")]
+    Status {},
+    #[serde(rename = "usage.resolve")]
+    Resolve {
+        run_id: String,
+        actual_usd_micro: i64,
+        evidence_ref: String,
+    },
+    #[serde(rename = "run.estimate")]
+    Estimate {
+        project_id: String,
+        session_id: String,
+        profile_id: String,
+        prompt: String,
+        max_output_tokens: u32,
+    },
     #[serde(rename = "system.resume")]
     Resume { reason: String },
     #[serde(rename = "system.pause")]
@@ -26,6 +48,24 @@ pub enum Operation {
         period: String,
         limit_usd_micro: u64,
         max_active: u8,
+        #[serde(
+            default,
+            deserialize_with = "cap",
+            skip_serializing_if = "Option::is_none"
+        )]
+        cpu_percent: Option<Option<i32>>,
+        #[serde(
+            default,
+            deserialize_with = "cap",
+            skip_serializing_if = "Option::is_none"
+        )]
+        ram_mib: Option<Option<i32>>,
+        #[serde(
+            default,
+            deserialize_with = "cap",
+            skip_serializing_if = "Option::is_none"
+        )]
+        gpu_percent: Option<Option<i32>>,
     },
     #[serde(rename = "run.start")]
     Start {
@@ -86,6 +126,7 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::Resolve { .. } => Some("usage.resolved"),
             Self::Start { .. } => Some("run.accepted"),
             Self::Cancel { .. } => Some("run.cancel_requested"),
             Self::Resume { .. } => Some("system.resumed"),

@@ -87,7 +87,8 @@ def check(home, scenario=None):
         app = {**args, "user": "arch_app", "password": hashlib.sha256(password.encode()).hexdigest()}
         with psycopg.connect(**app) as db:
             for sql in ["CREATE TABLE forbidden(i int)", "UPDATE event_counter SET last_seq=0",
-                        "SELECT next_event_seq()", "DELETE FROM event", "SELECT * FROM budget"]:
+                        "SELECT next_event_seq()", "DELETE FROM event", "SELECT * FROM budget",
+                        "UPDATE usage SET status='released'"]:
                 try:
                     db.execute(sql)
                 except psycopg.errors.InsufficientPrivilege:
@@ -97,7 +98,7 @@ def check(home, scenario=None):
             assert db.execute("SHOW listen_addresses").fetchone()[0] == ""
             assert db.execute("SELECT count(*) FROM event").fetchone()[0] == 4
             assert db.execute("SELECT count(*) FROM agent WHERE role='gm'").fetchone()[0] == 1
-            assert db.execute("SELECT kind FROM profile").fetchall() == [("mock",)]
+            assert db.execute("SELECT id,kind FROM profile ORDER BY id").fetchall() == [("mock","mock"), ("mock-metered","mock")]
             assert db.execute("SELECT limit_usd_micro,held FROM budget").fetchall() == [(0, 0)]
             db.execute("REVOKE EXECUTE ON FUNCTION append_event(text,jsonb) FROM arch_app")
             request("rollback", "project.create", "storage_error", name="回滾")
@@ -128,6 +129,15 @@ def check(home, scenario=None):
         with psycopg.connect(**args) as db:
             assert db.execute("SELECT company_uuid FROM company").fetchone()[0] == uuid
             assert db.execute("SELECT limit_usd_micro,held FROM budget").fetchall() == [(100, 7)]
+            assert not request("ledger", "system.status")["ledger_mismatch"]
+            db.execute("UPDATE budget SET held=8")
+        cli("--stop", check=True)
+        assert child.wait(timeout=20) == 0
+        child = start()
+        assert request("mismatch", "system.status")["ledger_mismatch"]
+        request("blocked", "run.start", "reconciliation_required", project_id=first, session_id=sid,
+                profile_id="mock-metered", max_output_tokens=1, prompt="test")
+        with psycopg.connect(**args) as db:
             db.execute("INSERT INTO schema_migration VALUES (99)")
         cli("--stop", check=True)
         assert child.wait(timeout=20) == 0

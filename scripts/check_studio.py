@@ -57,6 +57,46 @@ def exercise(page):
     expect(draft).to_have_value("另一個對話")
 
 
+def resources(page):
+    dashboard = page.locator(".bottom button").first
+    dashboard.click()
+    expect(page.locator(".hardware")).to_contain_text("無法量測")
+    page.locator("[name=budget]").fill("10")
+    page.locator("[name=gpu_percent]").fill("80")
+    save = page.get_by_text("儲存上限", exact=True)
+    save.click()
+    expect(page.locator(".dispatch")).to_contain_text("無法量測 GPU")
+    page.keyboard.press("Escape")
+    page.get_by_label("模擬模式").select_option("mock-metered")
+    page.get_by_label("傳送訊息給總經理").fill("模擬對帳" * 180)
+    send = page.get_by_title("送出訊息")
+    expect(page.locator(".quote")).to_contain_text(["無法量測 GPU", "預算不足"])
+    expect(send).to_be_disabled()
+    dashboard.click()
+    page.locator("[name=budget]").fill("5000")
+    save.click()
+    expect(page.locator(".balances")).to_contain_text("$0.005000")
+    page.keyboard.press("Escape")
+    send.click()
+    expect(page.locator(".quote")).to_contain_text("排隊 1")
+    dashboard.click()
+    page.locator("[name=gpu_percent]").fill("")
+    save.click()
+    expect(page.locator(".dispatch")).to_contain_text("執行 1 / 1")
+    page.keyboard.press("Escape")
+    page.get_by_title("停止任務").click()
+    dashboard.click()
+    expect(page.locator(".dispatch")).to_contain_text("待對帳 1")
+    page.locator("[name=actual]").fill("50")
+    page.locator("[name=ref]").fill("demo-01")
+    page.get_by_text("確認入帳").click()
+    expect(page.locator(".dispatch")).to_contain_text("待對帳 0")
+    expect(page.locator(".balances")).to_contain_text("$0.004950")
+    page.keyboard.press("Escape")
+    page.get_by_text("事件", exact=True).first.click()
+    expect(page.locator(".timeline")).to_contain_text("usage.resolved")
+
+
 def run(test):
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=DIST)
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as driver:
@@ -76,4 +116,5 @@ def run(test):
 
 if __name__ == "__main__":
     run(exercise)
-    print("Studio drafts, navigation, mock streaming, cancel, inspector and narrow layout OK")
+    run(resources)
+    print("Studio drafts, navigation, mock streaming, cancel, inspector, narrow layout, budget and reconciliation OK")

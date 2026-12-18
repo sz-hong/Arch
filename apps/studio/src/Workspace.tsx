@@ -31,6 +31,8 @@ import {
   call,
   demo,
   hydrate,
+  money,
+  reason,
   read,
   watch,
   type Control,
@@ -86,6 +88,7 @@ const names: Record<string, string> = {
   "run.delta": "串流輸出",
   "run.completed": "執行完成",
   "run.interrupted": "執行中斷",
+  "usage.resolved": "已對帳",
   "run.cancelling": "停止中",
   "run.cancelled": "已取消",
   "run.failed": "執行失敗",
@@ -252,8 +255,9 @@ function Inspector({
   const input = run?.usage.input_tokens ?? 0,
     output = run?.usage.output_tokens ?? 0
   const total = input + output
+  const lastRunEvent = events.at(events.at(-1)?.event === "usage.resolved" ? -2 : -1)
   const duration =
-    events.length > 1 ? (Date.parse(events.at(-1)!.at) - Date.parse(events[0].at)) / 1000 : null
+    lastRunEvent && events.length > 1 ? (Date.parse(lastRunEvent.at) - Date.parse(events[0].at)) / 1000 : null
   return (
     <aside className="inspector">
       <header className="bar">
@@ -313,7 +317,7 @@ function Inspector({
                 <dt>模型</dt>
                 <dd>
                   <Cpu />
-                  Mock
+                  {run.profile_id === "mock" ? "Mock" : "計費模擬"}
                 </dd>
                 <dt>執行時間</dt>
                 <dd>{duration === null ? "—" : duration.toFixed(2) + " s"}</dd>
@@ -353,7 +357,7 @@ function Inspector({
                     >
                   )[run.usage.status]
                 }
-                <b>{run.usage.status === "pending" ? "—" : "$0.00"}</b>
+                <b>{money(run.usage.actual ?? run.usage.reserved)}</b>
               </div>
             </section>
             <section>
@@ -383,7 +387,7 @@ type Props = {
   settings: () => void
   draft: string
   setDraft: (s: string) => void
-  submit: (prompt: string, limit: number) => Promise<boolean>
+  submit: (prompt: string, limit: number, profile: string) => Promise<boolean>
   offline: boolean
   failure: (e: unknown) => void
   revision: number
@@ -506,16 +510,60 @@ export function Workspace(props: Props) {
     })
     return () => cleanups.forEach((fn) => fn())
   }, [selected?.run_id, latest?.run_id, refresh, offline])
-  const disabled = offline || sending || props.archived
+  const [profile, setProfile] = useState("mock")
+  const [quote, setQuote] = useState<{ key: string; amount?: number; error?: string }>()
+  const estimating =
+    profile === "mock-metered" &&
+    !busy &&
+    !loading &&
+    !offline &&
+    !props.archived &&
+    !!draft.trim() &&
+    bytes(draft) <= 65536
+  const quoteKey = estimating
+    ? JSON.stringify({ ...scope, profile_id: profile, prompt: draft, max_output_tokens: limit })
+    : ""
+  useEffect(() => {
+    setQuote(undefined)
+    if (!quoteKey) return
+    let live = true
+    const timer = setTimeout(() => {
+      call<{ reserved_usd_micro: number }>("run.estimate", JSON.parse(quoteKey))
+        .then((q) => {
+          if (live) setQuote({ key: quoteKey, amount: q.reserved_usd_micro })
+        })
+        .catch((e) => {
+          if (live)
+            setQuote({
+              key: quoteKey,
+              error:
+                e instanceof Error && e.message === "context_limit"
+                  ? "超出上下文限制"
+                  : "估價失敗，請重新連線",
+            })
+        })
+    }, 300)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [quoteKey])
+  const amount = quote?.key === quoteKey ? quote.amount : undefined
+  const blocked = control.overrun || control.ledger_mismatch
+  const disabled =
+    offline ||
+    sending ||
+    props.archived ||
+    (estimating && (amount === undefined || amount > control.budget.available || blocked))
   const send = async () => {
     if (disabled || busy || loading || composing || !draft.trim() || bytes(draft) > 65536) return
-    if (control.paused || !control.max_active) {
+    if (control.paused) {
       props.settings()
       return
     }
     setSending(true)
     try {
-      if (await props.submit(draft, limit)) {
+      if (await props.submit(draft, limit, profile)) {
         stick.current = true
         setChosen("")
         setRestart((n) => n + 1)
@@ -621,6 +669,26 @@ export function Workspace(props: Props) {
           </div>
         </div>
         <div className="dock">
+          {control.queue_reason &&
+            (!busy || latest?.state === "queued" || control.queue_reason !== "busy") && (
+              <div className="quote">
+                {reason(control.queue_reason)} · 排隊 {control.queue_depth}
+              </div>
+            )}
+          {estimating && (
+            <div className="quote" role="status">
+              {blocked ? (
+                "請先核對帳目"
+              ) : amount === undefined ? (
+                (quote?.error ?? "估價中…")
+              ) : (
+                <>
+                  預留 {money(amount)} · 可用 {money(control.budget.available)}{" "}
+                  {amount > control.budget.available && <span className="error">預算不足</span>}
+                </>
+              )}
+            </div>
+          )}
           <div className="composer">
             <textarea
               ref={textarea}
@@ -639,10 +707,19 @@ export function Workspace(props: Props) {
               }}
             />
             <div className="tools">
-              <span className="model">
+              <label className="model">
                 <Box />
-                Mock
-              </span>
+                <select
+                  aria-label="模擬模式"
+                  value={profile}
+                  disabled={sending || busy}
+                  onChange={(e) => setProfile(e.target.value)}
+                >
+                  <option value="mock">Mock</option>
+                  <option value="mock-metered">計費模擬</option>
+                </select>
+                <ChevronDown />
+              </label>
               <span className="divider" />
               <label title="最大輸出 Token">
                 <Gauge />

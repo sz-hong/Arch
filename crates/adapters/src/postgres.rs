@@ -5,6 +5,8 @@ use std::{
     io,
     sync::atomic::{AtomicBool, Ordering},
 };
+mod budget;
+mod metrics;
 mod runs;
 mod worker;
 use tokio::sync::Mutex;
@@ -20,6 +22,8 @@ fn sha256(bytes: &[u8]) -> String {
 pub struct Store {
     client: Mutex<Client>,
     paused: AtomicBool,
+    metrics: tokio::sync::watch::Receiver<arch_runtime::resources::Pressure>,
+    mismatch: bool,
     wake: tokio::sync::Notify,
     changed: tokio::sync::watch::Sender<()>,
 }
@@ -99,12 +103,23 @@ impl Store {
         tx.batch_execute(include_str!("runtime.sql"))
             .await
             .map_err(io::Error::other)?;
+        let mismatch = tx.query_one(
+            "SELECT EXISTS(SELECT 1 FROM budget b LEFT JOIN (
+                SELECT period,sum(reserved) FILTER(WHERE status IN ('held','pending')) AS held,
+                       sum(actual) FILTER(WHERE status='settled') AS spent
+                FROM run JOIN usage ON run.id=usage.run_id GROUP BY period
+             ) t USING(period) WHERE b.held<>coalesce(t.held,0) OR b.spent<>coalesce(t.spent,0))
+             OR EXISTS(SELECT 1 FROM run r LEFT JOIN usage u ON r.id=u.run_id WHERE u.run_id IS NULL)",
+            &[],
+        ).await.map_err(io::Error::other)?.get(0);
         tx.commit().await.map_err(io::Error::other)?;
         drop(admin);
         let client = connect(cfg.user("arch_app").password(app_secret)).await?;
         Ok(Self {
             client: Mutex::new(client),
             paused: AtomicBool::new(paused),
+            metrics: metrics::monitor(),
+            mismatch,
             wake: tokio::sync::Notify::new(),
             changed: tokio::sync::watch::channel(()).0,
         })
@@ -129,7 +144,28 @@ impl Store {
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
         let Some(kind) = op.event() else {
-            let result = read(&tx, op).await?;
+            let result = match op {
+                Operation::Status {} => self.status(&tx).await?,
+                Operation::Estimate {
+                    project_id,
+                    session_id,
+                    profile_id,
+                    prompt,
+                    max_output_tokens,
+                } => {
+                    let (text, cost) = budget::estimate(
+                        &tx,
+                        &project_id,
+                        &session_id,
+                        &profile_id,
+                        &prompt,
+                        max_output_tokens,
+                    )
+                    .await?;
+                    json!({"input_tokens":text.chars().count(),"max_output_tokens":max_output_tokens,"reserved_usd_micro":cost})
+                }
+                other => read(&tx, other).await?,
+            };
             tx.commit().await?;
             return Ok(result);
         };
@@ -160,7 +196,10 @@ impl Store {
                 prompt,
                 max_output_tokens,
             } => {
-                runs::start(
+                if profile_id == budget::METERED && (self.mismatch || budget::overrun(&tx).await?) {
+                    return Err(Failure::Rejected("reconciliation_required"));
+                }
+                let decision = runs::start(
                     &tx,
                     (id, &hash),
                     &project_id,
@@ -169,7 +208,17 @@ impl Store {
                     &prompt,
                     max_output_tokens,
                 )
-                .await?
+                .await;
+                if matches!(decision, Err(Failure::Rejected("budget_exceeded"))) {
+                    tx.query_one(
+                        "SELECT append_event('budget.rejected',$1)",
+                        &[&json!({"request_id":id,"project_id":project_id})],
+                    )
+                    .await?;
+                    tx.commit().await?;
+                    return Err(Failure::Rejected("budget_exceeded"));
+                }
+                decision?
             }
             Operation::Cancel { project_id, run_id } => {
                 runs::cancel(&tx, &project_id, &run_id).await?
@@ -180,20 +229,28 @@ impl Store {
                 }
                 runs::pause(&tx, pause, &reason).await?
             }
+            Operation::Resolve {
+                run_id,
+                actual_usd_micro,
+                evidence_ref,
+            } => budget::resolve(&tx, &run_id, actual_usd_micro, &evidence_ref).await?,
             Operation::Limits {
                 period,
                 limit_usd_micro,
                 max_active,
+                cpu_percent,
+                ram_mib,
+                gpu_percent,
             } => {
-                if max_active > 1 || limit_usd_micro != 0 || period != runs::period(&tx).await? {
-                    return Err(Failure::Rejected("invalid_request"));
-                }
-                tx.execute(
-                    "UPDATE resource_limits SET max_active=$1 WHERE company_id=1",
-                    &[&i32::from(max_active)],
-                )
-                .await?;
-                json!({"limits":{"max_active":max_active,"cpu_percent":null,"ram_mib":null,"gpu_percent":null},"enforcement":{"max_active":"scheduler"}})
+                let old = budget::Limits::get(&tx).await?;
+                let next = budget::Limits {
+                    max: i32::from(max_active),
+                    cpu: cpu_percent.unwrap_or(old.cpu),
+                    ram: ram_mib.unwrap_or(old.ram),
+                    gpu: gpu_percent.unwrap_or(old.gpu),
+                };
+                next.set(&tx, &period, limit_usd_micro, self.pressure())
+                    .await?
             }
             Operation::ProjectCreate { name } => {
                 if name.trim().is_empty() || name.len() > 256 {
@@ -241,7 +298,7 @@ impl Store {
             &[&id, &hash, &result],
         )
         .await?;
-        if !matches!(kind, "system.paused" | "system.resumed") {
+        if !matches!(kind, "system.paused" | "system.resumed" | "usage.resolved") {
             tx.query_one(
                 "SELECT append_event($1,$2)",
                 &[&kind, &json!({"request_id":id,"result":result})],

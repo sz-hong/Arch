@@ -9,6 +9,7 @@ import {
   Command,
   FlaskConical,
   FolderPlus,
+  Gauge,
   Layers,
   MessageSquare,
   Moon,
@@ -27,6 +28,7 @@ import {
 import { scopeKey, parseProbe, sample } from "@arch/protocol"
 import { call, demo, hello, uid, type Project, type Session, type Control, type Page } from "./client"
 import { Logo, Modal, Workspace } from "./Workspace"
+import { Resources } from "./Resources"
 import "./style.css"
 
 const errors: Record<string, string> = {
@@ -38,10 +40,14 @@ const errors: Record<string, string> = {
   invalid_request: "無法執行，請檢查輸入內容。",
   busy: "目前有任務執行中，請稍後再試。",
   paused: "公司已暫停派送。",
+  reconciliation_required: "請先到「經費與資源」核對帳目。",
+  context_limit: "對話過長，請降低輸出上限。",
+  price_unknown: "無法取得費率。",
   not_found: "找不到項目，請重新整理。",
-  budget_exceeded: "此工作區只支援當月零預算。",
+  budget_exceeded: "預算不足。上限須涵蓋已用與預留金額。",
 }
 const titles = {
+  resources: "經費與資源",
   new: "新增專案",
   search: "快速切換",
   settings: "工作區設定",
@@ -82,7 +88,7 @@ function App() {
   const [collapsed, collapse] = useState(false)
   const [pid, selectProject] = useState("")
   const [sid, selectSession] = useState("")
-  const [control, setControl] = useState<Control>({ paused: true, max_active: 0, period: "" })
+  const [control, setControl] = useState<Control>()
   const [modal, show] = useState<Dialog>()
   const [query, input] = useState("")
   const [archive, showArchive] = useState(false)
@@ -93,14 +99,26 @@ function App() {
   const [working, lock] = useState(false)
   const [revision, refresh] = useState(0)
   const [drafts, save] = useState<Record<string, string>>({})
-  const pending = useRef(new Map<string, { id: string; prompt: string; limit: number }>())
+  const pending = useRef(new Map<string, { id: string; prompt: string; limit: number; profile: string }>())
   const project = projects.find((p) => p.project_id === pid)
   const session = sessions[pid]?.find((s) => s.session_id === sid)
   const key = scopeKey({ project_id: pid, session_id: sid })
   const failure = (e: unknown) => {
     const code = e instanceof Error ? e.message : String(e)
     report(errors[code] ?? "操作失敗，請重新連線。")
-    if (!["busy", "invalid_request", "paused", "budget_exceeded"].includes(code)) disconnect(true)
+    if (
+      ![
+        "busy",
+        "invalid_request",
+        "paused",
+        "budget_exceeded",
+        "reconciliation_required",
+        "context_limit",
+        "price_unknown",
+        "not_found",
+      ].includes(code)
+    )
+      disconnect(true)
   }
   async function perform(fn: () => Promise<void>) {
     if (working) return
@@ -126,7 +144,7 @@ function App() {
   const connect = () =>
     perform(async () => {
       const v = await hello()
-      const state = await call<Control>("mock.status")
+      const state = await call<Control>("system.status")
       const list = await pages<Project>("project.list")
       const map: Record<string, Session[]> = {}
       for (const p of list)
@@ -171,6 +189,25 @@ function App() {
       window.removeEventListener("resize", resize)
     }
   }, [])
+  useEffect(() => {
+    if (offline || working) return
+    let live = true
+    let timer: number
+    async function poll() {
+      try {
+        const data = await call<Control>("system.status")
+        if (live) setControl(data)
+      } catch (e) {
+        if (live) failure(e)
+      }
+      if (live) timer = window.setTimeout(poll, 2000)
+    }
+    timer = window.setTimeout(poll, 2000)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [offline, working])
   function open(m: Dialog) {
     input("")
     show(m)
@@ -189,14 +226,17 @@ function App() {
       choose(next.project_id)
       await createSession(next.project_id)
     })
-  async function submit(prompt: string, limit: number) {
+  async function submit(prompt: string, limit: number, profile: string) {
     const old = pending.current.get(key)
-    const req = old && old.prompt === prompt && old.limit === limit ? old : { id: uid(), prompt, limit }
+    const req =
+      old && old.prompt === prompt && old.limit === limit && old.profile === profile
+        ? old
+        : { id: uid(), prompt, limit, profile }
     pending.current.set(key, req)
     try {
       await call(
         "run.start",
-        { project_id: pid, session_id: sid, profile_id: "mock", prompt, max_output_tokens: limit },
+        { project_id: pid, session_id: sid, profile_id: profile, prompt, max_output_tokens: limit },
         req.id,
       )
       pending.current.delete(key)
@@ -214,7 +254,7 @@ function App() {
       return false
     }
   }
-  const enabled = !control.paused && !!control.max_active
+  const enabled = !!control && !control.paused
   const settings = () => open("settings")
   const projectName = project?.name ?? "專案"
   const openInspector = () => {
@@ -298,6 +338,10 @@ function App() {
             })}
           </nav>
           <div className="bottom">
+            <button disabled={offline} onClick={() => open("resources")}>
+              <Gauge />
+              經費與資源{control?.pending_count ? <small>{control.pending_count} 待對帳</small> : null}
+            </button>
             <button aria-pressed={archive} onClick={() => showArchive(!archive)}>
               <Archive />
               {archive ? "隱藏封存" : "顯示封存"}
@@ -350,7 +394,7 @@ function App() {
           </button>
         )}
       </header>
-      {session ? (
+      {session && control ? (
         <Workspace
           key={key}
           scope={{ project_id: pid, session_id: sid }}
@@ -408,6 +452,21 @@ function App() {
       {modal && (
         <Modal key={modal} title={titles[modal]} close={() => show(undefined)}>
           {error && <p className="error">{error}</p>}
+          {modal === "resources" && control && (
+            <Resources
+              key={control.period}
+              state={control}
+              disabled={working || offline}
+              apply={(method, params, done) =>
+                void perform(async () => {
+                  await call(method, params)
+                  setControl(await call("system.status"))
+                  refresh((n) => n + 1)
+                  done()
+                })
+              }
+            />
+          )}
           {modal === "new" && (
             <form
               onSubmit={(e) => {
@@ -468,7 +527,7 @@ function App() {
               <p>{demo ? "示範資料僅保留在目前分頁。" : "本機 Core " + version + " · 最後同步 " + sync}</p>
               <div className="setting">
                 <strong>公司任務派送</strong>
-                <span>{enabled ? "已啟用" : "已暫停"}</span>
+                <span>{enabled ? (control?.max_active ? "已啟用" : "僅排隊") : "已暫停"}</span>
               </div>
               <p>
                 {enabled
@@ -477,13 +536,18 @@ function App() {
               </p>
               <button
                 className="primary"
-                disabled={working || offline}
+                disabled={working || offline || !control}
                 onClick={() =>
                   void perform(async () => {
+                    if (!control) return
                     if (!enabled && !control.max_active)
-                      await call("limits.set", { period: control.period, max_active: 1, limit_usd_micro: 0 })
+                      await call("limits.set", {
+                        period: control.period,
+                        max_active: 1,
+                        limit_usd_micro: control.budget.limit_usd_micro,
+                      })
                     await call(enabled ? "system.pause" : "system.resume", { reason: "Owner · Studio" })
-                    setControl(await call("mock.status"))
+                    setControl(await call("system.status"))
                     refresh((n) => n + 1)
                     show(undefined)
                   })

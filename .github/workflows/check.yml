@@ -37,5 +37,6 @@ jobs:
           cargo build --locked -p arch-core
           python scripts/check_storage.py
           python -B scripts/check_runtime.py
+          python -B scripts/check_budget.py
           python docs/v0.1.0/check.py --postgres
       - run: pnpm desktop build --debug --no-bundle

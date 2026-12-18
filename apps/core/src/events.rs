@@ -55,11 +55,17 @@ pub async fn subscribe(
                         return;
                     };
                     cursor = seq;
-                    let terminal = matches!(
+                    let end = matches!(
                         event["event"].as_str(),
-                        Some("run.completed" | "run.failed" | "run.cancelled" | "run.interrupted")
-                    );
-                    if tx.send(event).await.is_err() || terminal {
+                        Some(
+                            "run.completed"
+                                | "run.failed"
+                                | "run.cancelled"
+                                | "run.interrupted"
+                                | "usage.resolved"
+                        )
+                    ) && seq >= last as i64;
+                    if tx.send(event).await.is_err() || end {
                         return;
                     }
                 }
@@ -67,5 +73,8 @@ pub async fn subscribe(
         });
     }
     // A connection owns at most one subscription.
-    Ok((json!({"subscription_id":"1","caught_up":done}), Some(rx)))
+    Ok((
+        json!({"subscription_id":"1","caught_up":done,"through_seq":last}),
+        Some(rx),
+    ))
 }

@@ -124,6 +124,12 @@ print(send("run.read", project_id=project, run_id=run, field="output", offset=0)
 - 執行 `pnpm build` 後，使用裝有 Python Playwright 及 Chromium 的環境執行 `python3 -B scripts/check_studio.py`。可用 CHROMIUM 指定執行檔。測試只在 loopback 的臨時連接埠提供本地建置，涵蓋示範版草稿切換、送出、取消、快照、事件、主題及窄視窗。
 - `python3 -B scripts/check_runtime.py` 另驗證 Core 的模擬控制狀態、對話標題與執行讀取。三平台仍需在原生 WebView 測試 IME、重連和視窗生命週期。
 
+## 05 經費與調度
+
+先以非 root 帳號在 Linux 準備與 02 相同的 PostgreSQL 環境，執行 `cargo build --locked -p arch-core` 與 `python3 -B scripts/check_budget.py`。使用臨時資料目錄和合成費率，包含競爭預留、取消、重啟、重送對帳與超額處理。另跑 `python3 -B scripts/check_storage.py` 驗證帳本不一致時的保護，`python3 -B scripts/check_studio.py` 驗證瀏覽器的上限、排隊與對帳介面。
+
+手動測試可在工作區設定啟用模擬派送，開啟「經費與資源」，設定月上限 10000 微美元與執行名額 0，儲存後選「計費模擬」傳送短句。查看預留與排隊原因，將名額調回 1 觀察結算。上限與暫停適用所有專案。兩種模式都只使用本機回顯。
+
 ## 交付方式
 
 每個變更說明使用情境、影響模組、資料或協議相容性、驗證結果與剩餘風險。可從 Bug 或原型直接開始，無須固定採用 SDD 或 TDD。跨邊界變更同步更新相關文件、範例和檢查。資料遷移另附還原方式。提交前檢查差異，保留他人未完成工作。正式發布由 Owner 核准。

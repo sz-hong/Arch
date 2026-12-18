@@ -331,6 +331,7 @@ pub async fn watch(dir: &Path, value: &Value, mut emit: impl FnMut(Value)) -> io
         timeout(DEADLINE, exchange(dir, &[VERSION], Some(value))).await??;
     let reply = reply.ok_or(io::ErrorKind::InvalidData)?;
     let done = reply.get("error").is_some() || reply["result"]["caught_up"] == true;
+    let through = reply["result"]["through_seq"].as_u64().unwrap_or(0);
     emit(reply);
     if !done {
         loop {
@@ -340,8 +341,14 @@ pub async fn watch(dir: &Path, value: &Value, mut emit: impl FnMut(Value)) -> io
             }
             let end = matches!(
                 event["event"].as_str(),
-                Some("run.completed" | "run.failed" | "run.cancelled" | "run.interrupted")
-            );
+                Some(
+                    "run.completed"
+                        | "run.failed"
+                        | "run.cancelled"
+                        | "run.interrupted"
+                        | "usage.resolved"
+                )
+            ) && event["seq"].as_u64().is_some_and(|seq| seq >= through);
             emit(event);
             if end {
                 break;

@@ -10,15 +10,15 @@
 
 Core 取得帳號鎖後，在平台本機應用資料目錄的 Arch 子目錄管理專用叢集 postgres。Linux 預設在 ~/.local/share/Arch。database.key 及 managed-v1 標記須隨本機資料保護，禁止提交。連線使用 SCRAM，Unix 只開私有目錄下的 socket，Windows 設定為 IPv4 loopback 動態埠。乾淨停止使用 pg_ctl fast，Core 意外退出後再次啟動會嘗試接回同一叢集。PG_VERSION 或管理標記缺失時拒絕啟動。
 
-首版 Rust Adapter 使用 tokio-postgres。[schema.sql](schema.sql) 是 v1 唯一表結構來源。Core 將 DDL 與[初始資料及授權](../../crates/adapters/src/bootstrap.sql)放入同一筆交易。新公司預設暫停，只有一名總經理、一個 mock 設定，並行上限與 UTC 當月預算皆為零。重啟時只補缺少的當月預算，遇未知 schema 版本拒絕啟動。尚未提供 v1 以後的升級腳本。
+首版 Rust Adapter 使用 tokio-postgres。[schema.sql](schema.sql) 是 v1 唯一表結構來源。Core 將 DDL 與[初始資料及授權](../../crates/adapters/src/bootstrap.sql)放入同一筆交易。新公司預設暫停，只有一名總經理、免費 mock 與計費模擬 mock-metered 設定，並行上限與 UTC 當月預算皆為零。重啟時只補缺少的當月預算，遇未知 schema 版本拒絕啟動。尚未提供 v1 以後的升級腳本。
 
 管理連線在初始化後關閉。一般交易使用 arch_app 單連線依序處理，只能透過 append_event 追加事件，不能指定序號或改寫計數器。寫入依 id 取得交易鎖，檢查經型別解析的命令及參數雜湊，連同收據與事件提交。專案範圍由 Core 查詢條件及複合外鍵維持。此階段只有一位 Owner，尚未實作部門或員工 ACL。
 
 ## 03 模擬任務交易
 
-沿用 v1 資料表。Core 先檢查 schema 版本，再以管理連線套用[執行角色授權及函式](../../crates/adapters/src/runtime.sql)，新舊公司共用。一般連線不能直接修改 budget、event 或事件計數器。mock_period 只補建當月零額度資料，並確認當月金額均為零。append_run_event 由資料庫配置事件序號。
+沿用 v1 資料表。Core 先檢查 schema 版本，再以管理連線套用[執行角色授權及函式](../../crates/adapters/src/runtime.sql)，新舊公司共用。一般連線不能直接修改 budget、event 或事件計數器。mock_period 只補建當月零額度資料，既有額度不重設。append_run_event 由資料庫配置事件序號。
 
-受理時一併提交 Run、零額度 usage、收據及 queued 事件。每次輸出在同一交易保存正文、byte 範圍檢查點和 delta 事件。run.get 單次查詢取得狀態、長度、最後序號和用量。命令與訂閱依 project_id、run_id 核對權限，歷史另外核對 session_id。
+受理時一併提交 Run、usage、收據及 queued 事件。每次輸出在同一交易保存正文、byte 範圍檢查點和 delta 事件。run.get 單次查詢取得狀態、長度、最後序號和用量。命令與訂閱依 project_id、run_id 核對權限，歷史另外核對 session_id。
 
 ## PostgreSQL 交易設計提案
 
@@ -65,7 +65,11 @@ erDiagram
 
 首版提案沿用 run、event、receipt。以 session.agent_id 找出該 Agent 的 queued 工作，依 run.queued 的 event.seq 排序。啟動與重新喚醒都以現行狀態為準，不重播歷史事件來觸發模型請求。記憶體信箱可隨程序消失。未來加入跨部門訊息時，再為需要逐一確認收件的訊息設計持久化投遞紀錄。
 
-## 經費交易
+## 05 經費交易
+
+沿用 v1 的 budget、usage 與 resource_limits。啟動時以 runtime.sql 補入 mock-metered、對帳和待處理項目的部分索引及限定 search_path 的函式。應用角色透過 set_ceiling、reserve_cost 和 settle_cost 變更月額度與用量，不能直接更新 usage。待對帳工作與原 UTC 月份綁定，跨月不移轉預留。回復舊版程式前應還原升級前的公司備份，舊版不支援計費模擬。
+
+[預算實作](../../crates/adapters/src/postgres/budget.rs)僅處理公司層。超出原預留的對帳會一併寫入 usage.overrun，阻擋新的計費模擬及尚未派送的計費工作。Owner 核對後成功提交 limits.set 才解除。啟動時偵測到的帳本差異須修復資料並重啟確認，調高上限無法解除。
 
 金額使用非負整數，1 美元等於 1,000,000 微美元。單機提案以 UTC 月為 period，依受理時間歸屬。每筆預留取模型計費上界並向上取整，使用溢位檢查。正式支援多層預算後，所有適用額度在同一交易核對。
 

@@ -50,7 +50,7 @@ export function acceptEvent(runId: string, after: number, frame: RunEvent) {
     Number.isSafeInteger(frame.seq) &&
     frame.seq > after &&
     typeof frame.event === "string" &&
-    frame.event.startsWith("run.") &&
+    (frame.event.startsWith("run.") || frame.event === "usage.resolved") &&
     Number.isFinite(Date.parse(frame.at))
   )
 }

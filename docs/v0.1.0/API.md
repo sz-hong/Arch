@@ -27,18 +27,26 @@ Studio 透過 Tauri 的受限命令呼叫原生端，原生端連到本機 Core�
 
 ### 03 已接入的模擬命令
 
-- 原生 --request 支援 system.pause、system.resume、limits.set、run.start、run.get、run.read、run.list、run.cancel。暫停與恢復需要非空 reason，上限 512 bytes。limits.set 目前只接受 UTC 當月、零預算、max_active 取 0 或 1，尚未開放硬體上限。0 允許排隊，停止後續派送。
-- run.start 僅接受 mock，prompt 非空白且最多 64 KiB，max_output_tokens 為 1 至 65536。快照與輸出預留合計超限時任務以 context_limit 失敗。run.read 每次至多回傳 32 KiB，offset 落在多位元組字元內會回 invalid_request。
+- 原生 --request 支援 system.pause、system.resume、limits.set、run.start、run.get、run.read、run.list、run.cancel。暫停與恢復需要非空 reason，上限 512 bytes。limits.set 的現行限制見 05。
+- run.start 支援 mock 和 mock-metered，prompt 非空白且最多 64 KiB，max_output_tokens 為 1 至 65536。快照與輸出預留合計超限時任務以 context_limit 失敗。run.read 每次至多回傳 32 KiB，offset 落在多位元組字元內會回 invalid_request。
 - 原生 --watch 接受 events.subscribe，每行一個 JSON 幀，先印訂閱回覆再印事件。每條連線只有一筆訂閱，subscription_id 僅在這條連線有效。after_seq 大於該 Run 的最後序號會回 cursor_expired。若終態已讀完，回覆 caught_up=true 後結束。可在同條 IPC 連線傳 events.unsubscribe，CLI 關閉連線也會解除訂閱。
 - 最多 8 個訂閱，從 PostgreSQL 每批讀取 32 筆，每條通道最多暫存 8 幀。先監聽提交通知再依游標查詢，通知可合併，閒置每兩秒再核對一次。斷線不改變 Run 狀態。下表其餘能力仍為提案。
 
 ### 04 桌面橋接
 
-studio_call 只放行專案建立、列表與封存，對話建立與列表，Run 操作、mock.status、暫停、恢復與零額度的 limits.set。run.start 限 mock。Core 仍需驗證命令與專案範圍。studio_watch 將 events.subscribe 的回應和事件傳至 Channel，studio_detach 依訂閱請求 ID 關閉該連線。WebView 無法呼叫 system.shutdown。
+studio_call 只放行專案建立、列表與封存，對話建立與列表，Run 操作、mock.status、暫停、恢復與 limits.set。05 另開放下列查詢與對帳命令。run.start 與 run.estimate 限兩種模擬設定。Core 仍需驗證命令與專案範圍。studio_watch 將 events.subscribe 的回應和事件傳至 Channel，studio_detach 依訂閱請求 ID 關閉該連線。WebView 無法呼叫 system.shutdown。
 
-- mock.status 使用空物件，回傳 paused、max_active 與 UTC 當月 period。完整 system.status 仍為提案。
+- mock.status 使用空物件，回傳 paused、max_active 與 UTC 當月 period。此命令保留相容性。
 - session.list 的 title 取第一筆 prompt 的前 40 個字元，空對話為 null。
 - run.get 新增 prompt、profile_id 與 max_output_tokens。文字以純文字顯示，快照只在切換至該頁時讀取。目前僅用合成資料，不提供秘密掃描或遮蔽。
+
+### 05 經費與調度
+
+- system.status 回傳 UTC 當月 period、paused、max_active、active_count、queue_depth、queue_reason、limits、enforcement、metrics、budget。ledger_mismatch 表示啟動核帳失敗，overrun 表示入帳曾超出預留且尚未重新確認上限。pending_count 計入所有月份，pending 依建立時間列最早 20 筆的 run_id、project、period、profile_id、reserved。
+- queue_reason 無等待原因時為 null。公司或名額限制使用 paused、slots_disabled、busy。自動調度使用 memory_pressure、cpu_pressure、gpu_pressure。硬體上限使用 cpu、ram 或 gpu 加上 _limit 或 _unavailable。計費模擬另可能因 reconciliation_required 等待。
+- limits.set 限 UTC 當月。硬體上限省略時保留原值，明確傳 null 清除。RAM 單位為 MiB，範圍 1 至 2147483647。名額 0 仍可排隊，正在執行的工作於下一個檢查點等待。system.pause 會取消公司任務並拒絕新任務。
+- run.estimate 只計算輸入與金額上界。run.start 重新估算並在交易中預留，失敗不建立 Run。額度不足會留下 budget.rejected 事件。免費 mock 的預留固定為零。
+- usage.resolve 只允許 pending。evidence_ref 為非空白的憑證編號，上限 256 UTF-8 bytes，會存入事件，禁止放入密鑰。免費 mock 只能以零對帳。同 id 同內容重試取得原收據，另用新 id 重結會回 not_found。usage.resolved 可晚於 Run 終態，重新訂閱時會補讀至回覆的 through_seq，原訂閱不會為日後的對帳保持連線。
 
 ## Actor 與客戶端的界線
 
@@ -60,6 +68,7 @@ Studio 沿用 run.start、run.cancel 與事件訂閱。Core 由已授權的 Sess
 | session.create / session.list | project_id / project_id 加分頁 | 建立回傳 session_id、project_id、agent_id，首版自動指定總經理 |
 | profile.create | kind、model、endpoint?、secret_ref?、limits | 回傳 profile_id。真實端點要求 HTTPS 與原生端建立的憑證引用。設定範例見下 |
 | profile.list / profile.disable | 分頁 / profile_id | 列表只含 ID、類型、模型、主機及狀態。停用回傳 disabled，阻止後續派送 |
+| run.estimate | 同 run.start | input_tokens、max_output_tokens、reserved_usd_micro |
 | run.start | project_id、session_id、profile_id、prompt、max_output_tokens | run_id、state、reserved_usd_micro。id 作為 request_id |
 | run.cancel | project_id、run_id | run_id、state。已結束時回傳既有狀態 |
 | run.list | project_id、session_id、分頁 | 每項回傳 run_id、state、created_at、error_code，最新在前 |
@@ -69,15 +78,15 @@ Studio 沿用 run.start、run.cancel 與事件訂閱。Core 由已授權的 Sess
 | events.unsubscribe | subscription_id | removed。斷線自動清除訂閱 |
 | usage.resolve | run_id、actual_usd_micro、evidence_ref | Owner 依對帳證據結算 pending，回傳更新後 usage，重複或矛盾結算拒絕 |
 
-所有寫入命令的 id 由客戶端產生且跨重試固定。Core 在同一交易保存成功回應索引與變更。重送先驗證身分和範圍，再比對命令及參數雜湊。相同內容回傳原始結果，最新狀態另查。不同內容回 id_conflict。未受理的錯誤沒有副作用，修正參數後使用新 id。訂閱為連線限定操作，斷線後重新訂閱。
+所有寫入命令的 id 由客戶端產生且跨重試固定。Core 在同一交易保存成功回應索引與變更。重送先驗證身分和範圍，再比對命令及參數雜湊。相同內容回傳原始結果，最新狀態另查。不同內容回 id_conflict。未受理的錯誤不占用預算，修正參數後使用新 id。訂閱為連線限定操作，斷線後重新訂閱。
 
 ### 回傳資料與計量單位
 
 | 物件 | 欄位與語意 |
 | --- | --- |
-| limits | max_active、cpu_percent、ram_mib、gpu_percent。省略的硬體上限由節點自適應。enforcement 逐項回報 hard、scheduler 或 unavailable |
-| metrics | cpu_percent、ram_mib、gpu_percent、sampled_at。未知值為 null，禁止推定為零 |
-| budget | period 為 UTC 年月 YYYY-MM、limit_usd_micro、spent、held。可用額度為上限扣除已花費與預留，最小為零 |
+| limits | max_active、cpu_percent、ram_mib、gpu_percent。未設定的硬體上限由節點自適應。enforcement 逐項回報 scheduler 或 unavailable，hard 為後續提案 |
+| metrics | cpu_percent、ram_mib、total_mib、gpu_percent、sampled_at、sampled_ms。未知值為 null，禁止推定為零 |
+| budget | period 為 UTC 年月 YYYY-MM、limit_usd_micro、spent、held、available。可用額度為上限扣除已花費與預留，最小為零 |
 | usage | reserved、actual、input_tokens、output_tokens、status。費用單位為微美元，status 取 held、pending、settled、released。尚未確認的數值為 null |
 | run.get | last_seq 為該 run 目前最大事件序號，input_bytes 與 output_bytes 指可讀取的遮蔽後 UTF-8 長度，無錯誤時 error_code 為 null |
 
@@ -122,7 +131,7 @@ Rust Adapter 需提供 capabilities、estimate、stream 及取消介面。首個
 | --- | --- | --- |
 | 協議 | unsupported_version、invalid_request、id_conflict | 修正版本、欄位或識別碼 |
 | 授權 | forbidden、not_found、paused | 隱藏越權資源存在性，不自動切換身分 |
-| 排程 | busy、budget_exceeded、price_unknown、context_limit | 顯示原因，調整條件後重試 |
+| 排程 | busy、budget_exceeded、price_unknown、context_limit、reconciliation_required | 顯示原因，調整條件後重試 |
 | 供應商 | auth_failed、rate_limited、timeout、invalid_stream、output_limit | 已受理的錯誤寫入 run 終態，提示檢查費用與輸出 |
 | 本機 | unavailable、storage_error、cursor_expired | 重連或補讀。結果未知先依原 id 查證 |
 

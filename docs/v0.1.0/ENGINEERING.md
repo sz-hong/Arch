@@ -4,7 +4,7 @@
 
 ## 可執行範圍
 
-01-B 已提供獨立 Core 與受驗證的本機握手。Tauri 使用無參數的 core_hello，從同目錄啟動或重用 arch-core。Studio 顯示最後一次握手時間及版本，可手動重連。瀏覽器版保留離線測試資料。02 已接入[受管 PostgreSQL](DATABASE.md)，Core 握手讀取公司的暫停狀態，能力清單暫留空。原生 CLI 可操作專案與對話。03 已提供總經理單一執行名額、模擬串流、取消、重啟恢復與事件回放。04 已接入[Studio 工作台](STUDIO.md)，透過命令白名單讀寫專案、對話及模擬任務，並以 Tauri Channel 接收事件。尚未串接真實模型。
+01-B 已提供獨立 Core 與受驗證的本機握手。Tauri 使用無參數的 core_hello，從同目錄啟動或重用 arch-core。Studio 顯示最後一次握手時間及版本，可手動重連。瀏覽器版保留離線測試資料。02 已接入[受管 PostgreSQL](DATABASE.md)，Core 握手讀取公司的暫停狀態，能力清單暫留空。原生 CLI 可操作專案與對話。03 已提供總經理單一執行名額、模擬串流、取消、重啟恢復與事件回放。04 已接入[Studio 工作台](STUDIO.md)，透過命令白名單讀寫專案、對話及模擬任務，並以 Tauri Channel 接收事件。05 加入公司月預算、模擬費率、對帳與主機負載調度。尚未串接真實模型。
 
 每個帳號的 .arch-ipc 目錄使用 core.lock 排他鎖。只有持鎖者能更新 session.key、清理殘留 socket 與建立監聽。關閉時先釋放監聽與金鑰，再釋放鎖。鎖檔保留以維持相同檔案身分。程序異常結束後由作業系統釋放鎖，下次啟動輪替金鑰。多個桌面程序同時啟動時，失去鎖競爭的 Core 退出，桌面重試連接既有服務。
 
@@ -29,15 +29,15 @@ flowchart LR
 
 | 套件 | 現有責任 | 下一批程式放置位置 |
 | --- | --- | --- |
-| arch-domain | 純 Rust 服務狀態，不依賴外部套件 | 身分、金額、狀態轉移與不可違反的條件 |
-| arch-runtime | 定義 ServiceControl、RunStore、Tokio 排程與模擬串流 | 擴充模型、時間及資源介面 |
-| arch-adapters | PostgreSQL 初始化、收據、專案與對話交易，Offline 供探測使用 | 按 postgres、mock、gateway、vault、resources 分模組實作介面。由 Core 選擇實作 |
+| arch-domain | 純 Rust 服務狀態與整數估價，不依賴外部套件 | 身分、金額、狀態轉移與不可違反的條件 |
+| arch-runtime | 定義 ServiceControl、RunStore、主機負載策略、Tokio 排程與模擬串流 | 擴充模型、時間及資源介面 |
+| arch-adapters | PostgreSQL 初始化、收據、專案、對話與經費交易，主機取樣，Offline 供探測使用 | 按 postgres、mock、gateway、vault、resources 分模組實作介面。由 Core 選擇實作 |
 | arch-protocol | 版本、幀讀寫、system.hello 輸入及結果 | 新命令的資料結構與錯誤映射。保持獨立於 Tauri、資料庫與業務狀態 |
 | arch-ipc | 單例鎖、對端身分、連線驗證、握手與單次訂閱 | 支援多工連線 |
 | arch-core | 持鎖啟停本機服務與資料庫，將命令轉為應用操作 | 組合排程器與事件回放 |
 | arch-desktop | Tauri 2 啟動或連接 Core、命令白名單與事件橋接 | 原生憑證輸入 |
 | @arch/protocol | 共用 JSON 範例與 TypeScript 執行期解碼 | 擴充命令時加入契約產生流程，現階段以雙端測試驗證手寫解碼 |
-| @arch/studio | React 專案與對話、草稿、執行檢視、模擬工作台 | 經費、負載與真實模型設定 |
+| @arch/studio | React 專案與對話、草稿、執行檢視、經費與負載 | 真實模型設定 |
 
 Cargo 預設成員排除桌面端，無 WebView 的環境也能跑 Core 測試。完整建置使用 --workspace。scripts/check_dependencies.py 核對本機 Cargo 路徑依賴，新增 crate 時要同步登錄。前端只依賴公開協議與受限桌面命令。首版採單一 Core 程序，各部門共用同一套執行引擎。
 
@@ -52,4 +52,4 @@ Cargo 預設成員排除桌面端，無 WebView 的環境也能跑 Core 測試�
 
 1. 補齊 A01 三平台實機雙視窗測試。以錯誤版本及重連檢查畫面與程序數。
 2. A02、A09 已有 Linux 專案、對話與資料庫還原檢查。Studio 草稿隔離已有瀏覽器測試，待補三平台實機測試、公司封裝及跨機還原。
-3. A03、A04 已有 Linux 模擬檢查。04 已接入 Studio。05 補齊經費與調度，後續驗證 A05–A07 桌面重連、對帳及負載控制。A08 才串真實模型。A10 另驗證三平台視窗、輸入法及記憶體。
+3. A03、A04 已有 Linux 模擬檢查。04 已接入 Studio。05 已有 A06 與部分 A07 的 Linux 模擬檢查。後續補齊 A05–A07 原生桌面驗收。06 接入真實模型並驗證 A08。A10 另驗證三平台視窗、輸入法及記憶體。

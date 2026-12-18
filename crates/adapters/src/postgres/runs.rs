@@ -1,4 +1,4 @@
-use super::{Failure, Store};
+use super::{Failure, Store, budget};
 use Failure::Rejected;
 use serde_json::{Value, json};
 use tokio_postgres::Transaction;
@@ -41,7 +41,7 @@ pub(super) async fn start(
             "SELECT c.paused FROM session s JOIN project p ON s.project_id=p.id
          JOIN company c ON c.id=p.company_id JOIN profile m ON m.id=$3
          WHERE s.project_id=$1 AND s.id=$2 AND p.archived_at IS NULL
-         AND m.id='mock' AND m.kind='mock' AND m.disabled_at IS NULL FOR UPDATE OF p",
+         AND m.id IN ('mock','mock-metered') AND m.kind='mock' AND m.disabled_at IS NULL FOR UPDATE OF p",
             &[&project, &session, &profile],
         )
         .await?
@@ -50,20 +50,33 @@ pub(super) async fn start(
         return Err(Rejected("paused"));
     }
     let period = period(tx).await?;
+    let (input, reserved) = if profile == budget::METERED {
+        let (input, cost) = budget::estimate(tx, project, session, profile, prompt, limit).await?;
+        if !tx
+            .query_one("SELECT reserve_cost($1,$2)", &[&period, &cost])
+            .await?
+            .get::<_, bool>(0)
+        {
+            return Err(Rejected("budget_exceeded"));
+        }
+        (Some(input), cost)
+    } else {
+        (None, 0)
+    };
     let row = tx.query_opt(
-        "INSERT INTO run(id,request_id,request_hash,project_id,session_id,profile_id,period,state,max_output_tokens,prompt,created_at)
-         VALUES(gen_random_uuid()::text,$1,$2,$3,$4,$5,$6,'queued',$7,$8,now())
+        "INSERT INTO run(id,request_id,request_hash,project_id,session_id,profile_id,period,state,max_output_tokens,prompt,created_at,input_snapshot)
+         VALUES(gen_random_uuid()::text,$1,$2,$3,$4,$5,$6,'queued',$7,$8,now(),$9)
          ON CONFLICT DO NOTHING RETURNING id",
-        &[&id,&hash,&project,&session,&profile,&period,&i64::from(limit),&prompt],
+        &[&id,&hash,&project,&session,&profile,&period,&i64::from(limit),&prompt,&input],
     ).await?.ok_or(Rejected("busy"))?;
     let rid: String = row.get(0);
     tx.execute(
-        "INSERT INTO usage(run_id,reserved,status) VALUES($1,0,'held')",
-        &[&rid],
+        "INSERT INTO usage(run_id,reserved,status) VALUES($1,$2,'held')",
+        &[&rid, &reserved],
     )
     .await?;
     event(tx, &rid, "queued", json!({})).await?;
-    Ok(json!({"run_id":rid,"state":"queued","reserved_usd_micro":0}))
+    Ok(json!({"run_id":rid,"state":"queued","reserved_usd_micro":reserved}))
 }
 
 // The caller holds the run row lock. Only the current state can win the terminal transition.
@@ -79,18 +92,19 @@ pub(super) async fn finish(
         (_, "interrupted" | "cancelled") => "pending",
         _ => "settled",
     };
-    tx.query_one(
+    let row = tx.query_one(
         "UPDATE run SET state=$3,ended_at=now(),error_code=$4
-         WHERE id=$1 AND state=$2 RETURNING id",
+         WHERE id=$1 AND state=$2 RETURNING profile_id,length(input_snapshot)::bigint,length(output)::bigint",
         &[&rid, &from, &state, &error],
-    )
-    .await?;
+    ).await?;
+    let charge = if status == "settled" {
+        budget::price(row.get(0), row.get(1), row.get(2))
+    } else {
+        None
+    };
     tx.query_one(
-        "UPDATE usage SET status=$2,actual=CASE WHEN $2='settled' THEN 0 END,
-         input_tokens=CASE WHEN $2='settled' THEN length(r.input_snapshot) END,
-         output_tokens=CASE WHEN $2='settled' THEN length(r.output) END
-         FROM run r WHERE run_id=r.id AND run_id=$1 AND status='held' RETURNING run_id",
-        &[&rid, &status],
+        "SELECT 1 WHERE settle_cost($1,'held',$2,$3)",
+        &[&rid, &status, &charge],
     )
     .await?;
     event(
@@ -158,7 +172,7 @@ pub(super) async fn pause(
             let rows = tx
                 .query(
                     "SELECT project_id,id FROM run WHERE state IN ('queued','running')
-                 AND profile_id='mock' ORDER BY id FOR UPDATE",
+                 AND profile_id IN ('mock','mock-metered') ORDER BY id FOR UPDATE",
                     &[],
                 )
                 .await?;
