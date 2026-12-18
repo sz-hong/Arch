@@ -25,6 +25,7 @@ Arch 讓一位 Owner 經營一間可同時推進多個產品的 AI 公司。日�
 | 如何分工、重用計畫與局部重規劃 | [Planning Engine](PLANNING.md) |
 | 長期資料如何進入模型視窗 | [Context Engine](../context.md) 與 [GraphRAG 與本地 Embedding](../memory.md) |
 | 工具如何取得授權、派送與核對結果 | [Tool Execution Engine](TOOLS.md) |
+| 成果是否通過、如何補件或返工 | [Verification Engine](VERIFICATION.md) |
 | 如何選擇下一步、控制模型成本與核對外部操作 | [Agent Harness 架構與執行提案](HARNESS.md) |
 | 一次工作如何啟動、取消、恢復 | [Runtime](RUNTIME.md) |
 | 前後端如何並行開發 | [介面契約](API.md)與[互動流程](STUDIO.md) |

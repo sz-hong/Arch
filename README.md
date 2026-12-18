@@ -25,6 +25,7 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 - [混合記憶架構](docs/memory.md) 說明摘要、歷史檢索、知識圖譜與記憶強度如何協作。
 - [獨立監察部門](docs/oversight.md) 直屬 Owner，監察總經理及所有營運部門。
 - [Planning Engine](docs/v0.1.0/PLANNING.md) 說明分層委派、任務依賴、模板重用與局部重規劃。
+- [成果驗證設計](docs/v0.1.0/VERIFICATION.md) 說明完成條件、證據、獨立複核與產品驗收。
 - [工具執行設計](docs/v0.1.0/TOOLS.md) 涵蓋原生工具、檔案、Shell、瀏覽器、桌面、MCP、Sandbox 與授權。
 - [Agent Harness 架構與執行提案](docs/v0.1.0/HARNESS.md) 說明六個執行模組、模型呼叫上限、驗證與故障恢復。
 - [模型分配與決策紀錄](docs/decisions.md) 說明總經理如何選用模型，以及使用者如何查閱全部決策與驗收產品。
