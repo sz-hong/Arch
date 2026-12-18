@@ -23,6 +23,7 @@ Arch 讓一位 Owner 經營一間可同時推進多個產品的 AI 公司。日�
 | 這次要交付什麼、如何驗收 | 本頁與[驗收矩陣](ACCEPTANCE.md) |
 | 系統怎麼分工、日後如何增加部門 | [架構與決策](ARCHITECTURE.md) |
 | 如何決定並行量、跨專案順序與四層經費 | [資源調度](../platform.md#資源調度的已確認決策) |
+| 如何召集會議、整合意見與裁決分歧 | [動態通訊與跨部門會議](../communication.md) |
 | 如何分工、重用計畫與局部重規劃 | [Planning Engine](PLANNING.md) |
 | 如何串接外部與本地模型、何時允許切換 | [Model Gateway](MODEL_GATEWAY.md) |
 | 長期資料如何進入模型視窗 | [Context Engine](../context.md) 與 [GraphRAG 與本地 Embedding](../memory.md) |
