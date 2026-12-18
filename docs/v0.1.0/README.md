@@ -6,6 +6,8 @@ Arch 讓一位 Owner 經營一間可同時推進多個產品的 AI 公司。日�
 
 底層執行架構已確認採用 [Hybrid Actor Runtime](RUNTIME.md)。首版以單一總經理驗證，信箱與恢復細節仍為工程提案。
 
+已確認由 Arch 原生 Runtime 直接呼叫模型 API，外部 Agent 為選配。長期採用[按用途配置多模型與動態路由](../decisions.md)，首版由 Owner 為總經理選定單一模型設定。
+
 混合儲存與完整公司資料可攜性已確認。首版以單一 SQLite 為交易核心，搭配檔案系統與 Git。
 
 已確認採用[混合通訊協議](INTEGRATIONS.md)，產品將提供 Public API、CLI、SDK 與 MCP Server。首版本機介面與後續對外整合分階段交付。
