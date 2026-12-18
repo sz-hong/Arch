@@ -13,7 +13,7 @@ import psycopg
 CORE = Path(__file__).resolve().parents[1] / "target/debug/arch-core"
 
 
-def check(home):
+def check(home, scenario=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
     env.update(HOME=str(home), XDG_DATA_HOME=str(home / "data"))
     root = home / "data/Arch"
@@ -47,6 +47,17 @@ def check(home):
     child = None
     try:
         child = start()
+        if scenario:
+            def restart(clean=False):
+                nonlocal child
+                if clean:
+                    cli("--stop", check=True)
+                else:
+                    child.kill()
+                child.wait(timeout=20)
+                child = start()
+
+            return scenario(request, cli, restart)
         assert cli("--serve").returncode != 0
         a = request("a", "project.create", name="秘密甲")
         b = request("b", "project.create", name="乙")

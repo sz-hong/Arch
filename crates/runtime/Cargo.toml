@@ -8,3 +8,4 @@ publish.workspace = true
 [dependencies]
 arch-domain.workspace = true
 serde.workspace = true
+tokio.workspace = true

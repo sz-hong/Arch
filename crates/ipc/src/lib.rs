@@ -127,33 +127,71 @@ async fn authenticate(
         .map_err(|_| io::ErrorKind::PermissionDenied.into())
 }
 
-async fn session<Fut: Future<Output = Value>>(
+pub type Response = (Value, Option<tokio::sync::mpsc::Receiver<Value>>);
+
+async fn session<Fut: Future<Output = Response>>(
     mut stream: impl AsyncRead + AsyncWrite + Unpin,
     key: Secret,
     version: &str,
     paused: bool,
     dispatch: impl FnOnce(Value) -> Fut,
 ) -> io::Result<bool> {
-    authenticate(&mut stream, &key, true).await?;
-    let bytes = receive(&mut stream).await?;
-    let reply = arch_protocol::hello(&bytes, version, paused)?;
-    send(&mut stream, &reply).await?;
-    if !reply.is_success() {
-        return Ok(false);
+    let (stopping, response, events) = timeout(DEADLINE, async {
+        authenticate(&mut stream, &key, true).await?;
+        let bytes = receive(&mut stream).await?;
+        let reply = arch_protocol::hello(&bytes, version, paused)?;
+        send(&mut stream, &reply).await?;
+        if !reply.is_success() {
+            return Ok((false, Value::Null, None));
+        }
+        // Only the native CLI sends a second frame, after version negotiation.
+        let next: Value = match receive(&mut stream).await {
+            Ok(bytes) => serde_json::from_slice(&bytes)?,
+            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => {
+                return Ok((false, Value::Null, None));
+            }
+            Err(e) => return Err(e),
+        };
+        let stopping =
+            next == json!({"v":VERSION,"id":"stop","method":"system.shutdown","params":{}});
+        let (response, events) = if stopping {
+            (
+                json!({"v":VERSION,"id":"stop","result":{"stopping":true}}),
+                None,
+            )
+        } else {
+            dispatch(next).await
+        };
+        send(&mut stream, &response).await?;
+        Ok::<_, io::Error>((stopping, response, events))
+    })
+    .await??;
+    if let Some(mut events) = events {
+        let (mut reader, mut writer) = tokio::io::split(&mut stream);
+        // Keep a single read future alive across writes so partial frames are never discarded.
+        let incoming = receive(&mut reader);
+        tokio::pin!(incoming);
+        loop {
+            tokio::select! {
+                bytes = &mut incoming => {
+                    let req: Value = serde_json::from_slice(&bytes?)?;
+                    let expected = json!({
+                        "v": VERSION, "id": req["id"], "method": "events.unsubscribe",
+                        "params": {"subscription_id": response["result"]["subscription_id"]}
+                    });
+                    if req["id"].is_string() && req == expected {
+                        let ack = json!({"v":VERSION,"id":req["id"],"result":{"removed":true}});
+                        timeout(DEADLINE, send(&mut writer, &ack)).await??;
+                    }
+                    break;
+                }
+                event = events.recv() => {
+                    let Some(event) = event else { break };
+                    timeout(DEADLINE, send(&mut writer, &event)).await??;
+                }
+            }
+        }
     }
-    // Only the native CLI sends a second frame, after version negotiation.
-    let next: Value = match receive(&mut stream).await {
-        Ok(bytes) => serde_json::from_slice(&bytes)?,
-        Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(false),
-        Err(e) => return Err(e),
-    };
-    let stopping = next == json!({"v":VERSION,"id":"stop","method":"system.shutdown","params":{}});
-    let response = if stopping {
-        json!({"v":VERSION,"id":"stop","result":{"stopping":true}})
-    } else {
-        dispatch(next).await
-    };
-    send(&mut stream, &response).await?;
     // Let the native client read the ack before a named pipe is closed.
     let _ = timeout(Duration::from_millis(150), stream.read_u8()).await;
     Ok(stopping)
@@ -161,7 +199,7 @@ async fn session<Fut: Future<Output = Value>>(
 
 pub async fn serve(dir: &Path, version: &'static str, paused: bool) -> io::Result<()> {
     Server::acquire(dir)?
-        .run(version, paused, |_| async { Value::Null })
+        .run(version, || paused, |_| async { (Value::Null, None) })
         .await
 }
 
@@ -185,12 +223,12 @@ impl<'a> Server<'a> {
     pub async fn run<F, Fut>(
         &self,
         version: &'static str,
-        paused: bool,
+        paused: impl Fn() -> bool,
         dispatch: F,
     ) -> io::Result<()>
     where
         F: Fn(Value) -> Fut + Clone + Send + 'static,
-        Fut: Future<Output = Value> + Send + 'static,
+        Fut: Future<Output = Response> + Send + 'static,
     {
         let key = self.key;
         let mut listener = platform::Listener::bind(self.dir)?;
@@ -205,9 +243,10 @@ impl<'a> Server<'a> {
                 incoming = listener.accept(), if clients.len() < MAX_CLIENTS => {
                     if let Some(stream) = incoming? {
                         let handle = dispatch.clone();
+                        let paused=paused();
                         clients.spawn(async move {
                             // Untrusted input or a stalled connection only ends this session.
-                            matches!(timeout(DEADLINE, session(stream, key, version, paused, handle)).await, Ok(Ok(true)))
+                            matches!(session(stream, key, version, paused, handle).await, Ok(true))
                         });
                     }
                 }
@@ -227,7 +266,7 @@ async fn exchange(
     dir: &Path,
     versions: &[u32],
     request: Option<&Value>,
-) -> io::Result<(Hello, Option<Value>)> {
+) -> io::Result<(Hello, Option<Value>, impl AsyncRead + Unpin)> {
     let mut stream = platform::connect(dir).await?;
     let mut key = [0; 32];
     let mut file = private_file(&dir.join("session.key"), false)
@@ -267,7 +306,7 @@ async fn exchange(
     } else {
         None
     };
-    Ok((hello, response))
+    Ok((hello, response, stream))
 }
 
 pub async fn handshake(dir: &Path, versions: &[u32]) -> io::Result<Hello> {
@@ -281,6 +320,35 @@ pub async fn request(dir: &Path, value: &Value) -> io::Result<Value> {
         .await??
         .1
         .ok_or(io::ErrorKind::InvalidData.into())
+}
+
+pub async fn watch(dir: &Path, value: &Value, mut emit: impl FnMut(Value)) -> io::Result<()> {
+    platform::prepare(dir)?;
+    if value["method"] != "events.subscribe" {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let (_, reply, mut stream) =
+        timeout(DEADLINE, exchange(dir, &[VERSION], Some(value))).await??;
+    let reply = reply.ok_or(io::ErrorKind::InvalidData)?;
+    let done = reply.get("error").is_some() || reply["result"]["caught_up"] == true;
+    emit(reply);
+    if !done {
+        loop {
+            let event: Value = serde_json::from_slice(&receive(&mut stream).await?)?;
+            if event["v"] != VERSION || event["run_id"] != value["params"]["run_id"] {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            let end = matches!(
+                event["event"].as_str(),
+                Some("run.completed" | "run.failed" | "run.cancelled" | "run.interrupted")
+            );
+            emit(event);
+            if end {
+                break;
+            }
+        }
+    }
+    Ok(())
 }
 
 pub async fn shutdown(dir: &Path) -> io::Result<()> {
@@ -298,6 +366,72 @@ pub async fn shutdown(dir: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn stalled_subscriber_releases_its_channel() {
+        let (server, mut client) = tokio::io::duplex(512);
+        let key = [9; 32];
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        let peer = async {
+            authenticate(&mut client, &key, false).await.unwrap();
+            send(&mut client,&json!({"v":VERSION,"id":"h","method":"system.hello","params":{"versions":[VERSION]}})).await.unwrap();
+            receive(&mut client).await.unwrap();
+            send(
+                &mut client,
+                &json!({"v":VERSION,"id":"s","method":"events.subscribe","params":{}}),
+            )
+            .await
+            .unwrap();
+            receive(&mut client).await.unwrap();
+            tx.send(json!({"data":"x".repeat(2048)})).await.unwrap();
+            timeout(DEADLINE * 2, tx.closed()).await.unwrap();
+            drop(client);
+        };
+        let service = session(server, key, "test", false, |_| async move {
+            (
+                json!({"v":VERSION,"id":"s","result":{"subscription_id":"1"}}),
+                Some(rx),
+            )
+        });
+        let (result, ()) = tokio::join!(service, peer);
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[tokio::test]
+    async fn subscription_can_unsubscribe_on_the_authenticated_connection() {
+        let (server, mut client) = tokio::io::duplex(2048);
+        let key = [7; 32];
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        let peer = async {
+            authenticate(&mut client, &key, false).await.unwrap();
+            send(&mut client,&json!({"v":VERSION,"id":"h","method":"system.hello","params":{"versions":[VERSION]}})).await.unwrap();
+            receive(&mut client).await.unwrap();
+            send(
+                &mut client,
+                &json!({"v":VERSION,"id":"s","method":"events.subscribe","params":{}}),
+            )
+            .await
+            .unwrap();
+            receive(&mut client).await.unwrap();
+            tx.send(json!({"seq":7})).await.unwrap();
+            let frame: Value =
+                serde_json::from_slice(&receive(&mut client).await.unwrap()).unwrap();
+            assert_eq!(frame["seq"], 7);
+            send(&mut client,&json!({"v":VERSION,"id":"u","method":"events.unsubscribe","params":{"subscription_id":"1"}})).await.unwrap();
+            let reply: Value =
+                serde_json::from_slice(&receive(&mut client).await.unwrap()).unwrap();
+            assert_eq!(reply["result"]["removed"], true);
+            drop(client);
+        };
+        let service = session(server, key, "test", false, |_| async move {
+            (
+                json!({"v":VERSION,"id":"s","result":{"subscription_id":"1"}}),
+                Some(rx),
+            )
+        });
+        let (result, ()) = tokio::join!(service, peer);
+        assert!(!result.unwrap());
+    }
 
     #[tokio::test]
     async fn wrong_secret_rejected_on_both_ends() {
@@ -357,7 +491,7 @@ mod tests {
             assert_eq!(reply["error"]["code"], "unsupported_version");
         };
         let (result, _) = tokio::join!(
-            session(server, key, "test", true, |_| async { Value::Null }),
+            session(server, key, "test", true, |_| async { (Value::Null, None) }),
             peer
         );
         assert!(!result.unwrap());

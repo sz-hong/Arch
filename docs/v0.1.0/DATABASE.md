@@ -14,6 +14,12 @@ Core 取得帳號鎖後，在平台本機應用資料目錄的 Arch 子目錄管
 
 管理連線在初始化後關閉。一般交易使用 arch_app 單連線依序處理，只能透過 append_event 追加事件，不能指定序號或改寫計數器。寫入依 id 取得交易鎖，檢查經型別解析的命令及參數雜湊，連同收據與事件提交。專案範圍由 Core 查詢條件及複合外鍵維持。此階段只有一位 Owner，尚未實作部門或員工 ACL。
 
+## 03 模擬任務交易
+
+沿用 v1 資料表。Core 先檢查 schema 版本，再以管理連線套用[執行角色授權及函式](../../crates/adapters/src/runtime.sql)，新舊公司共用。一般連線不能直接修改 budget、event 或事件計數器。mock_period 只補建當月零額度資料，並確認當月金額均為零。append_run_event 由資料庫配置事件序號。
+
+受理時一併提交 Run、零額度 usage、收據及 queued 事件。每次輸出在同一交易保存正文、byte 範圍檢查點和 delta 事件。run.get 單次查詢取得狀態、長度、最後序號和用量。命令與訂閱依 project_id、run_id 核對權限，歷史另外核對 session_id。
+
 ## PostgreSQL 交易設計提案
 
 [三種部署](../platform.md#已確認的部署模式)均以 PostgreSQL 作為唯一核心交易資料庫。按需加入的向量索引、分析庫與快取不持有獨立帳本，也不能接替主庫授權或派工。[GraphRAG](../memory.md) 採 PostgreSQL 關係表與 pgvector，Embedding 僅在 Core 主機計算。記憶階段再提供擴充安裝與版本檢查，首版 schema.sql 無須安裝 pgvector。

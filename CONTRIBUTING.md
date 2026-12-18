@@ -79,6 +79,43 @@ echo '{"v":1,"id":"demo-2","method":"project.list","params":{}}' | ./target/debu
 
 Linux 可用合成資料獨立驗證，需先建置 debug Core，並安裝前述 psycopg 3 與 PostgreSQL 工具。執行 `python3 scripts/check_storage.py` 會隔離 HOME 和 XDG_DATA_HOME、啟停測試 Core，並將 pg_dump 快照以 pg_restore 單一交易還原到同一臨時叢集內另一個空白庫。檢查公司 UUID、待結算金額、封存及收據後清理。這個流程不會操作日常公司的資料。若正式資料目錄不完整，請保留原目錄和私有金鑰，勿以重新初始化取代還原。完整公司匯入仍待實作。
 
+## 03 本機模擬工作流程
+
+先依上節建置 Core。Linux 可直接執行 `python3 -B scripts/check_runtime.py`，使用臨時公司自動驗證完整流程，依賴與儲存測試相同。無須準備模型金鑰。
+
+若要手動觀察，先啟動 --serve，再用以下 Python 範例。請使用測試公司，這會把當月零預算公司的並行上限設為 1 並解除暫停，現有排隊任務也會開始執行。只使用合成文字，輸入、快照及輸出都會留在本機資料庫。
+
+```python
+from datetime import datetime, timezone
+import json
+import subprocess
+import uuid
+
+def send(method, **params):
+    command = dict(v=1, id=str(uuid.uuid4()), method=method, params=params)
+    mode = "--watch" if method == "events.subscribe" else "--request"
+    output = subprocess.check_output(["./target/debug/arch-core", mode],
+                                     input=json.dumps(command), text=True)
+    frames = [json.loads(line) for line in output.splitlines()]
+    if "error" in frames[0]:
+        raise RuntimeError(frames[0]["error"])
+    for event in frames[1:]:
+        print(event["seq"], event["event"], event["data"])
+    return frames[0]["result"]
+
+send("limits.set", period=datetime.now(timezone.utc).strftime("%Y-%m"),
+     limit_usd_micro=0, max_active=1)
+send("system.resume", reason="本機模擬測試")
+project = send("project.create", name="模擬產品")["project_id"]
+session = send("session.create", project_id=project)["session_id"]
+run = send("run.start", project_id=project, session_id=session, profile_id="mock",
+           prompt="繁中測試 🍵", max_output_tokens=128)["run_id"]
+send("events.subscribe", project_id=project, run_id=run, after_seq=0)
+print(send("run.read", project_id=project, run_id=run, field="output", offset=0))
+```
+
+預期輸出文字為 `Mock · 繁中測試 🍵`。--watch 在收到事件時逐行輸出，範例用 check_output 收集到終態才列印。可另開連線執行 run.cancel，或用最後收到的 seq 替換 after_seq 補讀。重送同一筆寫入時必須沿用原本的 id，範例每次呼叫都代表新操作。
+
 ## 交付方式
 
 每個變更說明使用情境、影響模組、資料或協議相容性、驗證結果與剩餘風險。可從 Bug 或原型直接開始，無須固定採用 SDD 或 TDD。跨邊界變更同步更新相關文件、範例和檢查。資料遷移另附還原方式。提交前檢查差異，保留他人未完成工作。正式發布由 Owner 核准。

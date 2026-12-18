@@ -1,7 +1,12 @@
 use arch_runtime::Operation;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::io;
+use std::{
+    io,
+    sync::atomic::{AtomicBool, Ordering},
+};
+mod runs;
+mod worker;
 use tokio::sync::Mutex;
 use tokio_postgres::{Client, Config, NoTls, Transaction};
 
@@ -14,7 +19,9 @@ fn sha256(bytes: &[u8]) -> String {
 
 pub struct Store {
     client: Mutex<Client>,
-    pub paused: bool,
+    paused: AtomicBool,
+    wake: tokio::sync::Notify,
+    changed: tokio::sync::watch::Sender<()>,
 }
 
 async fn connect(cfg: &Config) -> io::Result<Client> {
@@ -89,13 +96,26 @@ impl Store {
         )
         .await
         .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("runtime.sql"))
+            .await
+            .map_err(io::Error::other)?;
         tx.commit().await.map_err(io::Error::other)?;
         drop(admin);
         let client = connect(cfg.user("arch_app").password(app_secret)).await?;
         Ok(Self {
             client: Mutex::new(client),
-            paused,
+            paused: AtomicBool::new(paused),
+            wake: tokio::sync::Notify::new(),
+            changed: tokio::sync::watch::channel(()).0,
         })
+    }
+
+    pub fn changes(&self) -> tokio::sync::watch::Receiver<()> {
+        self.changed.subscribe()
+    }
+
+    pub fn paused(&self) -> bool {
+        self.paused.load(Ordering::Acquire)
     }
 
     pub async fn execute(&self, id: &str, op: Operation) -> Result<Value, &'static str> {
@@ -131,7 +151,50 @@ impl Store {
             }
             return Ok(row.get(1));
         }
+        let pause = matches!(op, Operation::Pause { .. });
         let result = match op {
+            Operation::Start {
+                project_id,
+                session_id,
+                profile_id,
+                prompt,
+                max_output_tokens,
+            } => {
+                runs::start(
+                    &tx,
+                    (id, &hash),
+                    &project_id,
+                    &session_id,
+                    &profile_id,
+                    &prompt,
+                    max_output_tokens,
+                )
+                .await?
+            }
+            Operation::Cancel { project_id, run_id } => {
+                runs::cancel(&tx, &project_id, &run_id).await?
+            }
+            Operation::Pause { reason } | Operation::Resume { reason } => {
+                if reason.trim().is_empty() || reason.len() > 512 {
+                    return Err(Failure::Rejected("invalid_request"));
+                }
+                runs::pause(&tx, pause, &reason).await?
+            }
+            Operation::Limits {
+                period,
+                limit_usd_micro,
+                max_active,
+            } => {
+                if max_active > 1 || limit_usd_micro != 0 || period != runs::period(&tx).await? {
+                    return Err(Failure::Rejected("invalid_request"));
+                }
+                tx.execute(
+                    "UPDATE resource_limits SET max_active=$1 WHERE company_id=1",
+                    &[&i32::from(max_active)],
+                )
+                .await?;
+                json!({"limits":{"max_active":max_active,"cpu_percent":null,"ram_mib":null,"gpu_percent":null},"enforcement":{"max_active":"scheduler"}})
+            }
             Operation::ProjectCreate { name } => {
                 if name.trim().is_empty() || name.len() > 256 {
                     return Err(Failure::Rejected("invalid_request"));
@@ -178,12 +241,19 @@ impl Store {
             &[&id, &hash, &result],
         )
         .await?;
-        tx.query_one(
-            "SELECT append_event($1,$2)",
-            &[&kind, &json!({"request_id":id,"result":result})],
-        )
-        .await?;
+        if !matches!(kind, "system.paused" | "system.resumed") {
+            tx.query_one(
+                "SELECT append_event($1,$2)",
+                &[&kind, &json!({"request_id":id,"result":result})],
+            )
+            .await?;
+        }
         tx.commit().await?;
+        if let Some(paused) = result["paused"].as_bool() {
+            self.paused.store(paused, Ordering::Release);
+        }
+        self.changed.send_replace(());
+        self.wake.notify_one();
         Ok(result)
     }
 }
@@ -200,6 +270,20 @@ impl From<tokio_postgres::Error> for Failure {
 
 async fn read(tx: &Transaction<'_>, op: Operation) -> Result<Value, Failure> {
     let (project, cursor, limit) = match op {
+        Operation::Get { project_id, run_id } => return runs::get(tx, &project_id, &run_id).await,
+        Operation::Read {
+            project_id,
+            run_id,
+            field,
+            offset,
+        } => return runs::read(tx, &project_id, &run_id, &field, offset).await,
+        Operation::Runs {
+            project_id,
+            session_id,
+            cursor,
+            limit,
+        } => return runs::list(tx, &project_id, &session_id, cursor, limit.unwrap_or(20)).await,
+        Operation::Subscribe { .. } => return Err(Failure::Rejected("invalid_request")),
         Operation::SessionGet {
             project_id,
             session_id,

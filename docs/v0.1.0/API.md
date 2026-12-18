@@ -14,16 +14,23 @@ Studio 透過 Tauri 的受限命令呼叫原生端，原生端連到本機 Core�
 
 ### 01-B 本機認證與握手
 
-握手後可在同一連線送出一個原生端命令。長連線與事件回放仍為草案。
+握手後可在同一連線送出一個原生端命令。事件訂閱會持續到任務終態、取消訂閱或斷線。
 
 1. Linux 與 macOS 使用私有目錄下的 core.sock，核對對端有效 UID。Windows 使用拒絕遠端連線的 named pipe，DACL 限當前使用者，雙方檢查對端程序的帳號 SID。
 2. 每次 Core 啟動產生 32 bytes 隨機金鑰，以目前帳號專用檔案保存。每條連線在 JSON 幀之前，雙方各寫出 32 bytes 隨機數，再讀取對端隨機數。雙方各寫出 32 bytes HMAC-SHA256，再驗證對端證明。輸入依序為發送方 ASCII 字串 server 或 client、伺服端隨機數、客戶端隨機數。金鑰不經線路傳送。只信任本機帳號，無法區分持有同一帳號權限的其他程式。
-3. Core 最多並行處理 16 條連線。每條從認證到完成限 3 秒。認證失敗即斷線，無共同版本回 unsupported_version 並結束。Tauri 只傳回解碼後的握手結果或固定錯誤代碼。
-4. 原生 --stop 在同一條已成功協商的連線送出第二幀，固定 v=1、id=stop、method=system.shutdown、params 為空物件。成功回傳 result.stopping=true，表示已接受停止要求。此控制命令限目前無業務工作的階段，未開放給 WebView。接入任務前須加入停止接單及保存進度流程。
+3. Core 最多並行處理 16 條連線。從認證到首個命令回覆限 3 秒，訂閱後每幀寫入另限 3 秒。認證失敗即斷線，無共同版本回 unsupported_version 並結束。Tauri 只傳回解碼後的握手結果或固定錯誤代碼。
+4. 原生 --stop 在同一條已成功協商的連線送出第二幀，固定 v=1、id=stop、method=system.shutdown、params 為空物件。成功回傳 result.stopping=true，表示已接受停止要求。此命令未開放給 WebView。Core 停止監聽及排程後，將執行中的 mock 工作標為 interrupted，保留排隊工作。
 
 ### 02 原生端儲存命令
 
---request 先協商 v1，再送出一個請求。支援下表的 project.create、project.list、project.archive、session.create、session.list、session.get。只接受目前 OS Owner。id 上限 128 UTF-8 bytes，專案名稱上限 256 bytes，均不可全空白。列表按 ID 遞增，cursor 為上一頁末筆 ID，會重新檢查範圍。跨專案查詢回 not_found，錯置游標回 cursor_expired。已封存專案仍列出，建立新對話回 not_found。暫停期間允許管理專案與對話，尚無模型派送。其他業務命令仍待實作。
+--request 先協商 v1，再送出一個請求。支援下表的 project.create、project.list、project.archive、session.create、session.list、session.get。只接受目前 OS Owner。id 上限 128 UTF-8 bytes，專案名稱上限 256 bytes，均不可全空白。列表按 ID 遞增，cursor 為上一頁末筆 ID，會重新檢查範圍。跨專案查詢回 not_found，錯置游標回 cursor_expired。已封存專案仍列出，建立新對話回 not_found。暫停期間允許管理專案與對話，暫停時拒絕 run.start。
+
+### 03 已接入的模擬命令
+
+- 原生 --request 支援 system.pause、system.resume、limits.set、run.start、run.get、run.read、run.list、run.cancel。暫停與恢復需要非空 reason，上限 512 bytes。limits.set 目前只接受 UTC 當月、零預算、max_active 取 0 或 1，尚未開放硬體上限。0 允許排隊，停止後續派送。
+- run.start 僅接受 mock，prompt 非空白且最多 64 KiB，max_output_tokens 為 1 至 65536。快照與輸出預留合計超限時任務以 context_limit 失敗。run.read 每次至多回傳 32 KiB，offset 落在多位元組字元內會回 invalid_request。
+- 原生 --watch 接受 events.subscribe，每行一個 JSON 幀，先印訂閱回覆再印事件。每條連線只有一筆訂閱，subscription_id 僅在這條連線有效。after_seq 大於該 Run 的最後序號會回 cursor_expired。若終態已讀完，回覆 caught_up=true 後結束。可在同條 IPC 連線傳 events.unsubscribe，CLI 關閉連線也會解除訂閱。
+- 最多 8 個訂閱，從 PostgreSQL 每批讀取 32 筆，每條通道最多暫存 8 幀。先監聽提交通知再依游標查詢，通知可合併，閒置每兩秒再核對一次。斷線不改變 Run 狀態。下表其餘能力仍為提案。
 
 ## Actor 與客戶端的界線
 

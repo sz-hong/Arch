@@ -6,14 +6,20 @@ use std::{
     sync::Arc,
 };
 mod cluster;
+mod events;
 
-async fn dispatch(store: Arc<arch_adapters::Store>, value: Value) -> Value {
+async fn dispatch(store: Arc<arch_adapters::Store>, value: Value) -> arch_ipc::Response {
     let id = value
         .get("id")
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    let error = |code: &str| json!({"v":arch_protocol::VERSION,"id":id,"error":{"code":code,"message":code,"retryable":code=="storage_error"}});
+    let error = |code: &str| {
+        (
+            json!({"v":arch_protocol::VERSION,"id":id,"error":{"code":code,"message":code,"retryable":code=="storage_error"}}),
+            None,
+        )
+    };
     let Ok(req) = serde_json::from_value::<arch_protocol::Request>(value) else {
         return error("invalid_request");
     };
@@ -35,8 +41,19 @@ async fn dispatch(store: Arc<arch_adapters::Store>, value: Value) -> Value {
     let Ok(op) = serde_json::from_value(json!({"method":req.method,"params":req.params})) else {
         return error("invalid_request");
     };
-    match store.execute(&id, op).await {
-        Ok(result) => json!({"v":arch_protocol::VERSION,"id":id,"result":result}),
+    let result = match op {
+        arch_runtime::Operation::Subscribe {
+            project_id,
+            run_id,
+            after_seq,
+        } => events::subscribe(store, project_id, run_id, after_seq).await,
+        other => store.execute(&id, other).await.map(|value| (value, None)),
+    };
+    match result {
+        Ok((result, stream)) => (
+            json!({"v":arch_protocol::VERSION,"id":id,"result":result}),
+            stream,
+        ),
         Err(code) => error(code),
     }
 }
@@ -50,13 +67,18 @@ async fn main() -> io::Result<()> {
             let dir = arch_ipc::directory()?;
             let server = arch_ipc::Server::acquire(&dir)?;
             let (_cluster, store) = cluster::Cluster::open(&dir).await?;
+            store.interrupt_active().await.map_err(io::Error::other)?;
             let store = Arc::new(store);
+            let handler = store.clone();
             tokio::select! {
-                result=server.run(version,store.paused,move |v|dispatch(store.clone(),v))=>result,
+                result=server.run(version,||store.paused(),move |v|dispatch(handler.clone(),v))=>result,
+                result=arch_runtime::scheduler::schedule(store.as_ref())=>result.map_err(io::Error::other),
                 result=tokio::signal::ctrl_c()=>result,
-            }
+            }?;
+            // Listener and scheduler are dropped before finalizing any in-flight run.
+            store.interrupt_active().await.map_err(io::Error::other)
         }
-        Some("--request") => {
+        Some(mode @ ("--request" | "--watch")) => {
             let mut bytes = Vec::new();
             io::stdin()
                 .take(arch_protocol::MAX_FRAME as u64 + 1)
@@ -65,6 +87,12 @@ async fn main() -> io::Result<()> {
                 return Err(io::ErrorKind::InvalidInput.into());
             }
             let value = serde_json::from_slice(&bytes)?;
+            if mode == "--watch" {
+                return arch_ipc::watch(&arch_ipc::directory()?, &value, |frame| {
+                    println!("{frame}")
+                })
+                .await;
+            }
             let reply = arch_ipc::request(&arch_ipc::directory()?, &value).await?;
             println!("{reply}");
             Ok(())
@@ -97,7 +125,7 @@ async fn main() -> io::Result<()> {
         }
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "use --serve, --request, --serve-probe, --connect, --stop, --probe or --stdio-once",
+            "use --serve, --request, --watch, --serve-probe, --connect, --stop, --probe or --stdio-once",
         )),
     }
 }
