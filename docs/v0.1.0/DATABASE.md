@@ -6,9 +6,17 @@
 
 採用混合儲存。各部署以 PostgreSQL 保存需要共同提交的狀態、預算及事件。大型成果由檔案系統保存，資料庫記錄版本與雜湊。Git 管理原始碼。Rust 儲存介面將交易、成果讀寫及版本存取分開，快取及衍生索引可重建。完整搬遷流程見[公司資料可攜性](PORTABILITY.md)。
 
+## 02 已實作範圍
+
+Core 取得帳號鎖後，在平台本機應用資料目錄的 Arch 子目錄管理專用叢集 postgres。Linux 預設在 ~/.local/share/Arch。database.key 及 managed-v1 標記須隨本機資料保護，禁止提交。連線使用 SCRAM，Unix 只開私有目錄下的 socket，Windows 設定為 IPv4 loopback 動態埠。乾淨停止使用 pg_ctl fast，Core 意外退出後再次啟動會嘗試接回同一叢集。PG_VERSION 或管理標記缺失時拒絕啟動。
+
+首版 Rust Adapter 使用 tokio-postgres。[schema.sql](schema.sql) 是 v1 唯一表結構來源。Core 將 DDL 與[初始資料及授權](../../crates/adapters/src/bootstrap.sql)放入同一筆交易。新公司預設暫停，只有一名總經理、一個 mock 設定，並行上限與 UTC 當月預算皆為零。重啟時只補缺少的當月預算，遇未知 schema 版本拒絕啟動。尚未提供 v1 以後的升級腳本。
+
+管理連線在初始化後關閉。一般交易使用 arch_app 單連線依序處理，只能透過 append_event 追加事件，不能指定序號或改寫計數器。寫入依 id 取得交易鎖，檢查經型別解析的命令及參數雜湊，連同收據與事件提交。專案範圍由 Core 查詢條件及複合外鍵維持。此階段只有一位 Owner，尚未實作部門或員工 ACL。
+
 ## PostgreSQL 交易設計提案
 
-[三種部署](../platform.md#已確認的部署模式)均以 PostgreSQL 作為唯一核心交易資料庫。按需加入的向量索引、分析庫與快取不持有獨立帳本，也不能接替主庫授權或派工。[GraphRAG](../memory.md) 採 PostgreSQL 關係表與 pgvector，Embedding 僅在 Core 主機計算。記憶階段再提供擴充安裝與版本檢查，首版 schema.sql 無須安裝 pgvector。SQLx 仍待選型。
+[三種部署](../platform.md#已確認的部署模式)均以 PostgreSQL 作為唯一核心交易資料庫。按需加入的向量索引、分析庫與快取不持有獨立帳本，也不能接替主庫授權或派工。[GraphRAG](../memory.md) 採 PostgreSQL 關係表與 pgvector，Embedding 僅在 Core 主機計算。記憶階段再提供擴充安裝與版本檢查，首版 schema.sql 無須安裝 pgvector。
 
 - 將 Core 的受理、取消、結算、事件回放定為交易介面。受理以唯一鍵去重，在同一交易條件更新預算、寫入 run、預留、收據與事件。公司共用額度列仍會競爭。按固定順序取得各層預算鎖，外部 API 呼叫放在交易外。
 - 回放游標須防止漏讀晚提交的事件。PostgreSQL sequence 的取號順序不保證提交順序。原型先以交易內鎖定的計數列分配事件序號，量測全域排序造成的等待。測試先取號者延後提交或回滾時，重連仍能取得所有已提交事件。

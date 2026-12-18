@@ -14,12 +14,16 @@ Studio 透過 Tauri 的受限命令呼叫原生端，原生端連到本機 Core�
 
 ### 01-B 本機認證與握手
 
-目前只實作一次性握手及原生 CLI 停止服務。後續業務命令、長連線與事件回放仍為草案。
+握手後可在同一連線送出一個原生端命令。長連線與事件回放仍為草案。
 
 1. Linux 與 macOS 使用私有目錄下的 core.sock，核對對端有效 UID。Windows 使用拒絕遠端連線的 named pipe，DACL 限當前使用者，雙方檢查對端程序的帳號 SID。
 2. 每次 Core 啟動產生 32 bytes 隨機金鑰，以目前帳號專用檔案保存。每條連線在 JSON 幀之前，雙方各寫出 32 bytes 隨機數，再讀取對端隨機數。雙方各寫出 32 bytes HMAC-SHA256，再驗證對端證明。輸入依序為發送方 ASCII 字串 server 或 client、伺服端隨機數、客戶端隨機數。金鑰不經線路傳送。只信任本機帳號，無法區分持有同一帳號權限的其他程式。
 3. Core 最多並行處理 16 條連線。每條從認證到完成限 3 秒。認證失敗即斷線，無共同版本回 unsupported_version 並結束。Tauri 只傳回解碼後的握手結果或固定錯誤代碼。
 4. 原生 --stop 在同一條已成功協商的連線送出第二幀，固定 v=1、id=stop、method=system.shutdown、params 為空物件。成功回傳 result.stopping=true，表示已接受停止要求。此控制命令限目前無業務工作的階段，未開放給 WebView。接入任務前須加入停止接單及保存進度流程。
+
+### 02 原生端儲存命令
+
+--request 先協商 v1，再送出一個請求。支援下表的 project.create、project.list、project.archive、session.create、session.list、session.get。只接受目前 OS Owner。id 上限 128 UTF-8 bytes，專案名稱上限 256 bytes，均不可全空白。列表按 ID 遞增，cursor 為上一頁末筆 ID，會重新檢查範圍。跨專案查詢回 not_found，錯置游標回 cursor_expired。已封存專案仍列出，建立新對話回 not_found。暫停期間允許管理專案與對話，尚無模型派送。其他業務命令仍待實作。
 
 ## Actor 與客戶端的界線
 
@@ -35,7 +39,9 @@ Studio 沿用 run.start、run.cancel 與事件訂閱。Core 由已授權的 Sess
 | system.status | 空物件 | paused、active_count、queue_depth、limits、metrics、budget |
 | system.pause / system.resume | reason | paused。Owner 專用，重複設定同一狀態不再觸發取消 |
 | limits.set | period、limit_usd_micro、max_active、cpu_percent?、ram_mib?、gpu_percent? | 回傳生效 limits 與各項 enforcement。首版 max_active 為 0 或 1，百分比 0–100，費用非負，低於已承諾費用時拒絕降額 |
-| project.create / project.list | name / 分頁 | 建立回傳 project_id、name。列表僅回傳可見專案 |
+| project.create / project.list | name / 分頁 | 建立回傳 project_id、name。列表僅回傳可見專案，附 archived 布林值 |
+| project.archive | project_id | 封存後回傳 project_id、archived=true |
+| session.get | project_id、session_id | 回傳 session_id、project_id、agent_id |
 | session.create / session.list | project_id / project_id 加分頁 | 建立回傳 session_id、project_id、agent_id，首版自動指定總經理 |
 | profile.create | kind、model、endpoint?、secret_ref?、limits | 回傳 profile_id。真實端點要求 HTTPS 與原生端建立的憑證引用。設定範例見下 |
 | profile.list / profile.disable | 分頁 / profile_id | 列表只含 ID、類型、模型、主機及狀態。停用回傳 disabled，阻止後續派送 |

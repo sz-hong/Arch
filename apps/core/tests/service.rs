@@ -22,7 +22,7 @@ impl Owner {
     }
     fn start(&mut self) {
         let child = self
-            .command("--serve")
+            .command("--serve-probe")
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
@@ -115,5 +115,12 @@ fn singleton_two_clients_and_crash_recovery() {
     eventually(|| owner.running() == 0);
     assert!(!key.exists() && !dir.join("core.sock").exists());
     fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
-    assert!(!owner.command("--serve").output().unwrap().status.success());
+    assert!(
+        !owner
+            .command("--serve-probe")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
 }

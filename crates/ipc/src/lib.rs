@@ -37,7 +37,7 @@ fn random() -> io::Result<Secret> {
     Ok(bytes)
 }
 
-use platform::private_file;
+pub use platform::{prepare, private_file};
 
 struct Lease {
     key_path: PathBuf,
@@ -127,11 +127,12 @@ async fn authenticate(
         .map_err(|_| io::ErrorKind::PermissionDenied.into())
 }
 
-async fn session(
+async fn session<Fut: Future<Output = Value>>(
     mut stream: impl AsyncRead + AsyncWrite + Unpin,
     key: Secret,
     version: &str,
     paused: bool,
+    dispatch: impl FnOnce(Value) -> Fut,
 ) -> io::Result<bool> {
     authenticate(&mut stream, &key, true).await?;
     let bytes = receive(&mut stream).await?;
@@ -146,44 +147,74 @@ async fn session(
         Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(false),
         Err(e) => return Err(e),
     };
-    if next != json!({"v":VERSION,"id":"stop","method":"system.shutdown","params":{}}) {
-        return Ok(false);
-    }
-    send(
-        &mut stream,
-        &json!({"v":VERSION,"id":"stop","result":{"stopping":true}}),
-    )
-    .await?;
+    let stopping = next == json!({"v":VERSION,"id":"stop","method":"system.shutdown","params":{}});
+    let response = if stopping {
+        json!({"v":VERSION,"id":"stop","result":{"stopping":true}})
+    } else {
+        dispatch(next).await
+    };
+    send(&mut stream, &response).await?;
     // Let the native client read the ack before a named pipe is closed.
     let _ = timeout(Duration::from_millis(150), stream.read_u8()).await;
-    Ok(true)
+    Ok(stopping)
 }
 
 pub async fn serve(dir: &Path, version: &'static str, paused: bool) -> io::Result<()> {
-    platform::prepare(dir)?;
-    let key = random()?;
-    let _lease = Lease::acquire(dir, &key)?;
-    let mut listener = platform::Listener::bind(dir)?;
-    let mut clients = JoinSet::new();
-    loop {
-        tokio::select! {
-            result = clients.join_next(), if !clients.is_empty() => {
-                if let Some(Ok(true)) = result {
-                    return Ok(());
+    Server::acquire(dir)?
+        .run(version, paused, |_| async { Value::Null })
+        .await
+}
+
+pub struct Server<'a> {
+    dir: &'a Path,
+    key: Secret,
+    _lease: Lease,
+}
+
+impl<'a> Server<'a> {
+    pub fn acquire(dir: &'a Path) -> io::Result<Self> {
+        platform::prepare(dir)?;
+        let key = random()?;
+        Ok(Self {
+            dir,
+            key,
+            _lease: Lease::acquire(dir, &key)?,
+        })
+    }
+
+    pub async fn run<F, Fut>(
+        &self,
+        version: &'static str,
+        paused: bool,
+        dispatch: F,
+    ) -> io::Result<()>
+    where
+        F: Fn(Value) -> Fut + Clone + Send + 'static,
+        Fut: Future<Output = Value> + Send + 'static,
+    {
+        let key = self.key;
+        let mut listener = platform::Listener::bind(self.dir)?;
+        let mut clients = JoinSet::new();
+        loop {
+            tokio::select! {
+                result = clients.join_next(), if !clients.is_empty() => {
+                    if let Some(Ok(true)) = result {
+                        return Ok(());
+                    }
                 }
-            }
-            incoming = listener.accept(), if clients.len() < MAX_CLIENTS => {
-                if let Some(stream) = incoming? {
-                    clients.spawn(async move {
-                        // Untrusted input or a stalled connection only ends this session.
-                        matches!(timeout(DEADLINE, session(stream, key, version, paused)).await, Ok(Ok(true)))
-                    });
+                incoming = listener.accept(), if clients.len() < MAX_CLIENTS => {
+                    if let Some(stream) = incoming? {
+                        let handle = dispatch.clone();
+                        clients.spawn(async move {
+                            // Untrusted input or a stalled connection only ends this session.
+                            matches!(timeout(DEADLINE, session(stream, key, version, paused, handle)).await, Ok(Ok(true)))
+                        });
+                    }
                 }
             }
         }
     }
 }
-
 #[derive(Serialize, Deserialize, Debug)]
 pub struct Hello {
     pub version: u32,
@@ -192,7 +223,11 @@ pub struct Hello {
     pub capabilities: Vec<String>,
 }
 
-async fn exchange(dir: &Path, versions: &[u32], stop: bool) -> io::Result<Hello> {
+async fn exchange(
+    dir: &Path,
+    versions: &[u32],
+    request: Option<&Value>,
+) -> io::Result<(Hello, Option<Value>)> {
     let mut stream = platform::connect(dir).await?;
     let mut key = [0; 32];
     let mut file = private_file(&dir.join("session.key"), false)
@@ -219,28 +254,44 @@ async fn exchange(dir: &Path, versions: &[u32], stop: bool) -> io::Result<Hello>
     if hello.version != VERSION || !versions.contains(&hello.version) {
         return Err(io::ErrorKind::Unsupported.into());
     }
-    if stop {
-        send(
-            &mut stream,
-            &json!({"v":VERSION,"id":"stop","method":"system.shutdown","params":{}}),
-        )
-        .await?;
-        let ack: Value = serde_json::from_slice(&receive(&mut stream).await?)?;
-        if ack != json!({"v":VERSION,"id":"stop","result":{"stopping":true}}) {
+    let response = if let Some(value) = request {
+        send(&mut stream, value).await?;
+        let reply: Value = serde_json::from_slice(&receive(&mut stream).await?)?;
+        if reply["v"] != VERSION
+            || reply["id"] != value["id"]
+            || reply.get("error").is_some() == reply.get("result").is_some()
+        {
             return Err(io::ErrorKind::InvalidData.into());
         }
-    }
-    Ok(hello)
+        Some(reply)
+    } else {
+        None
+    };
+    Ok((hello, response))
 }
 
 pub async fn handshake(dir: &Path, versions: &[u32]) -> io::Result<Hello> {
     platform::prepare(dir)?;
-    timeout(DEADLINE, exchange(dir, versions, false)).await?
+    Ok(timeout(DEADLINE, exchange(dir, versions, None)).await??.0)
+}
+
+pub async fn request(dir: &Path, value: &Value) -> io::Result<Value> {
+    platform::prepare(dir)?;
+    timeout(DEADLINE, exchange(dir, &[VERSION], Some(value)))
+        .await??
+        .1
+        .ok_or(io::ErrorKind::InvalidData.into())
 }
 
 pub async fn shutdown(dir: &Path) -> io::Result<()> {
-    platform::prepare(dir)?;
-    timeout(DEADLINE, exchange(dir, &[VERSION], true)).await??;
+    let ack = request(
+        dir,
+        &json!({"v":VERSION,"id":"stop","method":"system.shutdown","params":{}}),
+    )
+    .await?;
+    if ack["result"]["stopping"] != true {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
     Ok(())
 }
 
@@ -305,7 +356,10 @@ mod tests {
                 serde_json::from_slice(&receive(&mut client).await.unwrap()).unwrap();
             assert_eq!(reply["error"]["code"], "unsupported_version");
         };
-        let (result, _) = tokio::join!(session(server, key, "test", true), peer);
+        let (result, _) = tokio::join!(
+            session(server, key, "test", true, |_| async { Value::Null }),
+            peer
+        );
         assert!(!result.unwrap());
     }
 

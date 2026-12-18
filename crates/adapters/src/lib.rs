@@ -1,4 +1,4 @@
-//! Read-only fixture for the offline probe. No persistence or provider calls.
+//! Local PostgreSQL storage and offline diagnostics.
 use arch_runtime::{ServiceControl, ServiceState};
 
 pub struct Offline;
@@ -8,3 +8,6 @@ impl ServiceControl for Offline {
         ServiceState::Paused
     }
 }
+
+mod postgres;
+pub use postgres::Store;

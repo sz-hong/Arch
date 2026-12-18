@@ -28,4 +28,13 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - if: runner.os == 'Linux'
+        name: Managed PostgreSQL recovery
+        run: |
+          sudo apt-get install -y postgresql-16
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          python -m pip install 'psycopg[binary]>=3,<4'
+          cargo build --locked -p arch-core
+          python scripts/check_storage.py
+          python docs/v0.1.0/check.py --postgres
       - run: pnpm desktop build --debug --no-bundle

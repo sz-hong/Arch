@@ -33,7 +33,7 @@ async fn connect(
     launch_core: impl Fn() -> io::Result<()>,
 ) -> io::Result<arch_ipc::Hello> {
     let mut launched = false;
-    for _ in 0..50 {
+    for _ in 0..350 {
         match arch_ipc::handshake(dir, &[arch_protocol::VERSION]).await {
             Err(e)
                 if matches!(

@@ -1,6 +1,6 @@
 # Arch 開發指南
 
-先讀[v0.1.0 手冊](docs/v0.1.0/README.md)與[驗收矩陣](docs/v0.1.0/ACCEPTANCE.md)。目前已有[工程骨架](docs/v0.1.0/ENGINEERING.md)、背景 Core 與本機 IPC 握手。
+先讀[v0.1.0 手冊](docs/v0.1.0/README.md)與[驗收矩陣](docs/v0.1.0/ACCEPTANCE.md)。目前已有[工程骨架](docs/v0.1.0/ENGINEERING.md)、背景 Core、本機 IPC 握手與 PostgreSQL 儲存。
 
 ## 現在可執行的檢查
 
@@ -51,7 +51,9 @@ pnpm desktop build --debug --no-bundle
 
 最後一項建置嵌入前端資產的桌面執行檔，不產生安裝包。CI 設定見 [.github/workflows/check.yml](.github/workflows/check.yml)。真實 API 整合測試另行執行，禁止在 repo 或測試快照保存憑證。
 
-## 01-B 本機服務操作
+## 02 本機服務操作
+
+啟動桌面或 --serve 前，安裝 PostgreSQL 16 的伺服器工具。將 initdb、pg_ctl、postgres 所在目錄加入可信任的 PATH 或把 ARCH_PG_BIN 設為該目錄的絕對路徑。桌面套件尚未內附這些工具。使用一般帳號執行，無須另開 PostgreSQL 服務。--serve-probe 僅供 IPC 測試，使用相同單例鎖，請先停止再啟動正式服務。
 
 pnpm desktop dev 會先建置同目錄的 arch-core。Studio 先嘗試握手，服務不存在才啟動。關閉視窗後 Core 仍在背景。修改 Core 後先停止舊服務，再建置並重新連線。瀏覽器版 pnpm dev 保留離線範例。
 
@@ -65,6 +67,17 @@ cargo build --locked -p arch-core
 ```
 
 在第一個終端機執行建置及 --serve，另一個終端機執行 --connect 與 --stop。前景服務也可用 Ctrl+C 停止。Windows 更新執行檔前請先用現有檔案停止服務。IPC 目錄在目前帳號家目錄的 .arch-ipc，禁止分享或提交 session.key。驗證失敗時先檢查帳號、目錄權限及服務版本，不要刪除使用中的鎖檔。
+
+### 原生端驗證
+
+服務啟動後可用 --request 從標準輸入送一個 [v1 命令](docs/v0.1.0/API.md)。以下範例會在目前公司建立測試專案。相同寫入 id 重試會取得原結果。
+
+```sh
+echo '{"v":1,"id":"demo-1","method":"project.create","params":{"name":"範例專案"}}' | ./target/debug/arch-core --request
+echo '{"v":1,"id":"demo-2","method":"project.list","params":{}}' | ./target/debug/arch-core --request
+```
+
+Linux 可用合成資料獨立驗證，需先建置 debug Core，並安裝前述 psycopg 3 與 PostgreSQL 工具。執行 `python3 scripts/check_storage.py` 會隔離 HOME 和 XDG_DATA_HOME、啟停測試 Core，並將 pg_dump 快照以 pg_restore 單一交易還原到同一臨時叢集內另一個空白庫。檢查公司 UUID、待結算金額、封存及收據後清理。這個流程不會操作日常公司的資料。若正式資料目錄不完整，請保留原目錄和私有金鑰，勿以重新初始化取代還原。完整公司匯入仍待實作。
 
 ## 交付方式
 

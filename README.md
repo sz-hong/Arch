@@ -2,7 +2,7 @@
 
 Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣產品的多 Agent 系統。使用者向總經理提出目標，總經理在授權範圍內組建與調整團隊。核心成員保留長期身分，臨時成員依任務加入。
 
-> 已有 [v0.1.0 工程骨架](docs/v0.1.0/ENGINEERING.md)、背景 Core 與經身分驗證的本機握手。參閱[建置步驟](CONTRIBUTING.md)。正式 Agent 執行引擎尚未完成。
+> 已有 [v0.1.0 工程骨架](docs/v0.1.0/ENGINEERING.md)、背景 Core、經身分驗證的本機握手及受管 PostgreSQL 專案與對話儲存。參閱[建置步驟](CONTRIBUTING.md)。正式 Agent 執行引擎尚未完成。
 
 ## v0.1.0 開發入口
 

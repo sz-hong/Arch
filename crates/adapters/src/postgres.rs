@@ -1,0 +1,273 @@
+use arch_runtime::Operation;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::io;
+use tokio::sync::Mutex;
+use tokio_postgres::{Client, Config, NoTls, Transaction};
+
+fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+pub struct Store {
+    client: Mutex<Client>,
+    pub paused: bool,
+}
+
+async fn connect(cfg: &Config) -> io::Result<Client> {
+    let (client, connection) = cfg.connect(NoTls).await.map_err(io::Error::other)?;
+    tokio::spawn(async move {
+        if connection.await.is_err() {
+            eprintln!("Arch database disconnected")
+        }
+    });
+    Ok(client)
+}
+
+impl Store {
+    pub async fn open(host: &str, port: u16, password: &str) -> io::Result<Self> {
+        let mut cfg = Config::new();
+        cfg.host(host)
+            .port(port)
+            .dbname("postgres")
+            .user("arch_admin")
+            .password(password);
+        let mut admin = connect(&cfg).await?;
+        let tx = admin.transaction().await.map_err(io::Error::other)?;
+        let app_secret = sha256(password.as_bytes());
+        let exists: bool = tx
+            .query_one(
+                "SELECT to_regclass('public.schema_migration') IS NOT NULL",
+                &[],
+            )
+            .await
+            .map_err(io::Error::other)?
+            .get(0);
+        if !exists {
+            // Share the executable v1 DDL with the schema and recovery checks.
+            let sql = include_str!("../../../docs/v0.1.0/schema.sql")
+                .split_once("BEGIN;")
+                .unwrap()
+                .1
+                .trim_end()
+                .strip_suffix("COMMIT;")
+                .unwrap();
+            tx.batch_execute(sql).await.map_err(io::Error::other)?;
+            // Only a fixed-length hex digest enters the role statement.
+            tx.batch_execute(&format!(
+                "CREATE ROLE arch_app LOGIN PASSWORD '{app_secret}'"
+            ))
+            .await
+            .map_err(io::Error::other)?;
+            tx.batch_execute(include_str!("bootstrap.sql"))
+                .await
+                .map_err(io::Error::other)?;
+        }
+        let versions = tx
+            .query("SELECT version FROM schema_migration", &[])
+            .await
+            .map_err(io::Error::other)?;
+        if versions.len() != 1 || versions[0].get::<_, i32>(0) != 1 {
+            return Err(io::Error::other("unsupported Arch schema"));
+        }
+        let paused = tx
+            .query_one(
+                "SELECT paused=1 FROM company JOIN agent ON agent.company_id=company.id
+             WHERE company.id=1 AND role='gm'",
+                &[],
+            )
+            .await
+            .map_err(io::Error::other)?
+            .get(0);
+        tx.execute(
+            "INSERT INTO budget(period,limit_usd_micro)
+             VALUES (to_char(now() AT TIME ZONE 'UTC','YYYY-MM'),0) ON CONFLICT DO NOTHING",
+            &[],
+        )
+        .await
+        .map_err(io::Error::other)?;
+        tx.commit().await.map_err(io::Error::other)?;
+        drop(admin);
+        let client = connect(cfg.user("arch_app").password(app_secret)).await?;
+        Ok(Self {
+            client: Mutex::new(client),
+            paused,
+        })
+    }
+
+    pub async fn execute(&self, id: &str, op: Operation) -> Result<Value, &'static str> {
+        self.apply(id, op).await.map_err(|e| match e {
+            Failure::Rejected(code) => code,
+            Failure::Database => "storage_error",
+        })
+    }
+
+    async fn apply(&self, id: &str, op: Operation) -> Result<Value, Failure> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        let Some(kind) = op.event() else {
+            let result = read(&tx, op).await?;
+            tx.commit().await?;
+            return Ok(result);
+        };
+        let hash = sha256(&serde_json::to_vec(&op).expect("serializable operation"));
+        tx.query_one(
+            "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
+            &[&id],
+        )
+        .await?;
+        if let Some(row) = tx
+            .query_opt(
+                "SELECT request_hash,result_json FROM receipt WHERE request_id=$1",
+                &[&id],
+            )
+            .await?
+        {
+            if row.get::<_, String>(0) != hash {
+                return Err(Failure::Rejected("id_conflict"));
+            }
+            return Ok(row.get(1));
+        }
+        let result = match op {
+            Operation::ProjectCreate { name } => {
+                if name.trim().is_empty() || name.len() > 256 {
+                    return Err(Failure::Rejected("invalid_request"));
+                }
+                let row = tx
+                    .query_one(
+                        "INSERT INTO project(id,company_id,name)
+                     VALUES(gen_random_uuid()::text,1,$1) RETURNING id",
+                        &[&name],
+                    )
+                    .await?;
+                json!({"project_id":row.get::<_,String>(0),"name":name})
+            }
+            Operation::ProjectArchive { project_id } => {
+                let changed = tx
+                    .execute(
+                        "UPDATE project SET archived_at=now() WHERE id=$1 AND archived_at IS NULL",
+                        &[&project_id],
+                    )
+                    .await?;
+                if changed == 0 {
+                    return Err(Failure::Rejected("not_found"));
+                }
+                json!({"project_id":project_id,"archived":true})
+            }
+            Operation::SessionCreate { project_id } => {
+                let row = tx
+                    .query_opt(
+                        "INSERT INTO session(id,project_id,agent_id,created_at)
+                     SELECT gen_random_uuid()::text,p.id,a.id,now()
+                     FROM project p JOIN agent a ON a.company_id=p.company_id
+                     WHERE p.id=$1 AND a.role='gm' AND p.archived_at IS NULL
+                     FOR UPDATE OF p RETURNING id,agent_id",
+                        &[&project_id],
+                    )
+                    .await?
+                    .ok_or(Failure::Rejected("not_found"))?;
+                json!({"project_id":project_id,"session_id":row.get::<_,String>(0),"agent_id":row.get::<_,String>(1)})
+            }
+            _ => unreachable!(),
+        };
+        tx.execute(
+            "INSERT INTO receipt VALUES ($1,$2,$3,now())",
+            &[&id, &hash, &result],
+        )
+        .await?;
+        tx.query_one(
+            "SELECT append_event($1,$2)",
+            &[&kind, &json!({"request_id":id,"result":result})],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(result)
+    }
+}
+
+enum Failure {
+    Rejected(&'static str),
+    Database,
+}
+impl From<tokio_postgres::Error> for Failure {
+    fn from(_: tokio_postgres::Error) -> Self {
+        Self::Database
+    }
+}
+
+async fn read(tx: &Transaction<'_>, op: Operation) -> Result<Value, Failure> {
+    let (project, cursor, limit) = match op {
+        Operation::SessionGet {
+            project_id,
+            session_id,
+        } => {
+            let row = tx
+                .query_opt(
+                    "SELECT agent_id FROM session WHERE project_id=$1 AND id=$2",
+                    &[&project_id, &session_id],
+                )
+                .await?
+                .ok_or(Failure::Rejected("not_found"))?;
+            return Ok(
+                json!({"project_id":project_id,"session_id":session_id,"agent_id":row.get::<_,String>(0)}),
+            );
+        }
+        Operation::ProjectList { cursor, limit } => (None, cursor, limit),
+        Operation::SessionList {
+            project_id,
+            cursor,
+            limit,
+        } => (Some(project_id), cursor, limit),
+        _ => unreachable!(),
+    };
+    let limit = i64::from(limit.unwrap_or(20));
+    if !(1..=100).contains(&limit) {
+        return Err(Failure::Rejected("invalid_request"));
+    }
+    let rows = if let Some(project) = project {
+        if tx
+            .query_opt("SELECT 1 FROM project WHERE id=$1", &[&project])
+            .await?
+            .is_none()
+        {
+            return Err(Failure::Rejected("not_found"));
+        }
+        if cursor.is_some()
+            && tx
+                .query_opt(
+                    "SELECT 1 FROM session WHERE project_id=$1 AND id=$2",
+                    &[&project, &cursor],
+                )
+                .await?
+                .is_none()
+        {
+            return Err(Failure::Rejected("cursor_expired"));
+        }
+        tx.query(
+            "SELECT id,jsonb_build_object('session_id',id,'project_id',project_id,'agent_id',agent_id)
+             FROM session WHERE project_id=$1 AND id>coalesce($2,'') ORDER BY id LIMIT $3",
+            &[&project,&cursor,&(limit+1)]
+        ).await?
+    } else {
+        if cursor.is_some()
+            && tx
+                .query_opt("SELECT 1 FROM project WHERE id=$1", &[&cursor])
+                .await?
+                .is_none()
+        {
+            return Err(Failure::Rejected("cursor_expired"));
+        }
+        tx.query(
+            "SELECT id,jsonb_build_object('project_id',id,'name',name,'archived',archived_at IS NOT NULL)
+             FROM project WHERE id>coalesce($1,'') ORDER BY id LIMIT $2",
+            &[&cursor,&(limit+1)]
+        ).await?
+    };
+    let end = limit as usize;
+    let next = (rows.len() > end).then(|| rows[end - 1].get::<_, String>(0));
+    let items: Vec<Value> = rows.iter().take(end).map(|r| r.get(1)).collect();
+    Ok(json!({"items":items,"next_cursor":next}))
+}

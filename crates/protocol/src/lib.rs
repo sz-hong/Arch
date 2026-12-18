@@ -7,11 +7,11 @@ pub const MAX_FRAME: usize = 1 << 20;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Request {
-    v: u32,
-    id: String,
-    method: String,
-    params: serde_json::Value,
+pub struct Request {
+    pub v: u32,
+    pub id: String,
+    pub method: String,
+    pub params: serde_json::Value,
 }
 
 #[derive(Deserialize)]
