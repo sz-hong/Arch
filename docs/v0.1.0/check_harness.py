@@ -45,6 +45,49 @@ def decide(s):
     return s.action
 
 
+def route(*, event=False, complex_task=False, plan=False, template=False,
+          ready=True, workflow=False, needs_reasoning=False):
+    """Select a proposal after control checks. Never dispatch or spend here."""
+    if not event or not ready:
+        return "wait"
+    if complex_task and not plan:
+        return "load_template" if template else "request_plan"
+    if workflow:
+        return "workflow"
+    if needs_reasoning:
+        return "request_reasoning"
+    return "report_gap"
+
+
+def check_routes():
+    # No work on idle ticks, even when an exception needs interpretation.
+    assert route(needs_reasoning=True) == "wait"
+    assert route(event=True, workflow=True, needs_reasoning=True) == "workflow"
+    assert route(event=True) == "report_gap"
+    task = dict(event=True, complex_task=True)
+    assert route(**task, template=True) == "load_template"
+    assert route(**task, workflow=True) == "request_plan"
+    task["plan"] = True
+    assert route(**task, ready=False, workflow=True) == "wait"
+    assert route(**task, ready=False, needs_reasoning=True) == "wait"
+
+    # An exception consumes the last call. The next event resumes local work.
+    budget = Snapshot(calls_left=1)
+    trace = []
+    for workflow in (True, False, True):
+        proposal = route(**task, workflow=workflow, needs_reasoning=not workflow)
+        assert proposal in {"request_reasoning", "workflow"}
+        action = "model" if proposal == "request_reasoning" else "local"
+        result = decide(replace(budget, action=action, estimate=70 if action == "model" else 0))
+        trace.append(result)
+        if result == "model":
+            budget = replace(budget, calls_left=budget.calls_left - 1,
+                             available=budget.available - 70)
+    assert trace == ["local", "model", "local"]
+    assert decide(budget) == "call_limit"
+    print("Hybrid loop routing OK (idle, workflow, plan, bounded reasoning, resume)")
+
+
 def check():
     base = Snapshot()
     cases = [
@@ -95,4 +138,5 @@ def check():
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Run without Python optimization flags")
+    check_routes()
     check()

@@ -6,6 +6,8 @@
 
 Arch 採用 Hybrid Actor Runtime。每位 Agent 有獨立的邏輯身分與信箱，Core 透過 Rust Tokio 調度非同步工作。外部程式與需要額外隔離的操作交給獨立 Worker 或 Sandbox。首版只啟動總經理 Actor 與文字模型呼叫，後續再加入多角色、工具及遠端 Worker。
 
+Agent Loop 採用[混合自適應策略](HARNESS.md#已確認的-agent-loop-策略)。Core 依事件喚醒並優先執行既有工作流程，複雜任務由計畫協調，模型僅在需要即時推理時接手單步判斷。此方向分階段落地，首版仍維持單輪文字生成。
+
 ## 首版執行提案
 
 | 元件 | 責任 |
