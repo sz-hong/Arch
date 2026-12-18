@@ -40,7 +40,7 @@ pnpm test
 pnpm build
 ```
 
-pnpm dev 啟動瀏覽器版離線檢查頁。桌面端另需 [Tauri 2 平台先決條件](https://v2.tauri.app/start/prerequisites/)，Linux 需 WebKitGTK 4.1。使用 pnpm desktop dev 啟動桌面開發模式，會自動啟動前端。兩者使用同一個 1420 連接埠，請擇一啟動。
+pnpm dev 啟動瀏覽器版 Studio 離線示範，工作區設定內可開啟協議檢查。桌面端另需 [Tauri 2 平台先決條件](https://v2.tauri.app/start/prerequisites/)，Linux 需 WebKitGTK 4.1。使用 pnpm desktop dev 啟動桌面開發模式，會自動啟動前端。兩者使用同一個 1420 連接埠，請擇一啟動。
 
 ```sh
 cargo fmt --all -- --check
@@ -115,6 +115,14 @@ print(send("run.read", project_id=project, run_id=run, field="output", offset=0)
 ```
 
 預期輸出文字為 `Mock · 繁中測試 🍵`。--watch 在收到事件時逐行輸出，範例用 check_output 收集到終態才列印。可另開連線執行 run.cancel，或用最後收到的 seq 替換 after_seq 補讀。重送同一筆寫入時必須沿用原本的 id，範例每次呼叫都代表新操作。
+
+## 04 Studio
+
+[工作台與截圖](docs/v0.1.0/STUDIO.md)使用繁體中文。瀏覽器示範透過記憶體提供合成專案，重新整理即清空。桌面版連接帳號的實際 Core。首次使用請建立專案，再到工作區設定啟用模擬派送。這會將公司的執行名額設為 1 並解除暫停。桌面對話會寫入本機 PostgreSQL。請使用合成輸入，不要貼入金鑰。
+
+- 執行 `pnpm test` 驗證協議、事件順序、草稿範圍和組字快捷鍵。
+- 執行 `pnpm build` 後，使用裝有 Python Playwright 及 Chromium 的環境執行 `python3 -B scripts/check_studio.py`。可用 CHROMIUM 指定執行檔。測試只在 loopback 的臨時連接埠提供本地建置，涵蓋示範版草稿切換、送出、取消、快照、事件、主題及窄視窗。
+- `python3 -B scripts/check_runtime.py` 另驗證 Core 的模擬控制狀態、對話標題與執行讀取。三平台仍需在原生 WebView 測試 IME、重連和視窗生命週期。
 
 ## 交付方式
 

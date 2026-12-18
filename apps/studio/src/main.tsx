@@ -1,71 +1,547 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
-import { invoke, isTauri } from "@tauri-apps/api/core"
-import { parseProbe, request, sample, parseHello, type Hello } from "@arch/protocol"
+import {
+  Archive,
+  Box,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Command,
+  FlaskConical,
+  FolderPlus,
+  Layers,
+  MessageSquare,
+  Moon,
+  PanelLeft,
+  PanelRight,
+  Pause,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings2,
+  SquarePen,
+  Sun,
+  Terminal,
+  X,
+} from "lucide-react"
+import { scopeKey, parseProbe, sample } from "@arch/protocol"
+import { call, demo, hello, uid, type Project, type Session, type Control, type Page } from "./client"
+import { Logo, Modal, Workspace } from "./Workspace"
 import "./style.css"
 
-const example = JSON.stringify(sample, null, 2)
-
 const errors: Record<string, string> = {
-  unsupported_version: "協議版本不相容。請使用相容版本的 Core 和 Studio。",
-  authentication_failed: "身分驗證失敗。請檢查目前帳號與本機目錄權限。",
-  timeout: "等待 Core 逾時，請確認背景服務狀態後重試。",
-  missing_core: "找不到 Core 執行檔。請確認桌面程式與 Core 位於相同目錄。",
+  authentication_failed: "身分驗證失敗，請檢查帳號與目錄權限。",
+  unsupported_version: "Core 與 Studio 協議不相容。",
+  missing_core: "找不到 Core 執行檔。",
+  timeout: "連線逾時，請檢查 PostgreSQL 與 Core。",
+  connection_failed: "與 Core 的連線中斷，草稿已保留。",
+  invalid_request: "無法執行，請檢查輸入內容。",
+  busy: "目前有任務執行中，請稍後再試。",
+  paused: "公司已暫停派送。",
+  not_found: "找不到項目，請重新整理。",
+  budget_exceeded: "此工作區只支援當月零預算。",
 }
-
-function Desktop() {
-  const [state, setState] = useState<"busy" | { message: string } | { hello: Hello; time: string }>("busy")
-  async function connect() {
-    setState("busy")
+const titles = {
+  new: "新增專案",
+  search: "快速切換",
+  settings: "工作區設定",
+  archive: "封存專案",
+  probe: "協議檢查",
+}
+type Dialog = keyof typeof titles
+async function pages<T>(method: string, params: object = {}) {
+  let cursor: string | null = null
+  const items: T[] = []
+  do {
+    const page: Page<T> = await call(method, { ...params, cursor, limit: 100 })
+    items.push(...page.items)
+    cursor = page.next_cursor
+  } while (cursor)
+  return items
+}
+function Probe() {
+  const [text, update] = useState(JSON.stringify(sample, null, 2))
+  let status = "格式不符"
+  try {
+    status = "Core " + parseProbe(text).core_version + " · 格式相符"
+  } catch {}
+  return (
+    <>
+      <textarea rows={10} value={text} onChange={(e) => update(e.target.value)} />
+      <p>{status}</p>
+      <button onClick={() => update(JSON.stringify(sample, null, 2))}>還原範例</button>
+    </>
+  )
+}
+function App() {
+  const [light, theme] = useState(localStorage.getItem("arch-theme") === "light")
+  const [side, toggleSide] = useState(innerWidth > 800)
+  const [inspect, toggleInspect] = useState(innerWidth > 1100)
+  const [projects, setProjects] = useState<Project[]>([])
+  const [sessions, setSessions] = useState<Record<string, Session[]>>({})
+  const [collapsed, collapse] = useState(false)
+  const [pid, selectProject] = useState("")
+  const [sid, selectSession] = useState("")
+  const [control, setControl] = useState<Control>({ paused: true, max_active: 0, period: "" })
+  const [modal, show] = useState<Dialog>()
+  const [query, input] = useState("")
+  const [archive, showArchive] = useState(false)
+  const [version, connected] = useState("")
+  const [sync, lastSync] = useState("")
+  const [error, report] = useState("")
+  const [offline, disconnect] = useState(true)
+  const [working, lock] = useState(false)
+  const [revision, refresh] = useState(0)
+  const [drafts, save] = useState<Record<string, string>>({})
+  const pending = useRef(new Map<string, { id: string; prompt: string; limit: number }>())
+  const project = projects.find((p) => p.project_id === pid)
+  const session = sessions[pid]?.find((s) => s.session_id === sid)
+  const key = scopeKey({ project_id: pid, session_id: sid })
+  const failure = (e: unknown) => {
+    const code = e instanceof Error ? e.message : String(e)
+    report(errors[code] ?? "操作失敗，請重新連線。")
+    if (!["busy", "invalid_request", "paused", "budget_exceeded"].includes(code)) disconnect(true)
+  }
+  async function perform(fn: () => Promise<void>) {
+    if (working) return
+    lock(true)
+    report("")
     try {
-      const hello = parseHello(await invoke("core_hello"))
-      setState({ hello, time: new Date().toLocaleTimeString() })
-    } catch (error) {
-      setState({ message: errors[String(error)] ?? "無法連線到 Core，請重新連線。" })
+      await fn()
+    } catch (e) {
+      failure(e)
+    } finally {
+      lock(false)
     }
   }
-  useEffect(() => { void connect() }, [])
-  return <main>
-    <header><strong>Arch Studio</strong><span>本機服務</span></header>
-    <section><h1>Core 連線</h1>
-      <button disabled={state === "busy"} onClick={connect}>重新連線</button>
-    </section>
-    <div aria-live="polite">
-      {state === "busy" ? <p>正在驗證本機服務…</p> :
-        "message" in state ? <p role="alert">{state.message}</p> :
-        <>
-          <output>握手成功 · 最後檢查 {state.time}</output>
-          <dl>
-            <dt>Core 版本</dt><dd>{state.hello.core_version}</dd>
-            <dt>協議版本</dt><dd>v{state.hello.version}</dd>
-            <dt>任務派送</dt><dd>{state.hello.paused ? "已暫停" : "已啟用"}</dd>
-          </dl>
-          <p>目前僅提供連線檢查。關閉視窗後，Core 會繼續在背景執行。</p>
-        </>}
-    </div>
-  </main>
-}
-
-function Offline() {
-  const [text, setText] = useState(example)
-  const version = request.v
-  let status: string
-  try {
-    const result = parseProbe(text, version)
-    status = `格式相符 · Core ${result.core_version} · Protocol v${version}`
-  } catch {
-    status = "無法驗證，請檢查 JSON、請求 ID 與協議版本。"
+  function choose(id: string, sessionId?: string) {
+    collapse(false)
+    selectProject(id)
+    selectSession(sessionId ?? sessions[id]?.[0]?.session_id ?? "")
+    if (innerWidth <= 800) toggleSide(false)
+    if (innerWidth <= 1100) toggleInspect(false)
+    show(undefined)
+    report("")
   }
-  return <main>
-    <header><strong>Arch Studio</strong><span>離線開發模式</span></header>
-    <h1>協議檢查</h1>
-    <p>這個畫面只比對本機資料，尚未連線到背景服務。可貼上以下指令的輸出，檢查握手回應。</p>
-    <pre>cargo run --locked -q -p arch-core -- --probe</pre>
-    <section><label htmlFor="reply">system.hello 回應</label>
-      <button onClick={() => setText(example)}>還原範例</button></section>
-    <textarea id="reply" value={text} spellCheck={false} onChange={event => setText(event.target.value)} />
-    <output>{status}</output>
-  </main>
+  const connect = () =>
+    perform(async () => {
+      const v = await hello()
+      const state = await call<Control>("mock.status")
+      const list = await pages<Project>("project.list")
+      const map: Record<string, Session[]> = {}
+      for (const p of list)
+        map[p.project_id] = await pages<Session>("session.list", { project_id: p.project_id })
+      const id =
+        list.find((p) => p.project_id === pid)?.project_id ??
+        list.find((p) => !p.archived)?.project_id ??
+        list[0]?.project_id ??
+        ""
+      setProjects(list)
+      setSessions(map)
+      selectProject(id)
+      selectSession(map[id]?.find((s) => s.session_id === sid)?.session_id ?? map[id]?.[0]?.session_id ?? "")
+      setControl(state)
+      connected(v)
+      disconnect(false)
+      lastSync(new Date().toLocaleTimeString())
+      refresh((n) => n + 1)
+    })
+  useEffect(() => {
+    void connect()
+    const resize = () => {
+      toggleSide(innerWidth > 800)
+      toggleInspect(innerWidth > 1100)
+    }
+    const shortcuts = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault()
+        input("")
+        show("search")
+      }
+      if (e.key === "Escape" && !document.querySelector("dialog")) {
+        if (innerWidth <= 1100) toggleInspect(false)
+        if (innerWidth <= 800) toggleSide(false)
+      }
+    }
+    window.addEventListener("keydown", shortcuts)
+    window.addEventListener("resize", resize)
+    return () => {
+      window.removeEventListener("keydown", shortcuts)
+      window.removeEventListener("resize", resize)
+    }
+  }, [])
+  function open(m: Dialog) {
+    input("")
+    show(m)
+  }
+  async function createSession(project_id: string) {
+    const s = await call<Session>("session.create", { project_id })
+    setSessions((old) => ({ ...old, [project_id]: [s, ...(old[project_id] ?? [])] }))
+    choose(project_id, s.session_id)
+  }
+  const newSession = () =>
+    !project || project.archived ? open("new") : void perform(() => createSession(pid))
+  const create = () =>
+    perform(async () => {
+      const next = await call<Project>("project.create", { name: query.trim() })
+      setProjects((old) => [...old, { ...next, archived: false }])
+      choose(next.project_id)
+      await createSession(next.project_id)
+    })
+  async function submit(prompt: string, limit: number) {
+    const old = pending.current.get(key)
+    const req = old && old.prompt === prompt && old.limit === limit ? old : { id: uid(), prompt, limit }
+    pending.current.set(key, req)
+    try {
+      await call(
+        "run.start",
+        { project_id: pid, session_id: sid, profile_id: "mock", prompt, max_output_tokens: limit },
+        req.id,
+      )
+      pending.current.delete(key)
+      save((prev) => (prev[key] === prompt ? { ...prev, [key]: "" } : prev))
+      setSessions((prev) => ({
+        ...prev,
+        [pid]: prev[pid].map((s) =>
+          s.session_id === sid && !s.title ? { ...s, title: prompt.slice(0, 40) } : s,
+        ),
+      }))
+      report("")
+      return true
+    } catch (e) {
+      failure(e)
+      return false
+    }
+  }
+  const enabled = !control.paused && !!control.max_active
+  const settings = () => open("settings")
+  const projectName = project?.name ?? "專案"
+  const openInspector = () => {
+    toggleInspect(true)
+    if (innerWidth <= 800) toggleSide(false)
+  }
+  return (
+    <div
+      className={
+        "app" +
+        (light ? " light" : "") +
+        (side ? " withSide" : "") +
+        (inspect && session ? " withInspect" : "")
+      }
+    >
+      {side && (
+        <aside className="sidebar">
+          <header className="brand">
+            <Logo />
+            Arch <span>Studio</span>
+            <button className="icon" title="收合側欄" onClick={() => toggleSide(false)}>
+              <PanelLeft />
+            </button>
+          </header>
+          <div className="quick">
+            <button className="newChat" disabled={offline || working} onClick={newSession}>
+              <SquarePen />
+              新對話
+              <Plus />
+            </button>
+            <button onClick={() => open("search")}>
+              <Search />
+              搜尋<kbd>{navigator.platform.includes("Mac") ? <Command /> : "Ctrl"} K</kbd>
+            </button>
+          </div>
+          <div className="group">
+            專案
+            <button
+              className="icon"
+              title="新增專案"
+              disabled={offline || working}
+              onClick={() => open("new")}
+            >
+              <Plus />
+            </button>
+          </div>
+          <nav>
+            {projects.map((p, i) => {
+              const id = p.project_id,
+                active = id === pid
+              if (p.archived && !archive && !active) return null
+              return (
+                <div className="tree" key={id}>
+                  <button
+                    className="folder"
+                    aria-expanded={active && !collapsed}
+                    onClick={() => (active ? collapse(!collapsed) : choose(id))}
+                  >
+                    {active && !collapsed ? <ChevronDown /> : <ChevronRight />}
+                    <span className={"tile t" + (i % 4)}>
+                      {p.archived ? <Archive /> : i % 2 ? <Layers /> : <Box />}
+                    </span>
+                    <span>{p.name}</span>
+                  </button>
+                  {active && !collapsed && (
+                    <div className="children">
+                      {sessions[id]?.map((s) => (
+                        <button
+                          key={s.session_id}
+                          className={s.session_id === sid ? "chosen" : ""}
+                          onClick={() => choose(id, s.session_id)}
+                        >
+                          <MessageSquare />
+                          <span>{s.title || "新對話"}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </nav>
+          <div className="bottom">
+            <button aria-pressed={archive} onClick={() => showArchive(!archive)}>
+              <Archive />
+              {archive ? "隱藏封存" : "顯示封存"}
+              <small>{projects.filter((p) => p.archived).length}</small>
+            </button>
+            <button onClick={settings}>
+              <Settings2 />
+              工作區設定
+            </button>
+          </div>
+          <button className="account" onClick={settings}>
+            <div className="avatar">我</div>
+            <div>
+              <strong>Owner</strong>
+              <small>個人工作區</small>
+            </div>
+            <ChevronDown />
+          </button>
+        </aside>
+      )}
+      <header className="top bar">
+        {!side && (
+          <button className="icon" title="顯示側欄" onClick={() => toggleSide(true)}>
+            <PanelLeft />
+          </button>
+        )}
+        <button className="crumb" onClick={() => open("search")}>
+          <Box />
+          <span>{projectName}</span>
+        </button>
+        <ChevronRight />
+        <strong>{session?.title || "新對話"}</strong>
+        <button className="mode" onClick={settings}>
+          {demo ? <FlaskConical /> : <Terminal />}
+          {demo ? "離線示範" : enabled ? "本機模擬" : "派送暫停"}
+        </button>
+        <button
+          className="icon"
+          title={light ? "深色主題" : "淺色主題"}
+          onClick={() => {
+            theme(!light)
+            localStorage.setItem("arch-theme", light ? "dark" : "light")
+          }}
+        >
+          {light ? <Moon /> : <Sun />}
+        </button>
+        {(!inspect || !session) && (
+          <button className="icon" title="顯示執行檢視" onClick={openInspector} disabled={!session}>
+            <PanelRight />
+          </button>
+        )}
+      </header>
+      {session ? (
+        <Workspace
+          key={key}
+          scope={{ project_id: pid, session_id: sid }}
+          project={projectName}
+          archived={!!project?.archived}
+          showInspector={inspect}
+          close={() => toggleInspect(false)}
+          open={openInspector}
+          settings={settings}
+          control={control}
+          offline={offline}
+          revision={revision}
+          failure={failure}
+          draft={drafts[key] ?? ""}
+          setDraft={(s) => save((d) => ({ ...d, [key]: s }))}
+          submit={submit}
+        />
+      ) : (
+        <main className="empty">
+          <Logo />
+          <h2>{offline ? "連線至 Arch Core" : !project ? "建立第一個專案" : project.name}</h2>
+          {offline ? (
+            <button disabled={working} onClick={connect}>
+              {working ? "連線中…" : "重新連線"}
+            </button>
+          ) : (
+            <button className="primary" onClick={newSession}>
+              <Plus />
+              {!project || project.archived ? "新增專案" : "新對話"}
+            </button>
+          )}
+        </main>
+      )}
+      <footer>
+        <button title="重新連線" disabled={working} onClick={connect}>
+          <i className={offline ? "bad" : ""} />
+          {offline ? "離線" : demo ? "示範模式" : "Core 已連線"}
+          <RefreshCw />
+        </button>
+        <span>{offline && sync ? "最後同步 " + sync : "Arch Studio v" + (version || "0.1.0")}</span>
+        <button onClick={settings}>
+          <Terminal />
+          {demo ? "瀏覽器" : "本機"} · Mock
+        </button>
+      </footer>
+      {error && !modal && (
+        <div className="toast" role="alert">
+          {error}
+          <button onClick={connect}>重新連線</button>
+          <button className="icon" aria-label="關閉" onClick={() => report("")}>
+            <X />
+          </button>
+        </div>
+      )}
+      {modal && (
+        <Modal key={modal} title={titles[modal]} close={() => show(undefined)}>
+          {error && <p className="error">{error}</p>}
+          {modal === "new" && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                void create()
+              }}
+            >
+              <label>
+                專案名稱
+                <input
+                  autoFocus
+                  required
+                  placeholder="例如 Orbit 工作台"
+                  value={query}
+                  maxLength={80}
+                  onChange={(e) => input(e.target.value)}
+                />
+              </label>
+              <button className="primary" disabled={working || !query.trim()}>
+                建立專案
+              </button>
+            </form>
+          )}
+          {modal === "search" && (
+            <>
+              <input
+                autoFocus
+                placeholder="搜尋專案或對話…"
+                value={query}
+                onChange={(e) => input(e.target.value)}
+              />
+              <div className="results">
+                {projects.flatMap((p) =>
+                  [{ session_id: "", title: p.name }, ...(sessions[p.project_id] ?? [])]
+                    .filter((s) =>
+                      (p.name + (s.title || "新對話")).toLowerCase().includes(query.toLowerCase()),
+                    )
+                    .map((s) => (
+                      <button
+                        key={p.project_id + s.session_id}
+                        onClick={() => choose(p.project_id, s.session_id || undefined)}
+                      >
+                        {s.session_id ? <MessageSquare /> : <Box />}
+                        <span>{s.title || "新對話"}</span>
+                        {s.session_id && <small>{p.name}</small>}
+                      </button>
+                    )),
+                )}
+                <button onClick={() => open("new")} disabled={offline}>
+                  <FolderPlus />
+                  新增專案
+                </button>
+              </div>
+            </>
+          )}
+          {modal === "settings" && (
+            <>
+              <p>{demo ? "示範資料僅保留在目前分頁。" : "本機 Core " + version + " · 最後同步 " + sync}</p>
+              <div className="setting">
+                <strong>公司任務派送</strong>
+                <span>{enabled ? "已啟用" : "已暫停"}</span>
+              </div>
+              <p>
+                {enabled
+                  ? "暫停會取消所有專案排隊中及執行中的模擬任務。"
+                  : "啟用後將以單一名額處理所有專案排隊中的模擬任務，費用為零。"}
+              </p>
+              <button
+                className="primary"
+                disabled={working || offline}
+                onClick={() =>
+                  void perform(async () => {
+                    if (!enabled && !control.max_active)
+                      await call("limits.set", { period: control.period, max_active: 1, limit_usd_micro: 0 })
+                    await call(enabled ? "system.pause" : "system.resume", { reason: "Owner · Studio" })
+                    setControl(await call("mock.status"))
+                    refresh((n) => n + 1)
+                    show(undefined)
+                  })
+                }
+              >
+                {enabled ? <Pause /> : <Check />}
+                {enabled ? "暫停並取消公司任務" : "啟用模擬派送"}
+              </button>
+              <div className="results">
+                <button
+                  onClick={() => {
+                    show(undefined)
+                    void connect()
+                  }}
+                >
+                  <RefreshCw />
+                  重新連線
+                </button>
+                {demo && (
+                  <button onClick={() => open("probe")}>
+                    <Terminal />
+                    協議檢查
+                  </button>
+                )}
+                {project && !project.archived && (
+                  <button disabled={offline} onClick={() => open("archive")}>
+                    <Archive />
+                    封存目前專案
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+          {modal === "archive" && (
+            <>
+              <p>封存「{projectName}」後仍可閱讀歷史，但不能新增對話或任務。</p>
+              <button
+                className="primary"
+                disabled={working}
+                onClick={() =>
+                  void perform(async () => {
+                    await call("project.archive", { project_id: pid })
+                    setProjects((old) =>
+                      old.map((p) => (p.project_id === pid ? { ...p, archived: true } : p)),
+                    )
+                    showArchive(true)
+                    show(undefined)
+                  })
+                }
+              >
+                確認封存
+              </button>
+            </>
+          )}
+          {modal === "probe" && <Probe />}
+        </Modal>
+      )}
+    </div>
+  )
 }
-
-createRoot(document.getElementById("root")!).render(isTauri() ? <Desktop /> : <Offline />)
+createRoot(document.getElementById("root")!).render(<App />)

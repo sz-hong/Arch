@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "mock.status")]
+    Control {},
     #[serde(rename = "system.resume")]
     Resume { reason: String },
     #[serde(rename = "system.pause")]

@@ -173,6 +173,7 @@ pub(super) async fn pause(
 pub(super) async fn get(tx: &Transaction<'_>, project: &str, rid: &str) -> Result<Value, Failure> {
     let row = tx.query_opt(
         "SELECT jsonb_build_object('state',state,'run_id',id,'error_code',error_code,
+         'prompt',prompt,'profile_id',profile_id,'max_output_tokens',max_output_tokens,
          'last_seq',coalesce((SELECT max(seq) FROM event WHERE run_id=r.id),0),
          'input_bytes',octet_length(coalesce(input_snapshot,'')),'output_bytes',octet_length(output),
          'usage',to_jsonb(u)-'run_id')

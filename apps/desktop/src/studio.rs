@@ -1,0 +1,78 @@
+//! The webview never receives the IPC key, filesystem access or lifecycle commands.
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use tauri::{State, ipc::Channel};
+use tokio::sync::{Mutex, oneshot};
+
+type Reply<T> = Result<T, &'static str>;
+#[derive(Default)]
+pub struct Streams(Mutex<HashMap<String, oneshot::Sender<()>>>);
+
+fn allowed(method: &str, params: &Value) -> bool {
+    params.is_object()
+        && match method {
+            "project.list" | "project.create" | "project.archive" | "session.list"
+            | "session.create" | "run.list" | "run.get" | "run.read" | "run.cancel"
+            | "mock.status" | "system.resume" | "system.pause" => true,
+            "run.start" => params["profile_id"] == "mock",
+            "limits.set" => params["limit_usd_micro"] == 0,
+            _ => false,
+        }
+}
+
+fn envelope(id: &str, method: &str, params: Value) -> Value {
+    json!({"v":arch_protocol::VERSION,"id":id,"method":method,"params":params})
+}
+
+#[tauri::command]
+pub async fn studio_call(id: String, method: String, params: Value) -> Reply<Value> {
+    if !allowed(&method, &params) {
+        return Err("invalid_request");
+    }
+    let dir = arch_ipc::directory().map_err(|_| "authentication_failed")?;
+    arch_ipc::request(&dir, &envelope(&id, &method, params))
+        .await
+        .map_err(|_| "connection_failed")
+}
+
+#[tauri::command]
+pub async fn studio_watch(
+    streams: State<'_, Streams>,
+    id: String,
+    params: Value,
+    events: Channel<Value>,
+) -> Reply<()> {
+    let dir = arch_ipc::directory().map_err(|_| "authentication_failed")?;
+    let (stop, closed) = oneshot::channel();
+    {
+        let mut active = streams.0.lock().await;
+        if active.len() >= 6 || active.contains_key(&id) {
+            return Err("busy");
+        }
+        active.insert(id.clone(), stop);
+    }
+    let req = envelope(&id, "events.subscribe", params);
+    let result = tokio::select! {
+        _=closed=>Ok(()),
+        result=arch_ipc::watch(&dir,&req,|frame|{let _=events.send(frame);})=>result.map_err(|_|"connection_failed"),
+    };
+    streams.0.lock().await.remove(&id);
+    result
+}
+
+#[tauri::command]
+pub async fn studio_detach(streams: State<'_, Streams>, id: String) -> Reply<()> {
+    if let Some(tx) = streams.0.lock().await.remove(&id) {
+        let _ = tx.send(());
+    }
+    Ok(())
+}
+
+#[test]
+fn allow_only_mock_workspace_commands() {
+    assert!(allowed("run.start", &json!({"profile_id":"mock"})));
+    assert!(!allowed("run.start", &json!({"profile_id":"paid"})));
+    assert!(!allowed("limits.set", &json!({"limit_usd_micro":1})));
+    assert!(!allowed("system.shutdown", &json!({})));
+    assert!(!allowed("profile.create", &json!({})));
+}

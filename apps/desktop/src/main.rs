@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod studio;
 use std::{
     io,
     process::{Command, Stdio},
@@ -71,7 +72,13 @@ async fn core_hello() -> Result<arch_ipc::Hello, &'static str> {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![core_hello])
+        .manage(studio::Streams::default())
+        .invoke_handler(tauri::generate_handler![
+            core_hello,
+            studio::studio_call,
+            studio::studio_watch,
+            studio::studio_detach
+        ])
         .run(tauri::generate_context!())
         .expect("failed to start Arch Studio");
 }

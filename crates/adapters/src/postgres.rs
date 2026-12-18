@@ -270,6 +270,17 @@ impl From<tokio_postgres::Error> for Failure {
 
 async fn read(tx: &Transaction<'_>, op: Operation) -> Result<Value, Failure> {
     let (project, cursor, limit) = match op {
+        Operation::Control {} => {
+            return Ok(tx
+                .query_one(
+                    "SELECT jsonb_build_object('paused',paused=1,'max_active',max_active,
+             'period',to_char(now() AT TIME ZONE 'UTC','YYYY-MM'))
+             FROM company JOIN resource_limits ON company.id=company_id WHERE company.id=1",
+                    &[],
+                )
+                .await?
+                .get(0));
+        }
         Operation::Get { project_id, run_id } => return runs::get(tx, &project_id, &run_id).await,
         Operation::Read {
             project_id,
@@ -331,8 +342,10 @@ async fn read(tx: &Transaction<'_>, op: Operation) -> Result<Value, Failure> {
             return Err(Failure::Rejected("cursor_expired"));
         }
         tx.query(
-            "SELECT id,jsonb_build_object('session_id',id,'project_id',project_id,'agent_id',agent_id)
-             FROM session WHERE project_id=$1 AND id>coalesce($2,'') ORDER BY id LIMIT $3",
+            "SELECT id,jsonb_build_object('session_id',id,'project_id',project_id,'agent_id',agent_id,
+             'title',(SELECT left(prompt,40) FROM run r WHERE r.session_id=s.id AND r.project_id=s.project_id
+             ORDER BY r.created_at,r.id LIMIT 1))
+             FROM session s WHERE project_id=$1 AND id>coalesce($2,'') ORDER BY id LIMIT $3",
             &[&project,&cursor,&(limit+1)]
         ).await?
     } else {

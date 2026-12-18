@@ -69,6 +69,7 @@ version = "0.1.0"
 dependencies = [
  "arch-ipc",
  "arch-protocol",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tokio",

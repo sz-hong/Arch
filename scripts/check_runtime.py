@@ -46,6 +46,8 @@ def scenario(request, cli, restart):
             time.sleep(0.01)
         raise AssertionError(state)
 
+    initial = request("status", "mock.status")
+    assert initial["paused"] and initial["max_active"] == 0
     request("paused", "run.start", "paused", **args)
     request("on", "system.resume", reason="測試")
     assert not json.loads(cli("--connect").stdout)["paused"]
@@ -70,6 +72,11 @@ def scenario(request, cli, restart):
     assert events[2:] == watch(rid, events[1]["seq"])
     assert not watch(rid, events[-1]["seq"])
     state = get(rid)
+    assert state["prompt"] == prompt and state["max_output_tokens"] == 4096
+    assert state["profile_id"] == "mock"
+    sessions = request("titles", "session.list", project_id=p)["items"]
+    assert next(s for s in sessions if s["session_id"] == sid)["title"] == prompt[:40]
+    assert request("titles", "session.list", project_id=other)["items"] == []
     assert state["usage"]["actual"] == 0 and state["usage"]["status"] == "settled"
     output = read(rid)
     assert output == "Mock · " + prompt
