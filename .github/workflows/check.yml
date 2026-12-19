@@ -39,6 +39,7 @@ jobs:
           python -B scripts/check_runtime.py
           python -B scripts/check_budget.py
           python -B scripts/check_gateway.py
+          python -B scripts/check_native_tools.py
           python docs/v0.1.0/check.py --postgres
       - if: github.event_name != 'workflow_dispatch'
         run: pnpm desktop build --debug --no-bundle

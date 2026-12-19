@@ -2,6 +2,8 @@
 
 [手冊首頁](README.md) · [命令與事件](API.md) · [交易](DATABASE.md)
 
+> v0.2 開發進度請見 [Stage 08 原生工具契約與驗收](../v0.2.0/TOOLS.md)。此頁保留首版基線與後續設計。
+
 ## 已確認的執行架構
 
 Arch 採用 Hybrid Actor Runtime。每位 Agent 有獨立的邏輯身分與信箱，Core 透過 Rust Tokio 調度非同步工作。外部程式與需要額外隔離的操作交給獨立 Worker 或 Sandbox。首版只啟動總經理 Actor 與文字模型呼叫，後續再加入多角色、工具及遠端 Worker。

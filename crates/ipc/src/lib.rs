@@ -146,7 +146,7 @@ async fn session<Fut: Future<Output = Response>>(
         }
         // Only the native CLI sends a second frame, after version negotiation.
         let next: Value = match receive(&mut stream).await {
-            Ok(bytes) => serde_json::from_slice(&bytes)?,
+            Ok(bytes) => arch_protocol::parse_command(&bytes)?,
             Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => {
                 return Ok((false, Value::Null, None));
             }
@@ -174,7 +174,7 @@ async fn session<Fut: Future<Output = Response>>(
         loop {
             tokio::select! {
                 bytes = &mut incoming => {
-                    let req: Value = serde_json::from_slice(&bytes?)?;
+                    let req: Value = arch_protocol::parse_command(&bytes?)?;
                     let expected = json!({
                         "v": VERSION, "id": req["id"], "method": "events.unsubscribe",
                         "params": {"subscription_id": response["result"]["subscription_id"]}

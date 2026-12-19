@@ -78,7 +78,7 @@ def main():
             if path.is_file():
                 report[key] = path.read_text().strip()
         for name in ("check_storage", "check_runtime", "check_budget", "check_gateway",
-                     "check_gateway --studio", "check_studio", "measure_core"):
+                     "check_gateway --studio", "check_studio", "check_native_tools", "measure_core"):
             script, *flags = name.split()
             print(f"Running {name}", file=sys.stderr, flush=True)
             command = [sys.executable, "-B", f"scripts/{script}.py", *flags]

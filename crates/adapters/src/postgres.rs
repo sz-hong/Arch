@@ -10,6 +10,7 @@ mod metrics;
 mod profiles;
 mod remote;
 mod runs;
+mod tools;
 mod worker;
 use tokio::sync::Mutex;
 use tokio_postgres::{Client, Config, NoTls, Transaction};
@@ -105,6 +106,9 @@ impl Store {
         tx.batch_execute(include_str!("runtime.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("tools.sql"))
+            .await
+            .map_err(io::Error::other)?;
         let mismatch = tx.query_one(
             "SELECT EXISTS(SELECT 1 FROM budget b LEFT JOIN (
                 SELECT period,sum(reserved) FILTER(WHERE status IN ('held','pending')) AS held,
@@ -157,6 +161,16 @@ impl Store {
         let tx = client.transaction().await?;
         let Some(kind) = op.event() else {
             let result = match op {
+                Operation::ToolList {
+                    project_id,
+                    session_id,
+                    cursor,
+                } => tools::list(&tx, &project_id, &session_id, cursor).await?,
+                Operation::ToolHistory {
+                    project_id,
+                    session_id,
+                    before_seq,
+                } => tools::history(&tx, &project_id, &session_id, before_seq).await?,
                 Operation::Profiles { cursor, limit } => {
                     profiles::list(&tx, cursor, limit.unwrap_or(20)).await?
                 }
@@ -195,7 +209,7 @@ impl Store {
             &[&id],
         )
         .await?;
-        if let Some(row) = tx
+        let previous = if let Some(row) = tx
             .query_opt(
                 "SELECT request_hash,result_json FROM receipt WHERE request_id=$1",
                 &[&id],
@@ -205,10 +219,24 @@ impl Store {
             if row.get::<_, String>(0) != hash {
                 return Err(Failure::Rejected("id_conflict"));
             }
-            return Ok(row.get(1));
+            Some(row.get(1))
+        } else {
+            None
+        };
+        if let Operation::ToolInvoke(call) = op {
+            return self.invoke_tool(tx, id, &hash, call, previous).await;
+        }
+        if let Some(receipt) = previous {
+            return Ok(receipt);
         }
         let pause = matches!(op, Operation::Pause { .. });
         let result = match op {
+            Operation::ToolGrant(grant) => tools::grant(&tx, grant).await?,
+            Operation::ToolRevoke {
+                project_id,
+                session_id,
+                grant_id,
+            } => tools::revoke(&tx, &project_id, &session_id, &grant_id).await?,
             Operation::CreateProfile {
                 kind,
                 endpoint,
@@ -326,7 +354,10 @@ impl Store {
             &[&id, &hash, &result],
         )
         .await?;
-        if !matches!(kind, "system.paused" | "system.resumed" | "usage.resolved") {
+        if matches!(kind, "tool.granted" | "tool.revoked") {
+            tx.query_one("SELECT append_event($1,$2)", &[&kind, &result])
+                .await?;
+        } else if !matches!(kind, "system.paused" | "system.resumed" | "usage.resolved") {
             tx.query_one(
                 "SELECT append_event($1,$2)",
                 &[&kind, &json!({"request_id":id,"result":result})],

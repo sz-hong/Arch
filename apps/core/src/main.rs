@@ -38,6 +38,20 @@ async fn dispatch(store: Arc<arch_adapters::Store>, value: Value) -> arch_ipc::R
     {
         return error("invalid_request");
     }
+    if req.method.starts_with("tool.") {
+        for key in ["project_id", "session_id", "grant_id", "version", "cursor"] {
+            if let Some(Value::String(text)) = params.get(key)
+                && !arch_runtime::profile::identifier(text, 128)
+            {
+                return error("invalid_request");
+            }
+        }
+        if params.get("capability").is_some_and(|v| !v.is_string())
+            || (req.method == "tool.invoke" && !req.params["args"].is_object())
+        {
+            return error("invalid_request");
+        }
+    }
     let Ok(op) = serde_json::from_value(json!({"method":req.method,"params":req.params})) else {
         return error("invalid_request");
     };
@@ -113,7 +127,7 @@ async fn main() -> io::Result<()> {
             if bytes.len() > arch_protocol::MAX_FRAME {
                 return Err(io::ErrorKind::InvalidInput.into());
             }
-            let value = serde_json::from_slice(&bytes)?;
+            let value = arch_protocol::parse_command(&bytes)?;
             if mode == "--watch" {
                 return arch_ipc::watch(&arch_ipc::directory()?, &value, |frame| {
                     println!("{frame}")

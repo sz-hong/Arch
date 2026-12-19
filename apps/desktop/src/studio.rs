@@ -76,7 +76,7 @@ pub async fn studio_detach(streams: State<'_, Streams>, id: String) -> Reply<()>
 }
 
 #[test]
-fn allow_only_mock_workspace_commands() {
+fn restrict_studio_commands() {
     assert!(allowed("run.start", &json!({"profile_id":"mock"})));
     assert!(allowed(
         "run.estimate",
@@ -91,4 +91,13 @@ fn allow_only_mock_workspace_commands() {
     assert!(!allowed("limits.set", &json!({"limit_usd_micro":-1})));
     assert!(!allowed("system.shutdown", &json!({})));
     assert!(!allowed("profile.get", &json!({})));
+    for method in [
+        "tool.grant",
+        "tool.invoke",
+        "tool.list",
+        "tool.history",
+        "tool.revoke",
+    ] {
+        assert!(!allowed(method, &json!({})));
+    }
 }

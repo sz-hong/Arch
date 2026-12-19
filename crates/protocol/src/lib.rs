@@ -1,4 +1,6 @@
 //! Arch Protocol v1. Transport authentication belongs to the host.
+mod command;
+pub use command::parse_command;
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
@@ -45,7 +47,7 @@ enum Body {
 }
 
 pub fn hello(json: &[u8], core_version: &str, paused: bool) -> io::Result<Reply> {
-    let req: Request = serde_json::from_slice(json)?;
+    let req: Request = serde_json::from_value(parse_command(json)?)?;
     let invalid = || Body::Error {
         code: "invalid_request",
         message: "Invalid hello request",

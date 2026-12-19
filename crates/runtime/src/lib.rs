@@ -2,6 +2,7 @@
 pub mod profile;
 pub mod resources;
 pub mod scheduler;
+pub mod tools;
 pub use arch_domain::{MAX_MONEY, ServiceState, quote};
 
 pub trait ServiceControl {
@@ -22,6 +23,28 @@ fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D:
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "tool.grant")]
+    ToolGrant(tools::Grant),
+    #[serde(rename = "tool.revoke")]
+    ToolRevoke {
+        project_id: String,
+        session_id: String,
+        grant_id: String,
+    },
+    #[serde(rename = "tool.list")]
+    ToolList {
+        project_id: String,
+        session_id: String,
+        cursor: Option<String>,
+    },
+    #[serde(rename = "tool.history")]
+    ToolHistory {
+        project_id: String,
+        session_id: String,
+        before_seq: Option<i64>,
+    },
+    #[serde(rename = "tool.invoke")]
+    ToolInvoke(tools::Call),
     #[serde(rename = "profile.create")]
     CreateProfile {
         kind: String,
@@ -147,6 +170,9 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::ToolGrant(_) => Some("tool.granted"),
+            Self::ToolRevoke { .. } => Some("tool.revoked"),
+            Self::ToolInvoke(_) => Some("tool.completed"),
             Self::CreateProfile { .. } => Some("profile.created"),
             Self::DisableProfile { .. } => Some("profile.disabled"),
             Self::Resolve { .. } => Some("usage.resolved"),
