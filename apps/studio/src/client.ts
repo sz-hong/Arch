@@ -46,7 +46,7 @@ const reasons: Record<string, string> = {
   cpu_unavailable: "無法量測 CPU",
   ram_unavailable: "無法量測記憶體",
   gpu_unavailable: "無法量測 GPU",
-  reconciliation_required: "計費模擬需先對帳",
+  reconciliation_required: "計費任務需先對帳",
 }
 export function reason(code: string) {
   return reasons[code] ?? code
@@ -60,7 +60,23 @@ export interface Summary {
   state: State
   created_at: string
 }
+export interface Profile {
+  profile_id: string
+  model: string
+  origin: string
+  disabled: boolean
+  kind: string
+  limits: {
+    context_tokens: number
+    max_output_tokens: number
+    input_micro_per_million: number
+    output_micro_per_million: number
+    price_version: string
+  }
+}
 export interface Run extends Summary {
+  model?: string
+  provider?: { reported_model: string | null; price_version: string; received_done: boolean }
   prompt: string
   output: string
   profile_id: string

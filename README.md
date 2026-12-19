@@ -2,7 +2,7 @@
 
 Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣產品的多 Agent 系統。使用者向總經理提出目標，總經理在授權範圍內組建與調整團隊。核心成員保留長期身分，臨時成員依任務加入。
 
-> 已有 [v0.1.0 工程骨架](docs/v0.1.0/ENGINEERING.md)、背景 Core、經身分驗證的本機握手及受管 PostgreSQL 專案與對話儲存。[Arch Studio](docs/v0.1.0/STUDIO.md) 與原生 CLI 支援免費與模擬計費兩種模式，可預留公司月預算、核對用量、按主機負載調度、取消及重播事件。參閱[建置步驟](CONTRIBUTING.md)。正式 Agent 執行引擎尚未完成。
+> 已有 [v0.1.0 工程骨架](docs/v0.1.0/ENGINEERING.md)、背景 Core、經身分驗證的本機握手及受管 PostgreSQL 專案與對話儲存。[Arch Studio](docs/v0.1.0/STUDIO.md) 與原生 CLI 支援免費 Mock、計費模擬與 [Chat Completions 相容 HTTPS 端點](docs/v0.1.0/STUDIO.md)，可預留公司月預算、核對用量、按主機負載調度、取消及重播事件。參閱[建置步驟](CONTRIBUTING.md)。正式 Agent 執行引擎尚未完成。
 
 ## v0.1.0 開發入口
 

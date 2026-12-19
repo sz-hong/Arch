@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   Command,
+  Cpu,
   FlaskConical,
   FolderPlus,
   Gauge,
@@ -26,12 +27,25 @@ import {
   X,
 } from "lucide-react"
 import { scopeKey, parseProbe, sample } from "@arch/protocol"
-import { call, demo, hello, uid, type Project, type Session, type Control, type Page } from "./client"
+import {
+  call,
+  demo,
+  hello,
+  uid,
+  type Profile,
+  type Project,
+  type Session,
+  type Control,
+  type Page,
+} from "./client"
 import { Logo, Modal, Workspace } from "./Workspace"
 import { Resources } from "./Resources"
+import { Models } from "./Models"
 import "./style.css"
 
 const errors: Record<string, string> = {
+  approval_required: "外送內容或估價已變動，請重新確認。",
+  invalid_endpoint: "請使用完整 HTTPS 端點，結尾為 /chat/completions，不可包含帳密、查詢或片段。",
   authentication_failed: "身分驗證失敗，請檢查帳號與目錄權限。",
   unsupported_version: "Core 與 Studio 協議不相容。",
   missing_core: "找不到 Core 執行檔。",
@@ -47,6 +61,7 @@ const errors: Record<string, string> = {
   budget_exceeded: "預算不足。上限須涵蓋已用與預留金額。",
 }
 const titles = {
+  models: "模型設定",
   resources: "經費與資源",
   new: "新增專案",
   search: "快速切換",
@@ -83,6 +98,11 @@ function App() {
   const [light, theme] = useState(localStorage.getItem("arch-theme") === "light")
   const [side, toggleSide] = useState(innerWidth > 800)
   const [inspect, toggleInspect] = useState(innerWidth > 1100)
+  const [profiles, setProfiles] = useState<Profile[]>([])
+  const loadProfiles = async () => {
+    if (!demo)
+      setProfiles((await pages<Profile>("profile.list")).filter((x) => x.kind === "chat_completions"))
+  }
   const [projects, setProjects] = useState<Project[]>([])
   const [sessions, setSessions] = useState<Record<string, Session[]>>({})
   const [collapsed, collapse] = useState(false)
@@ -99,7 +119,9 @@ function App() {
   const [working, lock] = useState(false)
   const [revision, refresh] = useState(0)
   const [drafts, save] = useState<Record<string, string>>({})
-  const pending = useRef(new Map<string, { id: string; prompt: string; limit: number; profile: string }>())
+  const pending = useRef(
+    new Map<string, { id: string; prompt: string; limit: number; profile: string; approval?: string }>(),
+  )
   const project = projects.find((p) => p.project_id === pid)
   const session = sessions[pid]?.find((s) => s.session_id === sid)
   const key = scopeKey({ project_id: pid, session_id: sid })
@@ -109,6 +131,8 @@ function App() {
     if (
       ![
         "busy",
+        "invalid_endpoint",
+        "approval_required",
         "invalid_request",
         "paused",
         "budget_exceeded",
@@ -145,6 +169,7 @@ function App() {
     perform(async () => {
       const v = await hello()
       const state = await call<Control>("system.status")
+      await loadProfiles()
       const list = await pages<Project>("project.list")
       const map: Record<string, Session[]> = {}
       for (const p of list)
@@ -226,17 +251,24 @@ function App() {
       choose(next.project_id)
       await createSession(next.project_id)
     })
-  async function submit(prompt: string, limit: number, profile: string) {
+  async function submit(prompt: string, limit: number, profile: string, approval?: string) {
     const old = pending.current.get(key)
     const req =
       old && old.prompt === prompt && old.limit === limit && old.profile === profile
         ? old
-        : { id: uid(), prompt, limit, profile }
+        : { id: uid(), prompt, limit, profile, approval }
     pending.current.set(key, req)
     try {
       await call(
         "run.start",
-        { project_id: pid, session_id: sid, profile_id: profile, prompt, max_output_tokens: limit },
+        {
+          project_id: pid,
+          session_id: sid,
+          profile_id: profile,
+          prompt,
+          max_output_tokens: limit,
+          approval: req.approval,
+        },
         req.id,
       )
       pending.current.delete(key)
@@ -250,6 +282,23 @@ function App() {
       report("")
       return true
     } catch (e) {
+      // If the acknowledgement was lost, replay the original id and quote together.
+      const code = e instanceof Error ? e.message : String(e)
+      if (
+        [
+          "approval_required",
+          "budget_exceeded",
+          "paused",
+          "invalid_request",
+          "busy",
+          "not_found",
+          "context_limit",
+          "reconciliation_required",
+        ].includes(code)
+      ) {
+        pending.current.delete(key)
+        if (code === "approval_required") refresh((n) => n + 1)
+      }
       failure(e)
       return false
     }
@@ -342,6 +391,10 @@ function App() {
               <Gauge />
               經費與資源{control?.pending_count ? <small>{control.pending_count} 待對帳</small> : null}
             </button>
+            <button onClick={() => open("models")} disabled={offline}>
+              <Cpu />
+              模型設定
+            </button>
             <button aria-pressed={archive} onClick={() => showArchive(!archive)}>
               <Archive />
               {archive ? "隱藏封存" : "顯示封存"}
@@ -376,7 +429,7 @@ function App() {
         <strong>{session?.title || "新對話"}</strong>
         <button className="mode" onClick={settings}>
           {demo ? <FlaskConical /> : <Terminal />}
-          {demo ? "離線示範" : enabled ? "本機模擬" : "派送暫停"}
+          {demo ? "離線示範" : enabled ? "派送啟用" : "派送暫停"}
         </button>
         <button
           className="icon"
@@ -403,6 +456,7 @@ function App() {
           showInspector={inspect}
           close={() => toggleInspect(false)}
           open={openInspector}
+          profiles={profiles}
           settings={settings}
           control={control}
           offline={offline}
@@ -437,7 +491,7 @@ function App() {
         <span>{offline && sync ? "最後同步 " + sync : "Arch Studio v" + (version || "0.1.0")}</span>
         <button onClick={settings}>
           <Terminal />
-          {demo ? "瀏覽器" : "本機"} · Mock
+          {demo ? "瀏覽器 · Mock" : "本機 Core"}
         </button>
       </footer>
       {error && !modal && (
@@ -452,6 +506,20 @@ function App() {
       {modal && (
         <Modal key={modal} title={titles[modal]} close={() => show(undefined)}>
           {error && <p className="error">{error}</p>}
+          {modal === "models" && (
+            <Models
+              profiles={profiles}
+              disabled={working || offline}
+              apply={(method, params, done) =>
+                void perform(async () => {
+                  const result = await call<{ profile_id: string }>(method, params)
+                  await loadProfiles()
+                  refresh((n) => n + 1)
+                  done(result.profile_id)
+                })
+              }
+            />
+          )}
           {modal === "resources" && control && (
             <Resources
               key={control.period}
@@ -531,8 +599,8 @@ function App() {
               </div>
               <p>
                 {enabled
-                  ? "暫停會取消所有專案排隊中及執行中的模擬任務。"
-                  : "啟用後將以單一名額處理所有專案排隊中的模擬任務，費用為零。"}
+                  ? "暫停會取消所有專案排隊中及執行中的任務，已送出的請求仍可能計費。"
+                  : "啟用後將以單一名額處理所有專案排隊中的任務。外部模型可能產生費用。"}
               </p>
               <button
                 className="primary"
@@ -554,7 +622,7 @@ function App() {
                 }
               >
                 {enabled ? <Pause /> : <Check />}
-                {enabled ? "暫停並取消公司任務" : "啟用模擬派送"}
+                {enabled ? "暫停並取消公司任務" : "啟用任務派送"}
               </button>
               <div className="results">
                 <button

@@ -23,7 +23,13 @@ Agent Loop 採用[混合自適應策略](HARNESS.md#已確認的-agent-loop-策�
 - mock 維持免費。mock-metered 在受理時固定輸入快照，以模擬費率 v1 計價。輸入每百萬個模擬 token 為 250,000 微美元，輸出為 1,000,000 微美元。按完整快照和最大輸出合計後向上取整，結算改用實際輸出。金額使用整數。兩者都不呼叫外部模型。
 - [取樣器](../../crates/adapters/src/postgres/metrics.rs)在背景約每秒讀取整台主機的 CPU 與 RAM 用量，CPU 首次需等第二筆讀值。Linux 只取有提供 gpu_busy_percent 的 DRM 裝置最大值。缺值或樣本已達五秒時顯示未知。
 - [調度規則](../../crates/runtime/src/resources.rs)在派送前及串流檢查點套用。名額為零、達手動上限或已設上限卻無讀值時等待。自動模式在可量測的 CPU、GPU 或 RAM 使用率達 95% 時等待，連續兩次可用讀值中 CPU、GPU 低於 85% 且 RAM 低於 90% 後恢復。等待時不持有交易鎖，仍可取消。這些門檻屬排程策略，尚無 OS 強制隔離。
-- 本階段只有一個公司月預算和一個總經理名額。多層配額、多 Agent 信箱、真實端點與供應商對帳留待後續。
+- 本階段只有一個公司月預算和一個總經理名額。多層配額、多 Agent 信箱與供應商帳單自動對帳留待後續。
+
+## 06 遠端執行
+
+[遠端派送](../../crates/adapters/src/postgres/remote.rs)共用單一執行名額。先以完整上下文容量乘輸入單價，加上最大輸出費用預留。此上界依賴 Owner 設定正確，無法代替供應商帳單或精準 token 計數。派送前重驗公司、專案、設定、預留、負載及憑證綁定。等待網路時釋放資料庫鎖，仍可取消。Core 停止或重啟時，未派送的遠端任務以 failed 和 interrupted 原因釋放預留，已開始派送的任務以 interrupted 保留待對帳金額，不自動重送。
+
+[HTTPS Adapter](../../crates/adapters/src/gateway.rs)限制連線 10 秒、單次讀取 20 秒、請求 180 秒。僅接受 HTTP 200 與 text/event-stream。SSE 總量上限 8 MiB，單行及事件資料各 512 KiB，正文 256 KiB。以 stop 或 length 加 [DONE] 確認結束。length 保留部分輸出並回 output_limit。沒有可信用量時，即使文字已完成，費用仍待對帳。401、429、5xx、重新導向、逾時、格式錯誤均終止這次工作，不切換模型或重試。已提交的文字可補讀。
 
 ## 首版執行提案
 

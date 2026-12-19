@@ -40,7 +40,7 @@ pnpm test
 pnpm build
 ```
 
-pnpm dev 啟動瀏覽器版 Studio 離線示範，工作區設定內可開啟協議檢查。桌面端另需 [Tauri 2 平台先決條件](https://v2.tauri.app/start/prerequisites/)，Linux 需 WebKitGTK 4.1。使用 pnpm desktop dev 啟動桌面開發模式，會自動啟動前端。兩者使用同一個 1420 連接埠，請擇一啟動。
+pnpm dev 啟動瀏覽器版 Studio 離線示範，工作區設定內可開啟協議檢查。桌面端另需 [Tauri 2 平台先決條件](https://v2.tauri.app/start/prerequisites/)，Linux 需 WebKitGTK 4.1。建置 Linux Core 另需 pkg-config、libssl-dev 與 libdbus-1-dev。使用 pnpm desktop dev 啟動桌面開發模式，會自動啟動前端。兩者使用同一個 1420 連接埠，請擇一啟動。
 
 ```sh
 cargo fmt --all -- --check
@@ -118,7 +118,7 @@ print(send("run.read", project_id=project, run_id=run, field="output", offset=0)
 
 ## 04 Studio
 
-[工作台與截圖](docs/v0.1.0/STUDIO.md)使用繁體中文。瀏覽器示範透過記憶體提供合成專案，重新整理即清空。桌面版連接帳號的實際 Core。首次使用請建立專案，再到工作區設定啟用模擬派送。這會將公司的執行名額設為 1 並解除暫停。桌面對話會寫入本機 PostgreSQL。請使用合成輸入，不要貼入金鑰。
+[工作台與截圖](docs/v0.1.0/STUDIO.md)使用繁體中文。瀏覽器示範透過記憶體提供合成專案，重新整理即清空。桌面版連接帳號的實際 Core。首次使用請建立專案，再到工作區設定啟用任務派送。這會將公司的執行名額設為 1 並解除暫停。桌面對話會寫入本機 PostgreSQL。請使用合成輸入，不要貼入金鑰。
 
 - 執行 `pnpm test` 驗證協議、事件順序、草稿範圍和組字快捷鍵。
 - 執行 `pnpm build` 後，使用裝有 Python Playwright 及 Chromium 的環境執行 `python3 -B scripts/check_studio.py`。可用 CHROMIUM 指定執行檔。測試只在 loopback 的臨時連接埠提供本地建置，涵蓋示範版草稿切換、送出、取消、快照、事件、主題及窄視窗。
@@ -128,7 +128,16 @@ print(send("run.read", project_id=project, run_id=run, field="output", offset=0)
 
 先以非 root 帳號在 Linux 準備與 02 相同的 PostgreSQL 環境，執行 `cargo build --locked -p arch-core` 與 `python3 -B scripts/check_budget.py`。使用臨時資料目錄和合成費率，包含競爭預留、取消、重啟、重送對帳與超額處理。另跑 `python3 -B scripts/check_storage.py` 驗證帳本不一致時的保護，`python3 -B scripts/check_studio.py` 驗證瀏覽器的上限、排隊與對帳介面。
 
-手動測試可在工作區設定啟用模擬派送，開啟「經費與資源」，設定月上限 10000 微美元與執行名額 0，儲存後選「計費模擬」傳送短句。查看預留與排隊原因，將名額調回 1 觀察結算。上限與暫停適用所有專案。兩種模式都只使用本機回顯。
+手動測試可在工作區設定啟用任務派送，開啟「經費與資源」，設定月上限 10000 微美元與執行名額 0，儲存後選「計費模擬」傳送短句。查看預留與排隊原因，將名額調回 1 觀察結算。上限與暫停適用所有專案。兩種模式都只使用本機回顯。
+
+## 06 模型端點
+
+1. 保持 Core 執行。桌面 Studio 選「模型設定」，填完整 HTTPS URL、模型 ID、費率版本、上下文容量、最大輸出和每百萬 tokens 的輸入與輸出微美元費率。確認供應商支援 [API 文字子集](docs/v0.1.0/API.md)。只使用可核對的固定費率。
+2. 在 arch-core 所在目錄使用設定頁提供的 `./arch-core --bind-key PROFILE_ID` 指令，核對目的地後依隱藏提示輸入金鑰。Windows 可用 PowerShell 的 `.\arch-core.exe`。Linux 需已解鎖的 Secret Service，macOS 使用 Keychain，Windows 使用 Credential Manager。「檢查本機憑證」只檢查儲存狀態，無法判定供應商是否接受金鑰。
+3. 到「經費與資源」設定 UTC 當月預算，確認有執行名額與派送權限。從對話輸入框選擇剛建立的模型，使用合成文字。按「確認外送」後可能產生真實費用。若用量不明，先核對供應商帳單，再手動入帳。
+4. 先停用不用的設定，再以 `./arch-core --forget-key PROFILE_ID` 移除本機金鑰。調整費率或模型時建立新設定。備份資料庫不會備份系統憑證庫。
+
+Linux 離線測試沿用 02 的 PostgreSQL 環境，另需 dbus-run-session、gnome-keyring-daemon、openssl 和 Python pexpect。使用非 root 帳號執行 `cargo build --locked -p arch-core` 與 `python3 -B scripts/check_gateway.py`。腳本使用臨時 HOME、獨立 D-Bus、測試憑證庫和僅監聽回環的 HTTPS 伺服器，不需 API 帳號。建置 Studio 後，加上 `--studio` 可用 Playwright、Chromium 和測試用 CLI 橋接驗證外送與結算。
 
 ## 交付方式
 

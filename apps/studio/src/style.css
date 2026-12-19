@@ -1365,3 +1365,80 @@ dialog:has(.resources) {
     display: none;
   }
 }
+dialog:has(.models) {
+  width: min(620px, 94vw);
+}
+.models {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.models strong,
+.vaultHint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.models strong {
+  font-size: 14px;
+  color: var(--text);
+}
+.models svg {
+  color: var(--violet);
+  flex-shrink: 0;
+}
+.models .resourceLine {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+.modelGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+}
+.vaultHint {
+  padding: 12px;
+  border-radius: 9px;
+  background: var(--hint);
+  color: var(--violet);
+  margin: 14px 0;
+  white-space: normal;
+  text-align: left;
+}
+.models .modelList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 18px;
+  overflow: auto;
+  max-height: 135px;
+}
+.models .modelList button {
+  border: 1px solid var(--border);
+  font-size: 12px;
+  white-space: normal;
+}
+.models [aria-pressed="true"] {
+  background: var(--tag);
+  color: var(--violet);
+}
+.models details {
+  color: var(--sub);
+  margin-bottom: 12px;
+  cursor: pointer;
+}
+.tools .model select {
+  max-width: 145px;
+  text-overflow: ellipsis;
+}
+.inspector dd {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .modelGrid {
+    grid-template-columns: 1fr;
+  }
+  .tools .model select {
+    max-width: 90px;
+  }
+}

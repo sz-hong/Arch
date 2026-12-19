@@ -4,6 +4,7 @@ use std::time::Duration;
 use tokio::time::{sleep, timeout};
 
 pub struct Job {
+    pub remote: bool,
     pub id: String,
     pub prompt: String,
     pub limit: usize,
@@ -17,6 +18,7 @@ pub enum Update {
 
 pub trait RunStore {
     type Error;
+    fn dispatch_remote(&self, job: Job) -> impl Future<Output = Result<(), Self::Error>>;
     fn claim(&self) -> impl Future<Output = Result<Option<Job>, Self::Error>>;
     /// False means that the run is no longer accepting output.
     fn advance(&self, id: &str, update: Update) -> impl Future<Output = Result<bool, Self::Error>>;
@@ -30,6 +32,10 @@ pub async fn schedule<S: RunStore>(store: &S) -> Result<(), S::Error> {
             let _ = timeout(Duration::from_secs(2), store.notified()).await;
             continue;
         };
+        if job.remote {
+            store.dispatch_remote(job).await?;
+            continue;
+        }
         let mut mock = MockStream::new(&job.prompt, job.limit);
         loop {
             sleep(Duration::from_millis(85)).await;

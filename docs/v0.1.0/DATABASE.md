@@ -65,6 +65,12 @@ erDiagram
 
 首版提案沿用 run、event、receipt。以 session.agent_id 找出該 Agent 的 queued 工作，依 run.queued 的 event.seq 排序。啟動與重新喚醒都以現行狀態為準，不重播歷史事件來觸發模型請求。記憶體信箱可隨程序消失。未來加入跨部門訊息時，再為需要逐一確認收件的訊息設計持久化投遞紀錄。
 
+## 06 遠端設定與入帳
+
+沿用 v1 表結構。runtime.sql 授予應用角色建立設定及更新 disabled_at 的權限，預設使用新的隨機 UUID。secret_ref 僅為本機憑證索引。複製設定不會搬移金鑰。費率、端點及模型不可在原設定覆寫。
+
+遠端派送以原始快照和預留為準。settle_provider 在單筆交易內結算 held 並以供應商的 token 數取代模擬計數。run.provider、終態、用量與預算一起提交。沒有可靠用量時保留 pending，Owner 可依帳單核對。超額會阻擋後續計費工作。舊版 Core 無法處理遠端工作，回復舊版前須先核對未結費用並還原升級前的公司備份。
+
 ## 05 經費交易
 
 沿用 v1 的 budget、usage 與 resource_limits。啟動時以 runtime.sql 補入 mock-metered、對帳和待處理項目的部分索引及限定 search_path 的函式。應用角色透過 set_ceiling、reserve_cost 和 settle_cost 變更月額度與用量，不能直接更新 usage。待對帳工作與原 UTC 月份綁定，跨月不移轉預留。回復舊版程式前應還原升級前的公司備份，舊版不支援計費模擬。

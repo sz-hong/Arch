@@ -14,6 +14,13 @@ pub(super) fn price(profile: &str, input: i64, output: i64) -> Option<i64> {
     }
 }
 
+pub(super) struct Estimate {
+    pub text: String,
+    pub cost: i64,
+    pub approval: Option<String>,
+    pub tokens: Option<usize>,
+    pub messages: usize,
+}
 pub(super) async fn estimate(
     tx: &Transaction<'_>,
     project: &str,
@@ -21,24 +28,64 @@ pub(super) async fn estimate(
     profile: &str,
     prompt: &str,
     limit: u32,
-) -> Result<(String, i64), Failure> {
+) -> Result<Estimate, Failure> {
     if prompt.trim().is_empty() || prompt.len() > 65536 || !(1..=65536).contains(&limit) {
         return Err(Rejected("invalid_request"));
     }
     let accessible = tx.query_opt(
-        "SELECT 1 FROM session s JOIN project p ON s.project_id=p.id JOIN profile m ON m.id=$3
-         WHERE p.id=$1 AND s.id=$2 AND p.archived_at IS NULL AND m.kind='mock' AND m.disabled_at IS NULL",
+        "SELECT m.kind,m.limits_json,m.endpoint,m.model FROM session s JOIN project p ON s.project_id=p.id JOIN profile m ON m.id=$3
+         WHERE p.id=$1 AND s.id=$2 AND p.archived_at IS NULL AND m.disabled_at IS NULL",
         &[&project, &session, &profile],
     ).await?;
-    if accessible.is_none() {
-        return Err(Rejected("not_found"));
-    }
-    let text = worker::snapshot(tx, project, session, prompt, limit as usize)
+    let row = accessible.ok_or(Rejected("not_found"))?;
+    let remote = row.get::<_, &str>(0) == "chat_completions";
+    let text = worker::snapshot(tx, project, session, prompt, limit as usize, remote)
         .await?
         .ok_or(Rejected("context_limit"))?;
-    let reserved = price(profile, text.chars().count() as i64, i64::from(limit))
-        .ok_or(Rejected("price_unknown"))?;
-    Ok((text, reserved))
+    let messages = serde_json::from_str::<Vec<Value>>(&text)
+        .expect("serialized messages")
+        .len();
+    let (cost, approval, tokens) = if remote {
+        let limits: arch_runtime::profile::Limits =
+            serde_json::from_value(row.get(1)).map_err(|_| Rejected("price_unknown"))?;
+        if i64::from(limit) > limits.max_output_tokens {
+            return Err(Rejected("context_limit"));
+        }
+        let cost = limits
+            .reserve(limit.into())
+            .ok_or(Rejected("price_unknown"))?;
+        let binding = json!([
+            project,
+            session,
+            profile,
+            row.get::<_, &str>(2),
+            row.get::<_, &str>(3),
+            limits,
+            text,
+            limit,
+            cost,
+            super::runs::period(tx).await?
+        ]);
+        (
+            cost,
+            Some(super::sha256(binding.to_string().as_bytes())),
+            None,
+        )
+    } else {
+        let input = text.chars().count();
+        (
+            price(profile, input as i64, limit.into()).ok_or(Rejected("price_unknown"))?,
+            None,
+            Some(input),
+        )
+    };
+    Ok(Estimate {
+        text,
+        cost,
+        approval,
+        tokens,
+        messages,
+    })
 }
 
 pub(super) async fn overrun(tx: &Transaction<'_>) -> Result<bool, Error> {
@@ -70,7 +117,7 @@ pub(super) async fn resolve(
         .await?
         .ok_or(Rejected("not_found"))?;
     let profile: &str = row.get(1);
-    if !matches!(profile, "mock" | METERED) || (profile == "mock" && actual != 0) {
+    if profile == "mock" && actual != 0 {
         return Err(Rejected("invalid_request"));
     }
     if !tx

@@ -11,13 +11,15 @@ pub struct Streams(Mutex<HashMap<String, oneshot::Sender<()>>>);
 fn allowed(method: &str, params: &Value) -> bool {
     params.is_object()
         && match method {
-            "project.list" | "project.create" | "project.archive" | "session.list"
+            "profile.create" | "profile.list" | "profile.disable" | "profile.check"
+            | "project.list" | "project.create" | "project.archive" | "session.list"
             | "session.create" | "run.list" | "run.get" | "run.read" | "run.cancel"
             | "system.status" | "usage.resolve" | "mock.status" | "system.resume"
             | "system.pause" => true,
-            "run.start" | "run.estimate" => {
-                matches!(params["profile_id"].as_str(), Some("mock" | "mock-metered"))
-            }
+            "run.start" | "run.estimate" => params["profile_id"].as_str().is_some_and(|id| {
+                matches!(id, "mock" | "mock-metered")
+                    || (id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
+            }),
             "limits.set" => params["limit_usd_micro"]
                 .as_u64()
                 .is_some_and(|n| n <= 9_007_199_254_740_991),
@@ -88,5 +90,5 @@ fn allow_only_mock_workspace_commands() {
     assert!(!allowed("run.start", &json!({"profile_id":"paid"})));
     assert!(!allowed("limits.set", &json!({"limit_usd_micro":-1})));
     assert!(!allowed("system.shutdown", &json!({})));
-    assert!(!allowed("profile.create", &json!({})));
+    assert!(!allowed("profile.get", &json!({})));
 }

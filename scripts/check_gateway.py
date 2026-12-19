@@ -1,0 +1,280 @@
+"""Isolated Linux A08 test. Real TLS, OS vault and IPC, synthetic local model only."""
+import http.server
+import json
+import os
+from pathlib import Path
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+import pexpect
+import psycopg
+
+from check_storage import CORE, check
+
+KEY = "arch-synthetic-only-30287"
+calls = []
+
+
+class Provider(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        name = body["messages"][-1]["content"]
+        calls.append(name)
+        assert self.path == "/v1/chat/completions"
+        assert self.headers["Authorization"] == "Bearer " + KEY
+        assert body["model"] == "sample" and body["stream"] and body["max_tokens"] == 32
+        if name in ("401", "429", "307", "503"):
+            self.send_response(int(name))
+            self.send_header("Location", "/redirect")
+            self.end_headers()
+            self.wfile.write(KEY.encode())
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.end_headers()
+        if name in ("cancel", "timeout", "revoked"):
+            time.sleep(24)
+            return
+
+        def emit(choices, **extra):
+            chunk = json.dumps(dict(choices=choices, model="sample-v3", **extra), ensure_ascii=False)
+            self.wfile.write(("data: " + chunk + "\r\n\r\n").encode())
+
+        emit([dict(delta=dict(content=KEY if name == "echo" else "茶🍵"))])
+        if name in ("truncated", "echo"):
+            return
+        emit([dict(delta={}, finish_reason="length" if name == "length" else "stop")])
+        if name != "unknown":
+            inputs = 9000 if name == "overrun" else 17
+            emit([], usage=dict(prompt_tokens=inputs, completion_tokens=2, total_tokens=inputs+2))
+        self.wfile.write(b"data: [DONE]\n\n")
+
+
+def bind(profile):
+    child = pexpect.spawn(str(CORE), ["--bind-key", profile], encoding="utf-8", timeout=8)
+    child.expect_exact("API key (hidden): ")
+    child.sendline(KEY)
+    child.expect(pexpect.EOF)
+    assert "Credential saved" in child.before and KEY not in child.before, child.before
+
+
+def studio(request, cli, restart):
+    from check_studio import expect, run
+
+    def exercise_ui(page):
+        def bridge(command, args):
+            if command == "core_hello":
+                return json.loads(cli("--connect", check=True).stdout)
+            if command == "studio_detach":
+                return
+            watch = command == "studio_watch"
+            method = "events.subscribe" if watch else args["method"]
+            data = dict(id=args["id"], v=1, method=method, params=args["params"])
+            reply = cli("--watch" if watch else "--request", input=json.dumps(data), check=True)
+            assert KEY not in reply.stdout
+            return [json.loads(line) for line in reply.stdout.splitlines()] if watch else json.loads(reply.stdout)
+
+        page.expose_function("testIPC", bridge)
+        page.add_init_script("""window.isTauri=true
+        let count=0;let channels={}
+        window.__TAURI_INTERNALS__={
+          transformCallback(fn){channels[++count]=fn;return count},
+          unregisterCallback(i){delete channels[i]},
+          async invoke(command,args={}){
+            const cb=channels[args.events?.id]
+            const result=await testIPC(command,{...args,events:null})
+            if(!cb)return result
+            result.forEach((message,index)=>cb({index,message}))
+            cb({index:result.length,end:true})
+          }}""")
+        page.reload()
+        page.set_default_timeout(7000)
+        page.get_by_title("新增專案").click()
+        page.locator("dialog input").fill("Arch Gateway")
+        page.get_by_text("建立專案", exact=True).click()
+        page.locator(".mode").click()
+        page.get_by_text("啟用任務派送", exact=True).click()
+        page.locator(".bottom button").first.click()
+        page.locator("[name=budget]").fill("50000")
+        page.get_by_text("儲存上限", exact=True).click()
+        expect(page.locator(".balances")).to_contain_text("$0.050000")
+        page.keyboard.press("Escape")
+        page.locator(".bottom").get_by_text("模型設定", exact=True).click()
+        for name, value in dict(endpoint=endpoint, model="sample", version="test-1", context="8192",
+                                max="32", input="1000000", output="2000000").items():
+            page.locator(f"[name={name}]").fill(value)
+        page.get_by_text("建立模型設定", exact=True).click()
+        page.get_by_title("複製綁定指令").wait_for()
+        profile = page.locator(".models button code").inner_text().split()[-1]
+        bind(profile)
+        page.get_by_text("檢查本機憑證").click()
+        expect(page.locator(".models [role=status]")).to_contain_text("已綁定")
+        page.keyboard.press("Escape")
+        page.locator(".model select").select_option(profile)
+        page.locator(".composer textarea").fill("ok")
+        page.get_by_title("送出訊息").click()
+        expect(page.locator("dialog")).to_contain_text("$0.008256")
+        page.get_by_text("返回編輯").click()
+        assert not calls
+        page.get_by_title("送出訊息").click()
+        page.get_by_text("確認外送", exact=True).click()
+        expect(page.locator(".response p")).to_have_text("茶🍵")
+        expect(page.locator(".cost")).to_contain_text("$0.000021")
+        expect(page.locator(".inspector")).to_contain_text("sample-v3")
+        assert calls == ["ok"]
+        page.locator(".bottom").get_by_text("模型設定", exact=True).click()
+        page.get_by_text("停用設定", exact=True).click()
+        page.get_by_text("確認停用", exact=True).click()
+        expect(page.locator(".models section")).to_contain_text("此設定已停用")
+        page.keyboard.press("Escape")
+        expect(page.locator(".model select")).to_have_value("mock")
+        subprocess.run([CORE, "--forget-key", profile], check=True)
+
+    run(exercise_ui)
+    print("Studio to CLI test bridge, vault, consent, HTTPS and settlement OK")
+
+
+def scenario(request, cli, restart):
+    project = request("pr", "project.create", name="合成")["project_id"]
+    sid = request("ses", "session.create", project_id=project)["session_id"]
+    settings = dict(kind="chat_completions", model="sample",
+                    limits=dict(context_tokens=8192, max_output_tokens=32,
+                                input_micro_per_million=1000000, output_micro_per_million=2000000,
+                                price_version="test-1"))
+    request("unsafe", "profile.create", "invalid_endpoint", endpoint="http://localhost", **settings)
+    request("key", "profile.create", "invalid_request", endpoint=endpoint, secret_ref="other", **settings)
+    profile = request("p", "profile.create", endpoint=endpoint, **settings)["profile_id"]
+    listed = request("ls", "profile.list")
+    assert len(listed["items"]) == 3 and "secret_ref" not in str(listed)
+    assert not request("check", "profile.check", profile_id=profile)["available"]
+    base = dict(project_id=project, session_id=sid, profile_id=profile, max_output_tokens=32)
+    request("on", "system.resume", reason="test")
+    period = request("status", "system.status")["period"]
+
+    def payload(name):
+        args = dict(**base, prompt=name)
+        quote = request("quote", "run.estimate", **args)
+        assert quote["reserved_usd_micro"] == 8256
+        return dict(**args, approval=quote["approval"])
+
+    def wait(rid, active=False):
+        for _ in range(600):
+            info = request("get", "run.get", project_id=project, run_id=rid)
+            if (active and info["state"] == "running") or info["state"] in ("completed", "failed", "cancelled"):
+                return info
+            time.sleep(.04)
+        raise AssertionError(info)
+
+    def run(name):
+        args = payload(name)
+        result = request(name, "run.start", **args)
+        assert request(name, "run.start", **args) == result
+        return result["run_id"]
+
+    request("not-approved", "run.start", "approval_required", prompt="ok", **base)
+    request("stale", "run.start", "approval_required", **{**payload("ok"), "prompt": "changed"})
+    request("no-budget", "run.start", "budget_exceeded", **payload("ok"))
+    request("fund", "limits.set", period=period, limit_usd_micro=200000, max_active=1)
+    missing = wait(run("missing"))
+    assert missing["error_code"] == "credential_missing" and missing["usage"]["status"] == "released", missing
+    assert not calls
+    bind(profile)
+    assert request("check", "profile.check", profile_id=profile)["available"]
+    assert not calls
+    rid = run("ok")
+    info = wait(rid)
+    assert info["state"] == "completed" and info["usage"]["actual"] == 21, info
+    assert info["provider"]["reported_model"] == "sample-v3"
+    assert request("out", "run.read", project_id=project, run_id=rid, field="output", offset=0)["text"] == "茶🍵"
+    assert calls == ["ok"]
+    assert wait(run("length"))["error_code"] == "output_limit"
+    for name, error in [("401", "auth_failed"), ("429", "rate_limited"), ("503", "provider_unavailable"),
+                        ("307", "redirect_denied"), ("truncated", "invalid_stream"),
+                        ("echo", "invalid_stream"), ("unknown", None), ("timeout", "timeout")]:
+        info = wait(run(name))
+        assert info["error_code"] == error and info["usage"]["status"] == "pending", info
+        assert info["usage"]["actual"] is None and calls.count(name) == 1
+        if name == "unknown":
+            data = dict(run_id=info["run_id"], actual_usd_micro=21, evidence_ref="test-ref")
+            assert request("bill", "usage.resolve", **data) == request("bill", "usage.resolve", **data)
+        if name == "truncated":
+            assert info["output_bytes"] == len("茶🍵".encode())
+    assert wait(run("overrun"))["usage"]["actual"] == 9004
+    assert request("status", "system.status")["overrun"]
+    request("blocked", "run.start", "reconciliation_required", **payload("blocked"))
+    request("review", "limits.set", period=period, limit_usd_micro=200000, max_active=1)
+    rid = run("cancel")
+    wait(rid, True)
+    for _ in range(100):
+        if "cancel" in calls:
+            break
+        time.sleep(.02)
+    assert "cancel" in calls
+    request("stop", "run.cancel", run_id=rid, project_id=project)
+    assert wait(rid)["state"] == "cancelled"
+    request("park", "limits.set", period=period, limit_usd_micro=200000, max_active=0)
+    rid = run("parked")
+    restart(clean=True)
+    assert wait(rid)["usage"]["status"] == "released"
+    request("enable", "limits.set", period=period, limit_usd_micro=200000, max_active=1)
+    rid = run("revoked")
+    for _ in range(100):
+        if "revoked" in calls:
+            break
+        time.sleep(.02)
+    assert "revoked" in calls
+    assert request("disable", "profile.disable", profile_id=profile)["disabled"]
+    assert wait(rid)["state"] == "cancelled"
+    request("off", "run.estimate", "not_found", **base, prompt="after")
+    subprocess.run([CORE, "--forget-key", profile], check=True)
+    assert not request("check", "profile.check", profile_id=profile)["available"]
+    assert "parked" not in calls and len(calls) == 13
+    with psycopg.connect(host=str(home / ".arch-ipc"), dbname="postgres", user="arch_admin",
+                         password=(home / "data/Arch/database.key").read_text()) as db:
+        for table in ("profile", "run", "usage", "event", "receipt"):
+            assert not db.execute(f"SELECT 1 FROM {table} t WHERE to_jsonb(t)::text LIKE %s",
+                                  ("%" + KEY + "%",)).fetchall()
+    print("HTTPS, OS credentials, budget, SSE, errors, cancellation and no replay OK")
+
+
+def exercise():
+    global home, endpoint
+    home = Path(os.environ["HOME"])
+    subprocess.run(["gnome-keyring-daemon", "--unlock", "--components=secrets"],
+                   input=b"temporary-only", check=True)
+    cert, key = home / "cert.pem", home / "key.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                    "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
+                    "-keyout", key, "-out", cert], stderr=subprocess.DEVNULL, check=True)
+    os.environ["SSL_CERT_FILE"] = str(cert)
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        endpoint = f"https://127.0.0.1:{server.server_port}/v1/chat/completions"
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            check(home, studio if "--studio" in sys.argv else scenario)
+        finally:
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    if sys.platform != "linux" or os.getuid() == 0 or not __debug__:
+        raise SystemExit("Use a non-root Linux account and enable assertions")
+    if sys.argv[1:2] == ["--isolated"] and os.environ.get("ARCH_TEST_HOME") == os.environ["HOME"]:
+        exercise()
+    else:
+        with tempfile.TemporaryDirectory(prefix="arch06-") as root:
+            env = dict(os.environ, ARCH_TEST_HOME=root, HOME=root, XDG_RUNTIME_DIR=root, XDG_CONFIG_HOME=root,
+                       XDG_DATA_HOME=root + "/data", XDG_CACHE_HOME=root + "/cache")
+            env.pop("GNOME_KEYRING_CONTROL", None)
+            subprocess.run(["dbus-run-session", "--", sys.executable, "-B", __file__, "--isolated", *sys.argv[1:]],
+                           env=env, check=True)

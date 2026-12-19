@@ -12,9 +12,15 @@ pub(super) async fn snapshot(
     session: &str,
     prompt: &str,
     limit: usize,
+    remote: bool,
 ) -> Result<Option<String>, Error> {
+    let system = if remote {
+        "You are Arch, the general manager. Reply in the user’s language."
+    } else {
+        "Arch GM (mock)"
+    };
     let mut messages = vec![
-        json!({"role":"system","content":"Arch GM (mock)"}),
+        json!({"role":"system","content":system}),
         json!({"role":"user","content":prompt}),
     ];
     let mut size = serde_json::to_string(&messages).unwrap().len() + limit * 4;
@@ -46,8 +52,8 @@ impl Store {
         let tx = client.transaction().await?;
         let rows = tx
             .query(
-                "SELECT id,state FROM run WHERE profile_id IN ('mock','mock-metered')
-             AND state IN ('running','cancelling') FOR UPDATE",
+                "SELECT id,state FROM run WHERE state IN ('running','cancelling')
+             OR (state='queued' AND profile_id NOT IN ('mock','mock-metered')) FOR UPDATE",
                 &[],
             )
             .await?;
@@ -56,7 +62,11 @@ impl Store {
                 &tx,
                 row.get(0),
                 row.get(1),
-                "interrupted",
+                if row.get::<_, &str>(1) == "queued" {
+                    "failed"
+                } else {
+                    "interrupted"
+                },
                 Some("interrupted"),
             )
             .await?;
@@ -69,6 +79,10 @@ impl RunStore for Store {
     type Error = Error;
     async fn notified(&self) {
         self.wake.notified().await
+    }
+
+    async fn dispatch_remote(&self, job: Job) -> Result<(), Error> {
+        self.remote(job).await
     }
 
     async fn claim(&self) -> Result<Option<Job>, Error> {
@@ -84,13 +98,13 @@ impl RunStore for Store {
         let blocked = self.mismatch || budget::overrun(&tx).await?;
         let row = tx.query_opt(
             "SELECT r.id,r.prompt,r.max_output_tokens,
-             p.archived_at IS NULL AND m.kind='mock' AND m.disabled_at IS NULL AND u.status='held' AS valid,
-             r.project_id,r.session_id,r.profile_id,r.input_snapshot,u.reserved
+             p.archived_at IS NULL AND m.disabled_at IS NULL AND u.status='held' AS valid,
+             r.project_id,r.session_id,r.profile_id,r.input_snapshot,u.reserved,m.kind,m.limits_json
              FROM run r JOIN event e ON e.run_id=r.id AND e.kind='run.queued'
              JOIN project p ON p.id=r.project_id JOIN company c ON c.id=p.company_id
              JOIN resource_limits l ON l.company_id=c.id JOIN profile m ON m.id=r.profile_id
              JOIN usage u ON u.run_id=r.id
-             WHERE r.state='queued' AND r.profile_id IN ('mock','mock-metered') AND c.paused=0 AND l.max_active=1 AND (NOT $1 OR r.profile_id='mock')
+             WHERE r.state='queued' AND c.paused=0 AND l.max_active=1 AND (NOT $1 OR r.profile_id='mock')
              AND NOT EXISTS(SELECT 1 FROM run WHERE state IN ('running','cancelling'))
              ORDER BY e.seq LIMIT 1 FOR UPDATE OF r",&[&blocked]).await?;
         let Some(row) = row else {
@@ -98,22 +112,28 @@ impl RunStore for Store {
             return Ok(None);
         };
         let job = Job {
+            remote: row.get::<_, &str>(9) == "chat_completions",
             id: row.get(0),
             prompt: row.get(1),
             limit: row.get::<_, i64>(2) as usize,
         };
         let profile: &str = row.get(6);
-        let input = if profile == budget::METERED {
+        let input = if profile != "mock" {
             row.get::<_, Option<String>>(7)
         } else {
-            snapshot(&tx, row.get(4), row.get(5), &job.prompt, job.limit).await?
+            snapshot(&tx, row.get(4), row.get(5), &job.prompt, job.limit, false).await?
         };
         let error = if !row.get::<_, bool>(3) {
             "unavailable"
         } else if let Some(input) = input {
-            if budget::price(profile, input.chars().count() as i64, job.limit as i64)
-                != Some(row.get(8))
-            {
+            let price = if job.remote {
+                serde_json::from_value::<arch_runtime::profile::Limits>(row.get(10))
+                    .ok()
+                    .and_then(|limits| limits.reserve(job.limit as i64))
+            } else {
+                budget::price(profile, input.chars().count() as i64, job.limit as i64)
+            };
+            if price != Some(row.get(8)) {
                 finish(&tx, &job.id, "queued", "failed", Some("price_unknown")).await?;
                 tx.commit().await?;
                 self.changed.send_replace(());

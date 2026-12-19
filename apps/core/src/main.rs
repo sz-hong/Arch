@@ -63,6 +63,33 @@ async fn main() -> io::Result<()> {
     let paused = arch_runtime::is_paused(&arch_adapters::Offline);
     let version = env!("CARGO_PKG_VERSION");
     match std::env::args().nth(1).as_deref() {
+        Some(mode @ ("--bind-key" | "--forget-key")) => {
+            let id = std::env::args().nth(2).ok_or(io::ErrorKind::InvalidInput)?;
+            let req = json!({"v":1,"id":"vault","method":"profile.get","params":{"profile_id":id}});
+            let data = arch_ipc::request(&arch_ipc::directory()?, &req).await?;
+            let info = &data["result"];
+            let Some(model) = info["model"].as_str() else {
+                return Err(io::Error::other("profile not found"));
+            };
+            let endpoint = info["endpoint"]
+                .as_str()
+                .ok_or(io::ErrorKind::InvalidInput)?;
+            let account = arch_adapters::vault::binding(&id, endpoint, model);
+            if mode == "--bind-key" {
+                if info["disabled"] == true {
+                    return Err(io::Error::other("profile disabled"));
+                }
+                eprintln!("Model {model} · {endpoint}");
+                let key =
+                    zeroize::Zeroizing::new(rpassword::prompt_password("API key (hidden): ")?);
+                arch_adapters::vault::store(&account, &key).map_err(io::Error::other)?;
+                println!("Credential saved")
+            } else {
+                arch_adapters::vault::remove(&account).map_err(io::Error::other)?;
+                println!("Credential removed")
+            }
+            Ok(())
+        }
         Some("--serve") => {
             let dir = arch_ipc::directory()?;
             let server = arch_ipc::Server::acquire(&dir)?;
@@ -125,7 +152,7 @@ async fn main() -> io::Result<()> {
         }
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "use --serve, --request, --watch, --serve-probe, --connect, --stop, --probe or --stdio-once",
+            "use --bind-key ID, --forget-key ID, --serve, --request, --watch, --serve-probe, --connect, --stop, --probe or --stdio-once",
         )),
     }
 }

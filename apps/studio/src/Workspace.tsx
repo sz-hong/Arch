@@ -37,6 +37,7 @@ import {
   watch,
   type Control,
   type Page,
+  type Profile,
   type Run,
   type Summary,
 } from "./client"
@@ -82,8 +83,22 @@ const labels = {
   failed: "失敗",
   interrupted: "已中斷",
 }
+const errors: Record<string, string> = {
+  auth_failed: "供應商拒絕驗證，請檢查憑證與權限。",
+  rate_limited: "已達供應商速率限制，請稍後再試。",
+  credential_missing: "尚未綁定金鑰，請至模型設定查看指令。",
+  vault_unavailable: "系統憑證庫無法使用，請確認已解鎖。",
+  timeout: "端點回覆逾時，請核對費用。",
+  invalid_stream: "串流不完整或格式不符，請核對費用。",
+  output_limit: "已達輸出上限。",
+  redirect_denied: "端點要求重新導向，已停止。",
+  provider_rejected: "供應商拒絕請求，請檢查模型和端點設定。",
+  provider_unavailable: "供應商暫時無法服務。",
+  connection_failed: "無法建立安全連線，請檢查端點與憑證。",
+}
 const names: Record<string, string> = {
   "run.queued": "任務排隊",
+  "run.provider": "供應商回覆紀錄",
   "run.running": "開始執行",
   "run.delta": "串流輸出",
   "run.completed": "執行完成",
@@ -252,6 +267,7 @@ function Inspector({
 }) {
   const [tab, setTab] = useState(0)
   const [copied, copy] = useState(false)
+  const external = run && !["mock", "mock-metered"].includes(run.profile_id)
   const input = run?.usage.input_tokens ?? 0,
     output = run?.usage.output_tokens ?? 0
   const total = input + output
@@ -317,15 +333,23 @@ function Inspector({
                 <dt>模型</dt>
                 <dd>
                   <Cpu />
-                  {run.profile_id === "mock" ? "Mock" : "計費模擬"}
+                  {external ? run.model : run.profile_id === "mock" ? "Mock" : "計費模擬"}
                 </dd>
+                {external && (
+                  <>
+                    <dt>回報模型</dt>
+                    <dd>{run.provider?.reported_model ?? "未提供"}</dd>
+                    <dt>費率版本</dt>
+                    <dd>{run.provider?.price_version ?? "—"}</dd>
+                  </>
+                )}
                 <dt>執行時間</dt>
                 <dd>{duration === null ? "—" : duration.toFixed(2) + " s"}</dd>
               </dl>
             </section>
             <section>
               <h4>
-                Token 用量 <small>模擬</small>
+                Token 用量 <small>{external ? "供應商" : "模擬"}</small>
               </h4>
               <div className="usage">
                 <div
@@ -384,10 +408,11 @@ type Props = {
   close: () => void
   open: () => void
   control: Control
+  profiles: Profile[]
   settings: () => void
   draft: string
   setDraft: (s: string) => void
-  submit: (prompt: string, limit: number, profile: string) => Promise<boolean>
+  submit: (prompt: string, limit: number, profile: string, approval?: string) => Promise<boolean>
   offline: boolean
   failure: (e: unknown) => void
   revision: number
@@ -511,9 +536,22 @@ export function Workspace(props: Props) {
     return () => cleanups.forEach((fn) => fn())
   }, [selected?.run_id, latest?.run_id, refresh, offline])
   const [profile, setProfile] = useState("mock")
-  const [quote, setQuote] = useState<{ key: string; amount?: number; error?: string }>()
+  const remote = props.profiles.find((p) => p.profile_id === profile && !p.disabled)
+  const external = profile !== "mock" && profile !== "mock-metered"
+  const [review, setReview] = useState("")
+  type Quote = { reserved_usd_micro: number; approval?: string; messages?: number; input_bytes?: number }
+  const [quote, setQuote] = useState<{ key: string; result?: Quote; error?: string }>()
+  const max = remote?.limits.max_output_tokens ?? 8192
+  const options = Array.from(new Set([...[512, 1024, 2048, 4096, 8192].filter((n) => n <= max), max]))
+  useEffect(() => {
+    if (external && !remote) {
+      setProfile("mock")
+      setLimit(2048)
+    }
+  }, [external, remote])
+
   const estimating =
-    profile === "mock-metered" &&
+    profile !== "mock" &&
     !busy &&
     !loading &&
     !offline &&
@@ -524,13 +562,14 @@ export function Workspace(props: Props) {
     ? JSON.stringify({ ...scope, profile_id: profile, prompt: draft, max_output_tokens: limit })
     : ""
   useEffect(() => {
+    setReview("")
     setQuote(undefined)
     if (!quoteKey) return
     let live = true
     const timer = setTimeout(() => {
-      call<{ reserved_usd_micro: number }>("run.estimate", JSON.parse(quoteKey))
+      call<Quote>("run.estimate", JSON.parse(quoteKey))
         .then((q) => {
-          if (live) setQuote({ key: quoteKey, amount: q.reserved_usd_micro })
+          if (live) setQuote({ key: quoteKey, result: q })
         })
         .catch((e) => {
           if (live)
@@ -547,23 +586,30 @@ export function Workspace(props: Props) {
       live = false
       clearTimeout(timer)
     }
-  }, [quoteKey])
-  const amount = quote?.key === quoteKey ? quote.amount : undefined
+  }, [quoteKey, revision, control.period])
+  const estimate = quote?.key === quoteKey ? quote.result : undefined
+  const amount = estimate?.reserved_usd_micro
   const blocked = control.overrun || control.ledger_mismatch
   const disabled =
     offline ||
     sending ||
     props.archived ||
+    (external && (!remote || !estimate?.approval)) ||
     (estimating && (amount === undefined || amount > control.budget.available || blocked))
-  const send = async () => {
+  const send = async (confirmed = false) => {
     if (disabled || busy || loading || composing || !draft.trim() || bytes(draft) > 65536) return
     if (control.paused) {
       props.settings()
       return
     }
+    if (remote && (!confirmed || review !== estimate?.approval)) {
+      setReview(estimate?.approval ?? "")
+      return
+    }
+    setReview("")
     setSending(true)
     try {
-      if (await props.submit(draft, limit, profile)) {
+      if (await props.submit(draft, limit, profile, estimate?.approval)) {
         stick.current = true
         setChosen("")
         setRestart((n) => n + 1)
@@ -575,6 +621,38 @@ export function Workspace(props: Props) {
   }
   return (
     <>
+      {remote && review && review === estimate?.approval && amount !== undefined && (
+        <Modal title="確認外送與預留費用" close={() => setReview("")}>
+          <div className="models">
+            <strong>
+              <Cpu />
+              {remote.model}
+            </strong>
+            <p>{remote.origin}</p>
+            <p>
+              將送出系統訊息
+              {estimate.messages && estimate.messages > 2
+                ? "、此對話最近 " + (estimate.messages - 2) / 2 + " 輪完整問答"
+                : ""}
+              與本次草稿，共 {estimate.input_bytes} bytes。請先移除敏感資料。
+            </p>
+            <p>
+              輸出上限 {limit} tokens · 費率 {remote.limits.price_version}
+            </p>
+            <p className="vaultHint">
+              預留 {money(amount)}，輸入按完整上下文容量估算。供應商可能收費，取消後仍可能需要對帳。
+            </p>
+            <button
+              className="primary"
+              disabled={disabled || busy || loading || control.paused}
+              onClick={() => void send(true)}
+            >
+              確認外送
+            </button>
+            <button onClick={() => setReview("")}>返回編輯</button>
+          </div>
+        </Modal>
+      )}
       <main>
         <div
           className="flow"
@@ -594,7 +672,9 @@ export function Workspace(props: Props) {
               <div className="empty">
                 <Logo />
                 <h2>{loading ? "讀取中…" : "想先討論什麼？"}</h2>
-                <p>{project} · 總經理 · Mock</p>
+                <p>
+                  {project} · 總經理 · {remote?.model ?? (profile === "mock" ? "Mock" : "計費模擬")}
+                </p>
               </div>
             ) : (
               runs.map((r, i) => {
@@ -636,7 +716,7 @@ export function Workspace(props: Props) {
                           {active(r) && <span className="cursor" />}
                         </p>
                       )}
-                      {r.error_code && <p className="error">{r.error_code}</p>}
+                      {r.error_code && <p className="error">{errors[r.error_code] ?? r.error_code}</p>}
                       <div className="actions">
                         <button
                           className="icon"
@@ -710,13 +790,27 @@ export function Workspace(props: Props) {
               <label className="model">
                 <Box />
                 <select
-                  aria-label="模擬模式"
+                  aria-label={demo ? "模擬模式" : "模型設定"}
                   value={profile}
                   disabled={sending || busy}
-                  onChange={(e) => setProfile(e.target.value)}
+                  onChange={(e) => {
+                    const id = e.target.value
+                    setProfile(id)
+                    const max =
+                      props.profiles.find((x) => x.profile_id === id)?.limits.max_output_tokens ?? 8192
+                    if (limit > max || ![512, 1024, 2048, 4096, 8192].includes(limit))
+                      setLimit(Math.min(2048, max))
+                  }}
                 >
                   <option value="mock">Mock</option>
                   <option value="mock-metered">計費模擬</option>
+                  {props.profiles
+                    .filter((x) => !x.disabled)
+                    .map((x) => (
+                      <option key={x.profile_id} value={x.profile_id}>
+                        {x.model} · {x.origin} · {x.limits.price_version} · {x.profile_id.slice(0, 6)}
+                      </option>
+                    ))}
                 </select>
                 <ChevronDown />
               </label>
@@ -724,7 +818,7 @@ export function Workspace(props: Props) {
               <label title="最大輸出 Token">
                 <Gauge />
                 <select aria-label="最大輸出 Token" value={limit} onChange={(e) => setLimit(+e.target.value)}>
-                  {[512, 1024, 2048, 4096, 8192].map((n) => (
+                  {options.map((n) => (
                     <option key={n} value={n}>
                       {number(n)} tokens
                     </option>
@@ -759,7 +853,7 @@ export function Workspace(props: Props) {
                   className="send"
                   title="送出訊息"
                   disabled={disabled || !draft.trim() || loading || bytes(draft) > 65536}
-                  onClick={send}
+                  onClick={() => void send()}
                 >
                   <ArrowUp />
                 </button>
@@ -770,7 +864,11 @@ export function Workspace(props: Props) {
             <Folder />
             {project}
             <span>·</span>
-            {demo ? "離線示範，重新整理後重設" : "本機模擬，不會呼叫外部模型"}
+            {demo
+              ? "離線示範，重新整理後重設"
+              : remote
+                ? "外送至 " + remote.origin + " · 可能收費"
+                : "本機模擬，不會呼叫外部模型"}
           </div>
         </div>
       </main>

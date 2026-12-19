@@ -19,7 +19,7 @@ Studio 透過 Tauri 的受限命令呼叫原生端，原生端連到本機 Core�
 1. Linux 與 macOS 使用私有目錄下的 core.sock，核對對端有效 UID。Windows 使用拒絕遠端連線的 named pipe，DACL 限當前使用者，雙方檢查對端程序的帳號 SID。
 2. 每次 Core 啟動產生 32 bytes 隨機金鑰，以目前帳號專用檔案保存。每條連線在 JSON 幀之前，雙方各寫出 32 bytes 隨機數，再讀取對端隨機數。雙方各寫出 32 bytes HMAC-SHA256，再驗證對端證明。輸入依序為發送方 ASCII 字串 server 或 client、伺服端隨機數、客戶端隨機數。金鑰不經線路傳送。只信任本機帳號，無法區分持有同一帳號權限的其他程式。
 3. Core 最多並行處理 16 條連線。從認證到首個命令回覆限 3 秒，訂閱後每幀寫入另限 3 秒。認證失敗即斷線，無共同版本回 unsupported_version 並結束。core_hello 只傳回解碼後的握手結果或固定錯誤代碼。
-4. 原生 --stop 在同一條已成功協商的連線送出第二幀，固定 v=1、id=stop、method=system.shutdown、params 為空物件。成功回傳 result.stopping=true，表示已接受停止要求。此命令未開放給 WebView。Core 停止監聽及排程後，將執行中的 mock 工作標為 interrupted，保留排隊工作。
+4. 原生 --stop 在同一條已成功協商的連線送出第二幀，固定 v=1、id=stop、method=system.shutdown、params 為空物件。成功回傳 result.stopping=true，表示已接受停止要求。此命令未開放給 WebView。Core 停止監聽及排程後，將執行中工作標為 interrupted，保留排隊中的模擬工作，取消派送尚未送出的遠端工作。
 
 ### 02 原生端儲存命令
 
@@ -28,17 +28,17 @@ Studio 透過 Tauri 的受限命令呼叫原生端，原生端連到本機 Core�
 ### 03 已接入的模擬命令
 
 - 原生 --request 支援 system.pause、system.resume、limits.set、run.start、run.get、run.read、run.list、run.cancel。暫停與恢復需要非空 reason，上限 512 bytes。limits.set 的現行限制見 05。
-- run.start 支援 mock 和 mock-metered，prompt 非空白且最多 64 KiB，max_output_tokens 為 1 至 65536。快照與輸出預留合計超限時任務以 context_limit 失敗。run.read 每次至多回傳 32 KiB，offset 落在多位元組字元內會回 invalid_request。
+- run.start 支援 mock、mock-metered 及 06 的遠端設定，prompt 非空白且最多 64 KiB，max_output_tokens 為 1 至 65536。快照與輸出預留合計超限時任務以 context_limit 失敗。run.read 每次至多回傳 32 KiB，offset 落在多位元組字元內會回 invalid_request。
 - 原生 --watch 接受 events.subscribe，每行一個 JSON 幀，先印訂閱回覆再印事件。每條連線只有一筆訂閱，subscription_id 僅在這條連線有效。after_seq 大於該 Run 的最後序號會回 cursor_expired。若終態已讀完，回覆 caught_up=true 後結束。可在同條 IPC 連線傳 events.unsubscribe，CLI 關閉連線也會解除訂閱。
 - 最多 8 個訂閱，從 PostgreSQL 每批讀取 32 筆，每條通道最多暫存 8 幀。先監聽提交通知再依游標查詢，通知可合併，閒置每兩秒再核對一次。斷線不改變 Run 狀態。下表其餘能力仍為提案。
 
 ### 04 桌面橋接
 
-studio_call 只放行專案建立、列表與封存，對話建立與列表，Run 操作、mock.status、暫停、恢復與 limits.set。05 另開放下列查詢與對帳命令。run.start 與 run.estimate 限兩種模擬設定。Core 仍需驗證命令與專案範圍。studio_watch 將 events.subscribe 的回應和事件傳至 Channel，studio_detach 依訂閱請求 ID 關閉該連線。WebView 無法呼叫 system.shutdown。
+studio_call 只放行專案建立、列表與封存，對話建立與列表，Run 操作、mock.status、暫停、恢復與 limits.set。05 另開放下列查詢與對帳命令。06 另開放模型管理與遠端設定 ID。Core 仍需驗證命令與專案範圍。studio_watch 將 events.subscribe 的回應和事件傳至 Channel，studio_detach 依訂閱請求 ID 關閉該連線。WebView 無法呼叫 system.shutdown。
 
 - mock.status 使用空物件，回傳 paused、max_active 與 UTC 當月 period。此命令保留相容性。
 - session.list 的 title 取第一筆 prompt 的前 40 個字元，空對話為 null。
-- run.get 新增 prompt、profile_id 與 max_output_tokens。文字以純文字顯示，快照只在切換至該頁時讀取。目前僅用合成資料，不提供秘密掃描或遮蔽。
+- run.get 新增 prompt、profile_id 與 max_output_tokens。文字以純文字顯示，快照只在切換至該頁時讀取。使用者輸入無通用秘密掃描，請勿貼入金鑰。
 
 ### 05 經費與調度
 
@@ -47,6 +47,13 @@ studio_call 只放行專案建立、列表與封存，對話建立與列表，Ru
 - limits.set 限 UTC 當月。硬體上限省略時保留原值，明確傳 null 清除。RAM 單位為 MiB，範圍 1 至 2147483647。名額 0 仍可排隊，正在執行的工作於下一個檢查點等待。system.pause 會取消公司任務並拒絕新任務。
 - run.estimate 只計算輸入與金額上界。run.start 重新估算並在交易中預留，失敗不建立 Run。額度不足會留下 budget.rejected 事件。免費 mock 的預留固定為零。
 - usage.resolve 只允許 pending。evidence_ref 為非空白的憑證編號，上限 256 UTF-8 bytes，會存入事件，禁止放入密鑰。免費 mock 只能以零對帳。同 id 同內容重試取得原收據，另用新 id 重結會回 not_found。usage.resolved 可晚於 Run 終態，重新訂閱時會補讀至回覆的 through_seq，原訂閱不會為日後的對帳保持連線。
+
+### 06 相容文字端點
+
+- profile.create 僅接受 chat_completions。endpoint 使用標準化的 ASCII HTTPS URL，最多 1024 bytes，路徑須以 /chat/completions 結尾，不可夾帶帳密、查詢參數、百分號編碼或片段。model 與 price_version 分別限 160 和 64 bytes，可用英數字及 . _ - : /。上下文容量為 1 至一億，最大輸出不超過上下文容量或 65536。兩項費率均須為正整數。
+- 客戶端不能指定 secret_ref。Core 產生 profile_id 後，Owner 另用原生命令綁定憑證。profile.get 僅供原生客戶端核對完整 URL，Studio 可用 profile.check 查詢本機憑證。停用會取消使用該設定的排隊與執行中任務。
+- 遠端 run.estimate 在本機計算，回傳 approval、messages 訊息數、input_bytes、max_output_tokens 與 reserved_usd_micro。未使用供應商 tokenizer，input_tokens 為 null。run.start 要求沿用該 approval，內容、範圍、費率、輸出上限或 UTC 月份有變會回 approval_required。請先重新估價並確認。傳輸結果未知時只可用原 id 及原參數查證。
+- 每次請求只派送一次，模型端點需接受 stream_options.include_usage=true。run.get 的 model 為指定模型。run.provider 事件與 run.get 的 provider 提供 requested_model、reported_model、price_version、received_done、usage_status、overrun。未回報的模型保留 null，工作尚未進入結算或中途取消時 provider 可能為 null。
 
 ## Actor 與客戶端的界線
 
@@ -66,10 +73,11 @@ Studio 沿用 run.start、run.cancel 與事件訂閱。Core 由已授權的 Sess
 | project.archive | project_id | 封存後回傳 project_id、archived=true |
 | session.get | project_id、session_id | 回傳 session_id、project_id、agent_id |
 | session.create / session.list | project_id / project_id 加分頁 | 建立回傳 session_id、project_id、agent_id，首版自動指定總經理 |
-| profile.create | kind、model、endpoint?、secret_ref?、limits | 回傳 profile_id。真實端點要求 HTTPS 與原生端建立的憑證引用。設定範例見下 |
-| profile.list / profile.disable | 分頁 / profile_id | 列表只含 ID、類型、模型、主機及狀態。停用回傳 disabled，阻止後續派送 |
-| run.estimate | 同 run.start | input_tokens、max_output_tokens、reserved_usd_micro |
-| run.start | project_id、session_id、profile_id、prompt、max_output_tokens | run_id、state、reserved_usd_micro。id 作為 request_id |
+| profile.create | kind、model、endpoint、limits | 回傳 profile_id。真實端點要求 HTTPS 與原生端建立的憑證引用。設定範例見下 |
+| profile.list / profile.disable | 分頁 / profile_id | 列表含 ID、類型、模型、origin、limits 及停用狀態。停用回傳 disabled，阻止後續派送 |
+| profile.get / profile.check | profile_id | 原生端取得 id、模型、完整端點及停用狀態 / 回傳 available 布林值 |
+| run.estimate | 同 run.start，省略 approval | input_tokens、max_output_tokens、reserved_usd_micro |
+| run.start | project_id、session_id、profile_id、prompt、max_output_tokens、approval? | run_id、state、reserved_usd_micro。id 作為 request_id |
 | run.cancel | project_id、run_id | run_id、state。已結束時回傳既有狀態 |
 | run.list | project_id、session_id、分頁 | 每項回傳 run_id、state、created_at、error_code，最新在前 |
 | run.get | project_id、run_id | 同一讀取快照的 state、last_seq、usage、error_code、output_bytes、input_bytes |
@@ -95,7 +103,7 @@ limits.set 更新本期上限與單機限制，未指定硬體欄位保持原設
 ### 計價與模型介面
 
 ```json
-{"v":1,"id":"q1","method":"profile.create","params":{"kind":"chat_completions","endpoint":"https://provider.example/v1/chat/completions","secret_ref":"vault_1","model":"demo","limits":{"context_tokens":8192,"max_output_tokens":1024,"input_micro_per_million":1000000,"output_micro_per_million":2000000,"price_version":"demo-1"}}}
+{"v":1,"id":"q1","method":"profile.create","params":{"kind":"chat_completions","endpoint":"https://provider.example/v1/chat/completions","model":"demo","limits":{"context_tokens":8192,"max_output_tokens":1024,"input_micro_per_million":1000000,"output_micro_per_million":2000000,"price_version":"demo-1"}}}
 ```
 
 以上為假資料。只有能核對費率及輸入上界的設定才允許付費。預留金額取輸入上界乘輸入費率加輸出上限乘輸出費率，合計除以一百萬後向上取整。輸入上界涵蓋所有訊息格式成本。若無精準計數，可用已知模型完整輸入上限保守預留。涉及額外收費且無可靠上界的模型先拒絕。mock 使用內建設定與零費率。
@@ -119,7 +127,7 @@ Rust Adapter 需提供 capabilities、estimate、stream 及取消介面。首個
 {"v":1,"id":"q4","result":{"text":"退款一次","next_offset":12,"eof":true}}
 ```
 
-事件名稱為 run 加狀態名，另有 run.delta 與 usage.resolved。delta 指向持久化輸出的半開 byte 區間，不在事件表重複保存正文。全域 seq 允許跳號。訂閱先建立即時緩衝，再補讀到同一水位，依序送出後續事件。客戶端以 run_id 和 seq 去重。斷線後從已套用的游標補讀，或先取 run.get 及截至 output_bytes 的正文再從 last_seq 訂閱。eof 只表示當前已讀盡。無法補讀時回 cursor_expired，重新取快照。
+事件名稱為 run 加狀態名，另有 run.delta、run.provider 與 usage.resolved。delta 指向持久化輸出的半開 byte 區間，不在事件表重複保存正文。全域 seq 允許跳號。訂閱先建立即時緩衝，再補讀到同一水位，依序送出後續事件。客戶端以 run_id 和 seq 去重。斷線後從已套用的游標補讀，或先取 run.get 及截至 output_bytes 的正文再從 last_seq 訂閱。eof 只表示當前已讀盡。無法補讀時回 cursor_expired，重新取快照。
 
 ## 錯誤契約
 
@@ -129,11 +137,11 @@ Rust Adapter 需提供 capabilities、estimate、stream 及取消介面。首個
 
 | 類別 | code | 客戶端行為 |
 | --- | --- | --- |
-| 協議 | unsupported_version、invalid_request、id_conflict | 修正版本、欄位或識別碼 |
+| 協議 | unsupported_version、invalid_request、id_conflict、invalid_endpoint、approval_required | 修正版本、欄位或識別碼 |
 | 授權 | forbidden、not_found、paused | 隱藏越權資源存在性，不自動切換身分 |
 | 排程 | busy、budget_exceeded、price_unknown、context_limit、reconciliation_required | 顯示原因，調整條件後重試 |
-| 供應商 | auth_failed、rate_limited、timeout、invalid_stream、output_limit | 已受理的錯誤寫入 run 終態，提示檢查費用與輸出 |
-| 本機 | unavailable、storage_error、cursor_expired | 重連或補讀。結果未知先依原 id 查證 |
+| 供應商 | auth_failed、rate_limited、timeout、invalid_stream、output_limit、provider_rejected、provider_unavailable、redirect_denied、connection_failed | 已受理的錯誤寫入 run 終態，提示檢查費用與輸出 |
+| 本機 | unavailable、storage_error、cursor_expired、credential_missing、vault_unavailable、invalid_credential | 重連或補讀。結果未知先依原 id 查證 |
 
 retryable 僅表示可重試傳輸或讀取。任何情況都不能據此另建付費請求。
 

@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: "3.12"
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libssl-dev libdbus-1-dev
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm build
@@ -31,12 +31,13 @@ jobs:
       - if: runner.os == 'Linux'
         name: Managed PostgreSQL recovery
         run: |
-          sudo apt-get install -y postgresql-16
+          sudo apt-get install -y postgresql-16 gnome-keyring dbus-daemon openssl
           export PATH="/usr/lib/postgresql/16/bin:$PATH"
-          python -m pip install 'psycopg[binary]>=3,<4'
+          python -m pip install 'psycopg[binary]>=3,<4' pexpect
           cargo build --locked -p arch-core
           python scripts/check_storage.py
           python -B scripts/check_runtime.py
           python -B scripts/check_budget.py
+          python -B scripts/check_gateway.py
           python docs/v0.1.0/check.py --postgres
       - run: pnpm desktop build --debug --no-bundle

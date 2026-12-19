@@ -1,4 +1,5 @@
 //! Ports are owned by the application, implemented in adapters.
+pub mod profile;
 pub mod resources;
 pub mod scheduler;
 pub use arch_domain::{MAX_MONEY, ServiceState, quote};
@@ -21,6 +22,24 @@ fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D:
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "profile.create")]
+    CreateProfile {
+        kind: String,
+        endpoint: String,
+        model: String,
+        limits: profile::Limits,
+    },
+    #[serde(rename = "profile.list")]
+    Profiles {
+        cursor: Option<String>,
+        limit: Option<u16>,
+    },
+    #[serde(rename = "profile.get")]
+    Profile { profile_id: String },
+    #[serde(rename = "profile.check")]
+    CheckKey { profile_id: String },
+    #[serde(rename = "profile.disable")]
+    DisableProfile { profile_id: String },
     #[serde(rename = "mock.status")]
     Control {},
     #[serde(rename = "system.status")]
@@ -69,6 +88,8 @@ pub enum Operation {
     },
     #[serde(rename = "run.start")]
     Start {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        approval: Option<String>,
         project_id: String,
         session_id: String,
         profile_id: String,
@@ -126,6 +147,8 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::CreateProfile { .. } => Some("profile.created"),
+            Self::DisableProfile { .. } => Some("profile.disabled"),
             Self::Resolve { .. } => Some("usage.resolved"),
             Self::Start { .. } => Some("run.accepted"),
             Self::Cancel { .. } => Some("run.cancel_requested"),

@@ -7,12 +7,14 @@ use std::{
 };
 mod budget;
 mod metrics;
+mod profiles;
+mod remote;
 mod runs;
 mod worker;
 use tokio::sync::Mutex;
 use tokio_postgres::{Client, Config, NoTls, Transaction};
 
-fn sha256(bytes: &[u8]) -> String {
+pub(crate) fn sha256(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -134,10 +136,20 @@ impl Store {
     }
 
     pub async fn execute(&self, id: &str, op: Operation) -> Result<Value, &'static str> {
-        self.apply(id, op).await.map_err(|e| match e {
+        let check = matches!(op, Operation::CheckKey { .. });
+        let data = self.apply(id, op).await.map_err(|e| match e {
             Failure::Rejected(code) => code,
             Failure::Database => "storage_error",
-        })
+        })?;
+        if check {
+            let account = crate::vault::binding(
+                data["profile_id"].as_str().unwrap(),
+                data["endpoint"].as_str().unwrap(),
+                data["model"].as_str().unwrap(),
+            );
+            return Ok(json!({"available":crate::vault::load(account).await.is_ok()}));
+        }
+        Ok(data)
     }
 
     async fn apply(&self, id: &str, op: Operation) -> Result<Value, Failure> {
@@ -145,6 +157,12 @@ impl Store {
         let tx = client.transaction().await?;
         let Some(kind) = op.event() else {
             let result = match op {
+                Operation::Profiles { cursor, limit } => {
+                    profiles::list(&tx, cursor, limit.unwrap_or(20)).await?
+                }
+                Operation::Profile { profile_id } | Operation::CheckKey { profile_id } => {
+                    profiles::get(&tx, &profile_id).await?
+                }
                 Operation::Status {} => self.status(&tx).await?,
                 Operation::Estimate {
                     project_id,
@@ -153,7 +171,7 @@ impl Store {
                     prompt,
                     max_output_tokens,
                 } => {
-                    let (text, cost) = budget::estimate(
+                    let estimate = budget::estimate(
                         &tx,
                         &project_id,
                         &session_id,
@@ -162,7 +180,9 @@ impl Store {
                         max_output_tokens,
                     )
                     .await?;
-                    json!({"input_tokens":text.chars().count(),"max_output_tokens":max_output_tokens,"reserved_usd_micro":cost})
+                    json!({"input_tokens":estimate.tokens,"max_output_tokens":max_output_tokens,
+                        "reserved_usd_micro":estimate.cost,"approval":estimate.approval,
+                        "input_bytes":estimate.text.len(),"messages":estimate.messages})
                 }
                 other => read(&tx, other).await?,
             };
@@ -189,19 +209,27 @@ impl Store {
         }
         let pause = matches!(op, Operation::Pause { .. });
         let result = match op {
+            Operation::CreateProfile {
+                kind,
+                endpoint,
+                model,
+                limits,
+            } => profiles::create(&tx, &kind, &endpoint, &model, limits).await?,
+            Operation::DisableProfile { profile_id } => profiles::disable(&tx, &profile_id).await?,
             Operation::Start {
+                approval,
                 project_id,
                 session_id,
                 profile_id,
                 prompt,
                 max_output_tokens,
             } => {
-                if profile_id == budget::METERED && (self.mismatch || budget::overrun(&tx).await?) {
+                if profile_id != "mock" && (self.mismatch || budget::overrun(&tx).await?) {
                     return Err(Failure::Rejected("reconciliation_required"));
                 }
                 let decision = runs::start(
                     &tx,
-                    (id, &hash),
+                    (id, &hash, approval.as_deref()),
                     &project_id,
                     &session_id,
                     &profile_id,

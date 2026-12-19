@@ -84,3 +84,20 @@ REVOKE ALL ON FUNCTION mock_period(), monthly_budget(), set_ceiling(text,bigint)
   reserve_cost(text,bigint), settle_cost(text,text,text,bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION mock_period(), monthly_budget(), set_ceiling(text,bigint),
   reserve_cost(text,bigint), settle_cost(text,text,text,bigint) TO arch_app;
+
+GRANT SELECT (model,endpoint,limits_json,secret_ref) ON profile TO arch_app;
+GRANT INSERT (id,kind,model,endpoint,secret_ref,limits_json), UPDATE(disabled_at) ON profile TO arch_app;
+
+CREATE OR REPLACE FUNCTION settle_provider(rid text, charge bigint, inputs bigint, outputs bigint)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+BEGIN
+  IF inputs IS NULL OR outputs IS NULL OR inputs<0 OR outputs<0
+     OR NOT EXISTS (SELECT 1 FROM run r JOIN profile p ON r.profile_id=p.id
+                    WHERE r.id=rid AND p.kind='chat_completions') THEN RETURN false; END IF;
+  IF NOT settle_cost(rid,'held','settled',charge) THEN RETURN false; END IF;
+  UPDATE usage SET input_tokens=inputs,output_tokens=outputs WHERE run_id=rid;
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION settle_provider(text,bigint,bigint,bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION settle_provider(text,bigint,bigint,bigint) TO arch_app;

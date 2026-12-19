@@ -28,7 +28,7 @@ export function Resources({ state: s, disabled, apply }: Props) {
         <Wallet />
         公司月預算{" "}
         <small>
-          {s.period} UTC · {demo ? "示範資料" : "模擬費率"}
+          {s.period} UTC · {demo ? "示範資料" : "公司總額"}
         </small>
       </div>
       <div className="balances">
@@ -54,9 +54,9 @@ export function Resources({ state: s, disabled, apply }: Props) {
         <span>1 美元 = 1,000,000 微美元</span>
       </div>
       {s.ledger_mismatch && (
-        <p className="error">帳本與用量不符，計費模擬已停用。請查核資料庫並重新啟動 Core。</p>
+        <p className="error">帳本與用量不符，計費任務已停用。請查核資料庫並重新啟動 Core。</p>
       )}
-      {s.overrun && <p className="error">實際金額超出預留。請核對帳目後重新儲存上限，恢復計費模擬。</p>}
+      {s.overrun && <p className="error">實際金額超出預留。請核對帳目後重新儲存上限，恢復計費任務。</p>}
       <div className="resourceTitle">
         <Activity />
         主機負載{" "}

@@ -26,7 +26,7 @@ pub(super) async fn event(
 
 pub(super) async fn start(
     tx: &Transaction<'_>,
-    (id, hash): (&str, &str),
+    (id, hash, approval): (&str, &str, Option<&str>),
     project: &str,
     session: &str,
     profile: &str,
@@ -41,7 +41,7 @@ pub(super) async fn start(
             "SELECT c.paused FROM session s JOIN project p ON s.project_id=p.id
          JOIN company c ON c.id=p.company_id JOIN profile m ON m.id=$3
          WHERE s.project_id=$1 AND s.id=$2 AND p.archived_at IS NULL
-         AND m.id IN ('mock','mock-metered') AND m.kind='mock' AND m.disabled_at IS NULL FOR UPDATE OF p",
+         AND m.disabled_at IS NULL FOR UPDATE OF p",
             &[&project, &session, &profile],
         )
         .await?
@@ -50,8 +50,12 @@ pub(super) async fn start(
         return Err(Rejected("paused"));
     }
     let period = period(tx).await?;
-    let (input, reserved) = if profile == budget::METERED {
-        let (input, cost) = budget::estimate(tx, project, session, profile, prompt, limit).await?;
+    let (input, reserved) = if profile != "mock" {
+        let estimate = budget::estimate(tx, project, session, profile, prompt, limit).await?;
+        if approval != estimate.approval.as_deref() {
+            return Err(Rejected("approval_required"));
+        }
+        let (input, cost) = (estimate.text, estimate.cost);
         if !tx
             .query_one("SELECT reserve_cost($1,$2)", &[&period, &cost])
             .await?
@@ -172,7 +176,7 @@ pub(super) async fn pause(
             let rows = tx
                 .query(
                     "SELECT project_id,id FROM run WHERE state IN ('queued','running')
-                 AND profile_id IN ('mock','mock-metered') ORDER BY id FOR UPDATE",
+                 ORDER BY id FOR UPDATE",
                     &[],
                 )
                 .await?;
@@ -187,6 +191,8 @@ pub(super) async fn pause(
 pub(super) async fn get(tx: &Transaction<'_>, project: &str, rid: &str) -> Result<Value, Failure> {
     let row = tx.query_opt(
         "SELECT jsonb_build_object('state',state,'run_id',id,'error_code',error_code,
+         'model',(SELECT model FROM profile WHERE id=r.profile_id),
+         'provider',(SELECT payload_json FROM event WHERE run_id=r.id AND kind='run.provider' ORDER BY seq DESC LIMIT 1),
          'prompt',prompt,'profile_id',profile_id,'max_output_tokens',max_output_tokens,
          'last_seq',coalesce((SELECT max(seq) FROM event WHERE run_id=r.id),0),
          'input_bytes',octet_length(coalesce(input_snapshot,'')),'output_bytes',octet_length(output),
