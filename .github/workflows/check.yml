@@ -1,5 +1,5 @@
 name: Check
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
@@ -40,4 +40,10 @@ jobs:
           python -B scripts/check_budget.py
           python -B scripts/check_gateway.py
           python docs/v0.1.0/check.py --postgres
-      - run: pnpm desktop build --debug --no-bundle
+      - if: github.event_name != 'workflow_dispatch'
+        run: pnpm desktop build --debug --no-bundle
+      - if: github.event_name == 'workflow_dispatch'
+        name: Collect release hashes and Core version
+        run: |
+          pnpm desktop build --no-bundle
+          python scripts/check_candidate.py

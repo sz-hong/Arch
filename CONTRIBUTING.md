@@ -139,6 +139,14 @@ print(send("run.read", project_id=project, run_id=run, field="output", offset=0)
 
 Linux 離線測試沿用 02 的 PostgreSQL 環境，另需 dbus-run-session、gnome-keyring-daemon、openssl 和 Python pexpect。使用非 root 帳號執行 `cargo build --locked -p arch-core` 與 `python3 -B scripts/check_gateway.py`。腳本使用臨時 HOME、獨立 D-Bus、測試憑證庫和僅監聽回環的 HTTPS 伺服器，不需 API 帳號。建置 Studio 後，加上 `--studio` 可用 Playwright、Chromium 和測試用 CLI 橋接驗證外送與結算。
 
+## 07 候選版驗收
+
+從乾淨的程式版本執行 `pnpm desktop build --no-bundle`，成功後以 Python 3.11 以上執行 `python3 -B scripts/check_candidate.py`。清單包含當前 Git 提交、Core 協議探測及 Release 主程式與 Studio 靜態檔的 SHA-256。此命令不編譯，請勿沿用其他提交的 target 或 dist。手動觸發 Check 工作流程會在三個平台各自建置並列印清單，沒有自動發布或簽章。
+
+Linux 使用 02 到 06 的測試環境與 Chromium，執行 `python3 -B scripts/check_candidate.py --linux-suite > target/candidate.json`。腳本會重新驗證雜湊，並在儲存、模擬任務、預算、HTTPS、Studio 與量測任一檢查出錯時以非零結束。使用已完成的報告前請先確認命令成功。報告只證明列出的案例，不包含原生桌面操作、外部供應商或 Owner 核准。
+
+可單獨執行 `ARCH_TEST_BUILD=release python3 -B scripts/measure_core.py` 量測三間臨時測試公司的單一總經理流程。一次只啟動一間。須能讀取自己啟動的程序在 /proc 下的 smaps_rollup。數值分列 Core、受管 PostgreSQL 與同時取樣的合計 PSS。每個狀態列出三輪中位數的中位數及所有取樣的最高值。採樣間隔約 100 毫秒加讀取時間，未捕捉的瞬間峰值可能更高。此量測不推估多 Agent、Studio 或 GPU 的使用量。
+
 ## 交付方式
 
 每個變更說明使用情境、影響模組、資料或協議相容性、驗證結果與剩餘風險。可從 Bug 或原型直接開始，無須固定採用 SDD 或 TDD。跨邊界變更同步更新相關文件、範例和檢查。資料遷移另附還原方式。提交前檢查差異，保留他人未完成工作。正式發布由 Owner 核准。

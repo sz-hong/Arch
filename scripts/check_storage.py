@@ -10,10 +10,13 @@ import time
 
 import psycopg
 
-CORE = Path(__file__).resolve().parents[1] / "target/debug/arch-core"
+BUILD = os.environ.get("ARCH_TEST_BUILD", "debug")
+if BUILD not in ("debug", "release"):
+    raise SystemExit("ARCH_TEST_BUILD must be debug or release")
+CORE = Path(__file__).resolve().parents[1] / "target" / BUILD / "arch-core"
 
 
-def check(home, scenario=None):
+def check(home, scenario=None, *, started=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
     env.update(HOME=str(home), XDG_DATA_HOME=str(home / "data"))
     root = home / "data/Arch"
@@ -47,6 +50,8 @@ def check(home, scenario=None):
     child = None
     try:
         child = start()
+        if started:
+            started(child.pid, int((data / "postmaster.pid").read_text().splitlines()[0]))
         if scenario:
             def restart(clean=False):
                 nonlocal child
@@ -115,11 +120,27 @@ def check(home, scenario=None):
             pg = dict(env, PGUSER=args["user"], PGHOST=args["host"], PGPORT="5432", PGPASSWORD=password)
             dump = home / "snapshot.dump"
             subprocess.run([binary / "pg_dump", "-Fc", "-f", dump, "postgres"], env=pg, check=True)
+            # A truncated snapshot must not leave a partially usable destination.
+            damaged = home / "truncated.dump"
+            content = dump.read_bytes()
+            damaged.write_bytes(content[:len(content) // 2])
+            db.execute("CREATE DATABASE rejected TEMPLATE template0")
+            restore = [binary / "pg_restore", "--no-owner", "--no-privileges", "--exit-on-error", "-1"]
+            bad = subprocess.run([*restore, "-d", "rejected", damaged], env=pg, capture_output=True)
+            assert bad.returncode != 0
+            with psycopg.connect(**{**args, "dbname": "rejected"}) as rejected:
+                assert rejected.execute("SELECT to_regclass('public.company')").fetchone() == (None,)
+            assert db.execute("SELECT company_uuid FROM company").fetchone() == (uuid,)
             db.execute("CREATE DATABASE restored TEMPLATE template0")
-            subprocess.run([binary / "pg_restore", "-1", "-d", "restored", dump], env=pg, check=True)
+            subprocess.run([*restore, "-d", "restored", dump], env=pg, check=True)
             with psycopg.connect(**{**args, "dbname": "restored"}) as restored:
                 assert restored.execute("SELECT company_uuid FROM company").fetchone()[0] == uuid
                 assert restored.execute("SELECT count(*) FROM receipt").fetchone()[0] == 4
+                assert restored.execute("SELECT paused FROM company").fetchone() == (1,)
+                assert restored.execute("SELECT last_seq FROM event_counter").fetchone() == (4,)
+                assert restored.execute("SELECT max(seq) FROM event").fetchone() == (4,)
+                assert restored.execute("SELECT count(*) FROM project").fetchone() == (2,)
+                assert restored.execute("SELECT prompt FROM run WHERE id='r'").fetchone() == ("測試",)
                 assert restored.execute("""SELECT held,sum(reserved) FROM budget JOIN run USING(period)
                     JOIN usage ON usage.run_id=run.id WHERE status='pending' GROUP BY held""").fetchone() == (7, 7)
                 assert restored.execute("SELECT name FROM project WHERE archived_at IS NOT NULL").fetchone()[0] == "秘密甲"
