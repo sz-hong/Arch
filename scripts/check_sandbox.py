@@ -110,6 +110,33 @@ def exercise(home, request, cli, restart):
     # proves it reached open. No production sleep hooks or timing guesses.
     blocked = threading.Event()
     signal.signal(signal.SIGIO, lambda *_: blocked.set())
+    # A second dependency is needed even when dispatching the file tool.
+    skill = request("skill", "skill.install", markdown=(
+        "---\nname: review\ndescription: 測試\nallowed-tools: workspace.file.read cost.quote\n---\nRead and quote."
+    ))["skill_id"]
+    for case in ("dependency", "unbind", "disable"):
+        dep = request("dep-"+case, "tool.grant", **scope, capability="cost.quote",
+                      version="1.0.0", ttl_seconds=300)["grant_id"]
+        binding = request("bind-"+case, "skill.bind", **scope, skill_id=skill,
+                          grant_ids=[dep, g["grant_id"]], ttl_seconds=300)["binding_id"]
+        params = dict(**spec, skill_binding_id=binding, grant_id=g["grant_id"], args={"max_bytes": 1024})
+        blocked.clear()
+        with target.open("r+b") as f, ThreadPoolExecutor(max_workers=1) as pool:
+            fcntl.fcntl(f, fcntl.F_SETLEASE, fcntl.F_WRLCK)
+            pending = pool.submit(request, "run-"+case, "tool.invoke", "worker_interrupted", **params)
+            assert blocked.wait(1)
+            if case == "dependency":
+                request("drop-dep", "tool.revoke", **scope, grant_id=dep)
+            elif case == "unbind":
+                request("unbind", "skill.unbind", **scope, binding_id=binding)
+            else:
+                request("disable", "skill.disable", skill_id=skill)
+            pending.result(timeout=3)
+            assert not workers()
+        request("retry-"+case, "tool.invoke", "skill_denied", **params)
+    history = request("audit-skill", "skill.history", skill_id=skill)["items"]
+    assert sum(e["event"] == "tool.interrupted" for e in history) == 3
+
     for action in ("timeout", "expiry", "pause", "revoke"):
         key = "stall-" + action
         expected = {"timeout": "worker_timeout", "expiry": "tool_denied"}.get(action, "worker_interrupted")

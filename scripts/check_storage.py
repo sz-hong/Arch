@@ -23,8 +23,8 @@ def check(home, scenario=None, *, started=None):
     data = root / "postgres"
     binary = Path(env.get("ARCH_PG_BIN", ""))
 
-    def cli(option, **kwargs):
-        return subprocess.run([CORE, option], env=env, capture_output=True,
+    def cli(option, *args, **kwargs):
+        return subprocess.run([CORE, option, *args], env=env, capture_output=True,
                               text=True, timeout=25, **kwargs)
 
     def start():

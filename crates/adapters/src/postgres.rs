@@ -10,6 +10,7 @@ mod metrics;
 mod profiles;
 mod remote;
 mod runs;
+mod skills;
 mod tools;
 mod worker;
 use tokio::sync::Mutex;
@@ -116,6 +117,9 @@ impl Store {
         tx.batch_execute(include_str!("tools.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("skills.sql"))
+            .await
+            .map_err(io::Error::other)?;
         let mismatch = tx.query_one(
             "SELECT EXISTS(SELECT 1 FROM budget b LEFT JOIN (
                 SELECT period,sum(reserved) FILTER(WHERE status IN ('held','pending')) AS held,
@@ -170,6 +174,19 @@ impl Store {
         let tx = client.transaction().await?;
         let Some(kind) = op.event() else {
             let result = match op {
+                Operation::SkillCatalog { query, cursor } => {
+                    skills::list(&tx, None, query, cursor).await?
+                }
+                Operation::SkillList {
+                    project_id,
+                    session_id,
+                    query,
+                    cursor,
+                } => skills::list(&tx, Some((&project_id, &session_id)), query, cursor).await?,
+                Operation::SkillHistory {
+                    skill_id,
+                    before_seq,
+                } => skills::history(&tx, &skill_id, before_seq).await?,
                 Operation::ToolList {
                     project_id,
                     session_id,
@@ -254,11 +271,82 @@ impl Store {
                 }
             };
         }
+        if let Operation::SkillLoad {
+            project_id,
+            session_id,
+            binding_id,
+            max_bytes,
+        } = op
+        {
+            // Recheck a prior load, never serialize its body into receipts or audit.
+            if let Some(code) = previous.as_ref().and_then(|data| data["error"].as_str()) {
+                return Err(Failure::Rejected(match code {
+                    "integrity_error" => "integrity_error",
+                    "output_limit" => "output_limit",
+                    "invalid_request" => "invalid_request",
+                    "sandbox_unavailable" => "sandbox_unavailable",
+                    _ => "skill_denied",
+                }));
+            }
+            let (mut metadata, body) = match skills::load(
+                &tx,
+                &project_id,
+                &session_id,
+                &binding_id,
+                max_bytes,
+            )
+            .await
+            {
+                Ok(data) => data,
+                Err(Failure::Rejected(code)) if previous.is_none() => {
+                    if let Some(skill_id) =
+                        skills::audit_scope(&tx, &project_id, &session_id, &binding_id).await?
+                    {
+                        let data = json!({"project_id":project_id,"session_id":session_id,"skill_id":skill_id,
+                            "binding_id":binding_id,"error":code});
+                        tx.execute(
+                            "INSERT INTO receipt VALUES ($1,$2,$3,now())",
+                            &[&id, &hash, &data],
+                        )
+                        .await?;
+                        tx.query_one("SELECT append_event('skill.denied',$1)", &[&data])
+                            .await?;
+                        tx.commit().await?;
+                    }
+                    return Err(Failure::Rejected(code));
+                }
+                Err(error) => return Err(error),
+            };
+            if let Some(prior) = previous {
+                if prior != metadata {
+                    return Err(Failure::Rejected("integrity_error"));
+                }
+            } else {
+                tx.execute(
+                    "INSERT INTO receipt VALUES ($1,$2,$3,now())",
+                    &[&id, &hash, &metadata],
+                )
+                .await?;
+                tx.query_one("SELECT append_event($1,$2)", &[&kind, &metadata])
+                    .await?;
+            }
+            tx.commit().await?;
+            metadata["body"] = json!(body);
+            return Ok(metadata);
+        }
         if let Some(receipt) = previous {
             return Ok(receipt);
         }
         let pause = matches!(op, Operation::Pause { .. });
         let result = match op {
+            Operation::SkillInstall { markdown } => skills::install(&tx, &markdown).await?,
+            Operation::SkillDisable { skill_id } => skills::disable(&tx, &skill_id).await?,
+            Operation::SkillBind(b) => skills::bind(&tx, b).await?,
+            Operation::SkillUnbind {
+                project_id,
+                session_id,
+                binding_id,
+            } => skills::unbind(&tx, &project_id, &session_id, &binding_id).await?,
             Operation::ToolGrant(grant) => tools::grant(&tx, grant).await?,
             Operation::ToolRevoke {
                 project_id,
@@ -382,7 +470,7 @@ impl Store {
             &[&id, &hash, &result],
         )
         .await?;
-        if matches!(kind, "tool.granted" | "tool.revoked") {
+        if kind.starts_with("skill.") || matches!(kind, "tool.granted" | "tool.revoked") {
             tx.query_one("SELECT append_event($1,$2)", &[&kind, &result])
                 .await?;
         } else if !matches!(kind, "system.paused" | "system.resumed" | "usage.resolved") {
@@ -397,9 +485,23 @@ impl Store {
                 tx.execute("UPDATE tool_pending SET cancelled=true", &[])
                     .await?
             }
+            "skill.disabled" => {
+                tx.execute(
+                    "UPDATE tool_pending SET cancelled=true WHERE record->>'skill_id'=$1",
+                    &[&result["skill_id"].as_str().unwrap()],
+                ).await?
+            }
+            "skill.unbound" => {
+                tx.execute(
+                    "UPDATE tool_pending SET cancelled=true WHERE record->>'skill_binding_id'=$1",
+                    &[&result["binding_id"].as_str().unwrap()],
+                ).await?
+            }
             "tool.revoked" => {
                 tx.execute(
-                    "UPDATE tool_pending SET cancelled=true WHERE record->>'grant_id'=$1",
+                    "UPDATE tool_pending SET cancelled=true WHERE record->>'grant_id'=$1
+                      OR EXISTS(SELECT 1 FROM skill_binding b WHERE b.binding_id=record->>'skill_binding_id'
+                          AND $1=ANY(b.grant_ids))",
                     &[&result["grant_id"].as_str().unwrap()],
                 )
                 .await?

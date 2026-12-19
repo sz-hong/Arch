@@ -1,12 +1,12 @@
 //! Local tools commit in one transaction. File I/O runs between claim and settlement.
-use super::{Failure, Store, budget, sha256};
+use super::{Failure, Store, budget, sha256, skills};
 use crate::sandbox;
 use Failure::Rejected;
 use arch_runtime::tools::{Args, Call, Capability, Grant, MAX_BYTES, Output, VERSION};
 use serde_json::{Value, json};
 use tokio_postgres::Transaction;
 
-fn contract(capability: Capability) -> String {
+pub(super) fn contract(capability: Capability) -> String {
     sha256(capability.contract().as_bytes())
 }
 
@@ -126,6 +126,7 @@ pub(super) async fn history(
 }
 
 struct Authorized {
+    skill: Option<skills::Access>,
     agent: String,
     snapshot: Option<String>,
     snapshot_hash: Option<String>,
@@ -176,13 +177,31 @@ async fn authorize(tx: &Transaction<'_>, call: &Call) -> Result<Authorized, Fail
     if snapshot.as_ref().map(|s| sha256(s.as_bytes())) != snapshot_hash {
         return Err(Rejected("integrity_error"));
     }
+    let skill = match &call.skill_binding_id {
+        Some(binding) => Some(
+            skills::authorize(
+                tx,
+                &call.project_id,
+                &call.session_id,
+                binding,
+                Some(&call.grant_id),
+            )
+            .await?,
+        ),
+        None => None,
+    };
+    let mut expires = checked + std::time::Duration::from_millis(ttl as u64);
+    if let Some(access) = &skill {
+        expires = expires.min(access.expires);
+    }
     Ok(Authorized {
+        skill,
         agent: row.get(0),
         snapshot,
         snapshot_hash,
         path: row.get(4),
         file_hash: row.get(5),
-        expires: checked + std::time::Duration::from_millis(ttl as u64),
+        expires,
     })
 }
 
@@ -219,6 +238,11 @@ async fn replay(
     auth: Authorized,
     mut receipt: Value,
 ) -> Result<Outcome, Failure> {
+    if let Some(skill) = &auth.skill
+        && (receipt["skill_id"] != skill.skill_id || receipt["skill_sha256"] != skill.hash)
+    {
+        return Err(Rejected("skill_denied"));
+    }
     if receipt["agent_id"] != auth.agent || receipt["snapshot_hash"] != json!(auth.snapshot_hash) {
         return Err(Rejected("tool_denied"));
     }
@@ -318,6 +342,7 @@ impl Store {
         // A denied request never turns into a new dispatch after policy changes.
         if let Some(code) = previous.as_ref().and_then(|r| r["error"].as_str()) {
             return Err(Rejected(match code {
+                "skill_denied" => "skill_denied",
                 "paused" => "paused",
                 "output_limit" => "output_limit",
                 "busy" => "busy",
@@ -345,6 +370,11 @@ impl Store {
         let mut snapshot = None;
         let result = match authorization {
             Ok(auth) => {
+                if let Some(access) = &auth.skill {
+                    record["skill_id"] = json!(access.skill_id);
+                    record["skill_sha256"] = json!(access.hash);
+                    record["skill_binding_id"] = json!(call.skill_binding_id);
+                }
                 record["agent_id"] = json!(auth.agent);
                 record["grant_id"] = json!(call.grant_id);
                 record["contract_hash"] = json!(contract(call.capability));
@@ -369,6 +399,14 @@ impl Store {
             }
             Ok(None) => ("tool.completed", None),
             Err(Rejected(code)) => {
+                if let Some(binding) = &call.skill_binding_id
+                    && let Some(skill) =
+                        skills::audit_scope(&tx, &call.project_id, &call.session_id, binding)
+                            .await?
+                {
+                    record["skill_binding_id"] = json!(binding);
+                    record["skill_id"] = json!(skill);
+                }
                 record["error"] = json!(code);
                 ("tool.denied", Some(code))
             }
@@ -414,6 +452,12 @@ impl Store {
             Err(Rejected("worker_interrupted"))
         } else {
             authorize(&tx, call).await.and_then(|auth| {
+                if let Some(skill) = &auth.skill
+                    && (record["skill_id"] != skill.skill_id
+                        || record["skill_sha256"] != skill.hash)
+                {
+                    return Err(Rejected("skill_denied"));
+                }
                 let text = output.map_err(Rejected)?;
                 let digest = sha256(text.as_bytes());
                 if auth.agent != record["agent_id"]

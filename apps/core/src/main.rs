@@ -38,8 +38,17 @@ async fn dispatch(store: Arc<arch_adapters::Store>, value: Value) -> arch_ipc::R
     {
         return error("invalid_request");
     }
-    if req.method.starts_with("tool.") {
-        for key in ["project_id", "session_id", "grant_id", "version", "cursor"] {
+    if req.method.starts_with("tool.") || req.method.starts_with("skill.") {
+        for key in [
+            "project_id",
+            "session_id",
+            "grant_id",
+            "version",
+            "cursor",
+            "skill_id",
+            "binding_id",
+            "skill_binding_id",
+        ] {
             if let Some(Value::String(text)) = params.get(key)
                 && !arch_runtime::profile::identifier(text, 128)
             {
@@ -117,6 +126,25 @@ async fn run() -> io::Result<()> {
             } else {
                 arch_adapters::vault::remove(&account).map_err(io::Error::other)?;
                 println!("Credential removed")
+            }
+            Ok(())
+        }
+        Some("--install-skill") => {
+            let id = std::env::args().nth(2).ok_or(io::ErrorKind::InvalidInput)?;
+            let mut markdown = String::new();
+            let max = arch_runtime::skills::MAX_MARKDOWN;
+            io::stdin()
+                .take(max as u64 + 1)
+                .read_to_string(&mut markdown)?;
+            if markdown.len() > max {
+                return Err(io::ErrorKind::InvalidInput.into());
+            }
+            let request =
+                json!({"v":1,"id":id,"method":"skill.install","params":{"markdown":markdown}});
+            let reply = arch_ipc::request(&arch_ipc::directory()?, &request).await?;
+            println!("{reply}");
+            if reply.get("error").is_some() {
+                return Err(io::Error::other("skill installation rejected"));
             }
             Ok(())
         }

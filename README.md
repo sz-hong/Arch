@@ -10,6 +10,8 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 [Stage 09 隔離 Worker](docs/v0.2.0/SANDBOX.md)在 Linux x86_64 可依預授權讀取專案內一份指定雜湊的文字檔。限制讀取大小、時間和記憶體，禁止網路及子程序。其他平台停用此能力。
 
+[Stage 10 Skill 目錄](docs/v0.2.0/SKILLS.md)支援從 SKILL.md 安裝固定版本、搜尋摘要、按需讀取與撤銷綁定。可透過[報價複核範例](examples/skills/quote-review/SKILL.md)驗證工具權限與使用紀錄。
+
 ## v0.1.0 開發入口
 
 [候選版驗收紀錄](docs/v0.1.0/CANDIDATE.md)彙整 Linux 實測數據、三平台待驗項目及回復步驟。v0.1.0 尚未發布。

@@ -16,6 +16,12 @@ pub enum Capability {
 }
 
 impl Capability {
+    pub fn from_name(name: &str) -> Option<Self> {
+        [Self::Read, Self::FileRead, Self::Quote]
+            .into_iter()
+            .find(|cap| cap.name() == name)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Quote => "cost.quote",
@@ -91,6 +97,8 @@ impl Grant {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Call {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_binding_id: Option<String>,
     pub project_id: String,
     pub session_id: String,
     pub grant_id: String,

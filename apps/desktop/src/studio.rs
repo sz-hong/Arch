@@ -92,6 +92,14 @@ fn restrict_studio_commands() {
     assert!(!allowed("system.shutdown", &json!({})));
     assert!(!allowed("profile.get", &json!({})));
     for method in [
+        "skill.install",
+        "skill.catalog",
+        "skill.bind",
+        "skill.list",
+        "skill.load",
+        "skill.unbind",
+        "skill.disable",
+        "skill.history",
         "tool.grant",
         "tool.invoke",
         "tool.list",

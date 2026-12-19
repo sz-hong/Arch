@@ -2,6 +2,7 @@
 pub mod profile;
 pub mod resources;
 pub mod scheduler;
+pub mod skills;
 pub mod tools;
 pub use arch_domain::{MAX_MONEY, ServiceState, quote};
 
@@ -23,6 +24,42 @@ fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D:
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "skill.install")]
+    SkillInstall { markdown: String },
+    #[serde(rename = "skill.catalog")]
+    SkillCatalog {
+        query: Option<String>,
+        cursor: Option<String>,
+    },
+    #[serde(rename = "skill.disable")]
+    SkillDisable { skill_id: String },
+    #[serde(rename = "skill.bind")]
+    SkillBind(skills::Binding),
+    #[serde(rename = "skill.unbind")]
+    SkillUnbind {
+        project_id: String,
+        session_id: String,
+        binding_id: String,
+    },
+    #[serde(rename = "skill.list")]
+    SkillList {
+        project_id: String,
+        session_id: String,
+        query: Option<String>,
+        cursor: Option<String>,
+    },
+    #[serde(rename = "skill.load")]
+    SkillLoad {
+        project_id: String,
+        session_id: String,
+        binding_id: String,
+        max_bytes: usize,
+    },
+    #[serde(rename = "skill.history")]
+    SkillHistory {
+        skill_id: String,
+        before_seq: Option<i64>,
+    },
     #[serde(rename = "tool.grant")]
     ToolGrant(tools::Grant),
     #[serde(rename = "tool.revoke")]
@@ -170,6 +207,11 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::SkillInstall { .. } => Some("skill.installed"),
+            Self::SkillBind(_) => Some("skill.bound"),
+            Self::SkillUnbind { .. } => Some("skill.unbound"),
+            Self::SkillDisable { .. } => Some("skill.disabled"),
+            Self::SkillLoad { .. } => Some("skill.loaded"),
             Self::ToolGrant(_) => Some("tool.granted"),
             Self::ToolRevoke { .. } => Some("tool.revoked"),
             Self::ToolInvoke(_) => Some("tool.completed"),
