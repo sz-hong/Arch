@@ -1,6 +1,6 @@
 # v0.1.0 驗收矩陣
 
-[手冊首頁](README.md) · [工作拆解](ROADMAP.md)
+[手冊首頁](README.md) · [工作拆解](ROADMAP.md) · [候選版實測與回復程序](CANDIDATE.md)
 
 下表為預期行為。Linux 原生 Core 的 [03 整合檢查](../../scripts/check_runtime.py)涵蓋 A03、A04 的模擬流程與部分 A02、A05。以 running 事件核對派送次數。[04 瀏覽器測試](../../scripts/check_studio.py)涵蓋離線示範的草稿隔離、任務操作與窄視窗。[05 整合檢查](../../scripts/check_budget.py)涵蓋 A06 與部分 A07，使用兩條本機 IPC 連線、合成費率、手動凍結檢查點、取消、重啟及超額入帳。PostgreSQL 雙連線競爭另由 check.py --postgres 驗證。自動高負載與降溫使用 Rust 合成讀值測試。瀏覽器測試另涵蓋 GPU 無讀值、排隊與手動對帳。原生桌面、實體 GPU 與真實端點驗收另計。使用空白設定、兩個合成專案、固定模擬串流與可記錄請求次數的測試端點。付費整合另使用明確授權的測試額度。
 
