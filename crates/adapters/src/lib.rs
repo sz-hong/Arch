@@ -9,6 +9,7 @@ impl ServiceControl for Offline {
     }
 }
 
+pub mod mcp;
 mod postgres;
 pub use postgres::Store;
 mod gateway;

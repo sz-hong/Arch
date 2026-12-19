@@ -6,6 +6,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 mod budget;
+mod mcp;
 mod metrics;
 mod profiles;
 mod remote;
@@ -120,6 +121,9 @@ impl Store {
         tx.batch_execute(include_str!("skills.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("mcp.sql"))
+            .await
+            .map_err(io::Error::other)?;
         let mismatch = tx.query_one(
             "SELECT EXISTS(SELECT 1 FROM budget b LEFT JOIN (
                 SELECT period,sum(reserved) FILTER(WHERE status IN ('held','pending')) AS held,
@@ -174,6 +178,12 @@ impl Store {
         let tx = client.transaction().await?;
         let Some(kind) = op.event() else {
             let result = match op {
+                Operation::McpList {
+                    project_id,
+                    session_id,
+                    cursor,
+                } => mcp::list(&tx, &project_id, &session_id, cursor).await?,
+                Operation::McpDescribe { mcp_id } => mcp::describe(&tx, &mcp_id).await?,
                 Operation::SkillCatalog { query, cursor } => {
                     skills::list(&tx, None, query, cursor).await?
                 }
@@ -339,6 +349,12 @@ impl Store {
         }
         let pause = matches!(op, Operation::Pause { .. });
         let result = match op {
+            Operation::McpRegister(r) => mcp::register(&tx, r).await?,
+            Operation::McpDisable {
+                project_id,
+                session_id,
+                mcp_id,
+            } => mcp::disable(&tx, &project_id, &session_id, &mcp_id).await?,
             Operation::SkillInstall { markdown } => skills::install(&tx, &markdown).await?,
             Operation::SkillDisable { skill_id } => skills::disable(&tx, &skill_id).await?,
             Operation::SkillBind(b) => skills::bind(&tx, b).await?,
@@ -470,7 +486,7 @@ impl Store {
             &[&id, &hash, &result],
         )
         .await?;
-        if kind.starts_with("skill.") || matches!(kind, "tool.granted" | "tool.revoked") {
+        if kind.starts_with("skill.") || kind.starts_with("tool.") {
             tx.query_one("SELECT append_event($1,$2)", &[&kind, &result])
                 .await?;
         } else if !matches!(kind, "system.paused" | "system.resumed" | "usage.resolved") {
@@ -484,6 +500,10 @@ impl Store {
             "system.paused" | "limits.changed" => {
                 tx.execute("UPDATE tool_pending SET cancelled=true", &[])
                     .await?
+            }
+            "tool.mcp.disabled" => {
+                tx.execute("UPDATE tool_pending SET cancelled=true WHERE record->>'mcp_id'=$1",
+                    &[&result["mcp_id"].as_str().unwrap()]).await?
             }
             "skill.disabled" => {
                 tx.execute(

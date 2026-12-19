@@ -7,6 +7,7 @@ use std::{
 };
 mod cluster;
 mod events;
+mod mcp;
 
 async fn dispatch(store: Arc<arch_adapters::Store>, value: Value) -> arch_ipc::Response {
     let id = value
@@ -38,7 +39,10 @@ async fn dispatch(store: Arc<arch_adapters::Store>, value: Value) -> arch_ipc::R
     {
         return error("invalid_request");
     }
-    if req.method.starts_with("tool.") || req.method.starts_with("skill.") {
+    if req.method.starts_with("mcp.")
+        || req.method.starts_with("tool.")
+        || req.method.starts_with("skill.")
+    {
         for key in [
             "project_id",
             "session_id",
@@ -48,6 +52,9 @@ async fn dispatch(store: Arc<arch_adapters::Store>, value: Value) -> arch_ipc::R
             "skill_id",
             "binding_id",
             "skill_binding_id",
+            "mcp_id",
+            "mcp_client_id",
+            "mcp_server_id",
         ] {
             if let Some(Value::String(text)) = params.get(key)
                 && !arch_runtime::profile::identifier(text, 128)
@@ -55,7 +62,9 @@ async fn dispatch(store: Arc<arch_adapters::Store>, value: Value) -> arch_ipc::R
                 return error("invalid_request");
             }
         }
-        if params.get("capability").is_some_and(|v| !v.is_string())
+        if ["capability", "mcp_client_id", "mcp_server_id"]
+            .iter()
+            .any(|key| params.get(*key).is_some_and(|v| !v.is_string()))
             || (req.method == "tool.invoke" && !req.params["args"].is_object())
         {
             return error("invalid_request");
@@ -91,8 +100,15 @@ async fn dispatch(store: Arc<arch_adapters::Store>, value: Value) -> arch_ipc::R
 }
 
 fn main() -> io::Result<()> {
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--sandbox-read")) {
-        arch_adapters::sandbox::worker();
+    match std::env::args_os()
+        .nth(1)
+        .as_deref()
+        .and_then(|v| v.to_str())
+    {
+        Some("--mcp-quote") => arch_adapters::sandbox::mcp_worker(|| mcp::worker(false).is_ok()),
+        Some("--mcp-check") => arch_adapters::sandbox::mcp_worker(|| mcp::worker(true).is_ok()),
+        Some("--sandbox-read") => arch_adapters::sandbox::worker(),
+        _ => {}
     }
     run()
 }
@@ -147,6 +163,9 @@ async fn run() -> io::Result<()> {
                 return Err(io::Error::other("skill installation rejected"));
             }
             Ok(())
+        }
+        Some("--mcp-serve") => {
+            mcp::serve(std::env::args().nth(2).ok_or(io::ErrorKind::InvalidInput)?).await
         }
         Some("--serve") => {
             let dir = arch_ipc::directory()?;
@@ -210,7 +229,7 @@ async fn run() -> io::Result<()> {
         }
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "use --bind-key ID, --forget-key ID, --serve, --request, --watch, --serve-probe, --connect, --stop, --probe or --stdio-once",
+            "use --mcp-serve ID, --bind-key ID, --forget-key ID, --serve, --request, --watch, --serve-probe, --connect, --stop, --probe or --stdio-once",
         )),
     }
 }

@@ -1,4 +1,5 @@
 //! Ports are owned by the application, implemented in adapters.
+pub mod mcp;
 pub mod profile;
 pub mod resources;
 pub mod scheduler;
@@ -24,6 +25,22 @@ fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D:
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "mcp.register")]
+    McpRegister(mcp::Registration),
+    #[serde(rename = "mcp.disable")]
+    McpDisable {
+        project_id: String,
+        session_id: String,
+        mcp_id: String,
+    },
+    #[serde(rename = "mcp.list")]
+    McpList {
+        project_id: String,
+        session_id: String,
+        cursor: Option<String>,
+    },
+    #[serde(rename = "mcp.describe")]
+    McpDescribe { mcp_id: String },
     #[serde(rename = "skill.install")]
     SkillInstall { markdown: String },
     #[serde(rename = "skill.catalog")]
@@ -207,6 +224,8 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::McpRegister(_) => Some("tool.mcp.registered"),
+            Self::McpDisable { .. } => Some("tool.mcp.disabled"),
             Self::SkillInstall { .. } => Some("skill.installed"),
             Self::SkillBind(_) => Some("skill.bound"),
             Self::SkillUnbind { .. } => Some("skill.unbound"),

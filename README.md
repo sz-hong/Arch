@@ -12,6 +12,8 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 [Stage 10 Skill 目錄](docs/v0.2.0/SKILLS.md)支援從 SKILL.md 安裝固定版本、搜尋摘要、按需讀取與撤銷綁定。可透過[報價複核範例](examples/skills/quote-review/SKILL.md)驗證工具權限與使用紀錄。
 
+[Stage 11 本機 MCP](docs/v0.2.0/MCP.md)支援獨立授權的 Client 和 stdio Server。Linux x86_64 已驗證內建 stdio 試算與本機 HTTP 測試服務，限 `cost.quote`。
+
 ## v0.1.0 開發入口
 
 [候選版驗收紀錄](docs/v0.1.0/CANDIDATE.md)彙整 Linux 實測數據、三平台待驗項目及回復步驟。v0.1.0 尚未發布。

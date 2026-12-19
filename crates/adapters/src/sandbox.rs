@@ -5,7 +5,26 @@ use tokio::sync::watch;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod linux;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub use linux::{read, worker};
+pub use linux::{mcp_worker, read, worker};
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod connector;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub use connector::quote;
+
+#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+pub fn mcp_worker(_: fn() -> bool) -> ! {
+    std::process::exit(70)
+}
+
+#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+pub async fn quote(
+    _: arch_runtime::mcp::Channel,
+    _: &arch_runtime::tools::Args,
+    _: watch::Receiver<()>,
+    _: tokio::time::Instant,
+) -> Result<i64, &'static str> {
+    Err("sandbox_unavailable")
+}
 
 pub const BACKEND: &str = "linux-x86_64-seccomp-v1";
 pub const SUPPORTED: bool = cfg!(all(target_os = "linux", target_arch = "x86_64"));

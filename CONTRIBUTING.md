@@ -162,3 +162,7 @@ Linux 使用 02 到 06 的測試環境與 Chromium，執行 `python3 -B scripts/
 ## 交付方式
 
 每個變更說明使用情境、影響模組、資料或協議相容性、驗證結果與剩餘風險。可從 Bug 或原型直接開始，無須固定採用 SDD 或 TDD。跨邊界變更同步更新相關文件、範例和檢查。資料遷移另附還原方式。提交前檢查差異，保留他人未完成工作。正式發布由 Owner 核准。
+
+## 11 本機 MCP
+
+在 Linux x86_64 非 root 測試環境執行 `cargo build --locked -p arch-core` 與 `python3 -B scripts/check_mcp.py`。測試使用短暫的本機回環埠和合成資料，涵蓋兩種 Client 通道、stdio Server、介面變更、執行中撤權、稽核與收據。[操作與限制](docs/v0.2.0/MCP.md)列有可重現的 IPC 與 JSON-RPC 範例。

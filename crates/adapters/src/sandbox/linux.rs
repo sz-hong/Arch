@@ -152,7 +152,7 @@ fn pin(path: &str) -> Result<File, i32> {
     Ok(file)
 }
 
-fn restrict() -> bool {
+fn restrict(heap: bool) -> bool {
     use libc::{sock_filter as Filter, sock_fprog};
     let load = |offset| Filter {
         code: (libc::BPF_LD | libc::BPF_W | libc::BPF_ABS) as u16,
@@ -180,6 +180,13 @@ fn restrict() -> bool {
         eq(0xc000003e, 1, 0),
         ret(libc::SECCOMP_RET_KILL_PROCESS),
         load(0),
+        // Only the MCP parser needs a bounded heap. File reads retain the original filter.
+        eq(
+            if heap { libc::SYS_brk } else { libc::SYS_exit } as u32,
+            0,
+            1,
+        ),
+        allow,
         eq(libc::SYS_exit as u32, 0, 1),
         allow,
         eq(libc::SYS_exit_group as u32, 0, 1),
@@ -207,7 +214,7 @@ fn restrict() -> bool {
     }
 }
 
-fn bootstrap() -> Result<usize, i32> {
+fn setup() -> Result<(), i32> {
     let parent = std::env::args()
         .nth(2)
         .and_then(|s| s.parse::<i32>().ok())
@@ -237,6 +244,11 @@ fn bootstrap() -> Result<usize, i32> {
             }
         }
     }
+    Ok(())
+}
+
+fn bootstrap() -> Result<usize, i32> {
+    setup()?;
     let mut control = String::new();
     io::stdin()
         .take(1200)
@@ -259,14 +271,11 @@ fn bootstrap() -> Result<usize, i32> {
     Ok(max)
 }
 
-pub fn worker() -> ! {
-    let limit = bootstrap().unwrap_or_else(|code| std::process::exit(code));
-    if !restrict() {
+fn isolate(heap: bool) {
+    if !restrict(heap) {
         std::process::exit(SETUP);
     }
-    // No allocator, runtime or destructors after installing the filter.
-    // SAFETY: read/write slices stay in bounds, output is capped and _exit
-    // is used on every path. Probes must be denied before reading user data.
+    // SAFETY: all probes use fixed arguments and must fail before reading stdin.
     unsafe {
         let denied = |result: libc::c_long| {
             if result != -1 || *libc::__errno_location() != libc::EPERM {
@@ -287,6 +296,23 @@ pub fn worker() -> ! {
         ));
         denied(libc::write(0, std::ptr::null(), 0) as libc::c_long);
         denied(libc::read(1, std::ptr::null_mut(), 0) as libc::c_long);
+    }
+}
+
+pub fn mcp_worker(run: fn() -> bool) -> ! {
+    setup().unwrap_or_else(|code| std::process::exit(code));
+    isolate(true);
+    let code = if run() { 0 } else { DENIED };
+    // SAFETY: no cleanup or runtime support is needed in the isolated worker.
+    unsafe { libc::_exit(code) }
+}
+
+pub fn worker() -> ! {
+    let limit = bootstrap().unwrap_or_else(|code| std::process::exit(code));
+    isolate(false);
+    // SAFETY: read/write slices stay in bounds, output is capped and _exit
+    // is used on every path. No allocator, runtime or destructors.
+    unsafe {
         let mut buf = [0u8; MAX_BYTES + 1];
         let mut size = 0;
         loop {

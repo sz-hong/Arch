@@ -1,7 +1,8 @@
 //! Local tools commit in one transaction. File I/O runs between claim and settlement.
 use super::{Failure, Store, budget, sha256, skills};
-use crate::sandbox;
+use crate::{mcp, sandbox};
 use Failure::Rejected;
+use arch_runtime::mcp::Channel;
 use arch_runtime::tools::{Args, Call, Capability, Grant, MAX_BYTES, Output, VERSION};
 use serde_json::{Value, json};
 use tokio_postgres::Transaction;
@@ -126,6 +127,7 @@ pub(super) async fn history(
 }
 
 struct Authorized {
+    channel: Option<Channel>,
     skill: Option<skills::Access>,
     agent: String,
     snapshot: Option<String>,
@@ -195,6 +197,7 @@ async fn authorize(tx: &Transaction<'_>, call: &Call) -> Result<Authorized, Fail
         expires = expires.min(access.expires);
     }
     Ok(Authorized {
+        channel: super::mcp::authorize(tx, call).await?,
         skill,
         agent: row.get(0),
         snapshot,
@@ -209,9 +212,16 @@ pub(super) enum Outcome {
     Done(Value),
     Dispatch(Job),
 }
+enum Work {
+    File { path: String, max: usize },
+    Mcp(Channel),
+}
+enum WorkerOutput {
+    Text(String),
+    Price(i64),
+}
 pub(super) struct Job {
-    path: String,
-    max: usize,
+    work: Work,
     stop: tokio::sync::watch::Receiver<()>,
     expires: tokio::time::Instant,
 }
@@ -242,6 +252,14 @@ async fn replay(
         && (receipt["skill_id"] != skill.skill_id || receipt["skill_sha256"] != skill.hash)
     {
         return Err(Rejected("skill_denied"));
+    }
+    if let Some(channel) = auth.channel
+        && (receipt["channel"] != json!(channel)
+            || receipt["interface_sha256"] != mcp::digest()
+            || receipt["mcp_id"]
+                != json!(call.mcp_client_id.as_ref().or(call.mcp_server_id.as_ref())))
+    {
+        return Err(Rejected("mcp_denied"));
     }
     if receipt["agent_id"] != auth.agent || receipt["snapshot_hash"] != json!(auth.snapshot_hash) {
         return Err(Rejected("tool_denied"));
@@ -308,8 +326,20 @@ impl Store {
             record["sandbox"] = json!({"backend":sandbox::BACKEND,"max_bytes":max,"wall_ms":sandbox::WALL_MS,
                 "address_mib":sandbox::ADDRESS_MIB,"cpu_seconds":sandbox::CPU_SECONDS,"network":false,"children":false});
             return Ok(Some(Job {
-                path,
-                max,
+                work: Work::File { path, max },
+                stop: self.stop_tool.subscribe(),
+                expires: auth.expires,
+            }));
+        }
+        if let Some(channel) = auth.channel
+            && !channel.is_server()
+        {
+            mcp::price(&call.args).map_err(Rejected)?;
+            record["sandbox"] = json!({"backend":sandbox::BACKEND,"max_bytes":mcp::LIMIT,
+                "wall_ms":sandbox::WALL_MS,"address_mib":sandbox::ADDRESS_MIB,"cpu_seconds":sandbox::CPU_SECONDS,
+                "network":false,"children":false});
+            return Ok(Some(Job {
+                work: Work::Mcp(channel),
                 stop: self.stop_tool.subscribe(),
                 expires: auth.expires,
             }));
@@ -342,6 +372,8 @@ impl Store {
         // A denied request never turns into a new dispatch after policy changes.
         if let Some(code) = previous.as_ref().and_then(|r| r["error"].as_str()) {
             return Err(Rejected(match code {
+                "mcp_denied" => "mcp_denied",
+                "mcp_mismatch" => "mcp_mismatch",
                 "skill_denied" => "skill_denied",
                 "paused" => "paused",
                 "output_limit" => "output_limit",
@@ -375,6 +407,15 @@ impl Store {
                     record["skill_sha256"] = json!(access.hash);
                     record["skill_binding_id"] = json!(call.skill_binding_id);
                 }
+                if let Some(channel) = auth.channel {
+                    record["mcp_id"] =
+                        json!(call.mcp_client_id.as_ref().or(call.mcp_server_id.as_ref()));
+                    record["channel"] = json!(channel);
+                    record["interface_sha256"] = json!(mcp::digest());
+                    if channel.is_server() {
+                        record["destination"] = json!("mcp_stdio");
+                    }
+                }
                 record["agent_id"] = json!(auth.agent);
                 record["grant_id"] = json!(call.grant_id);
                 record["contract_hash"] = json!(contract(call.capability));
@@ -407,6 +448,18 @@ impl Store {
                     record["skill_binding_id"] = json!(binding);
                     record["skill_id"] = json!(skill);
                 }
+                if let Some(binding) = call.mcp_client_id.as_ref().or(call.mcp_server_id.as_ref())
+                    && tx
+                        .query_opt(
+                            "SELECT 1 FROM mcp_binding m JOIN tool_grant g ON g.id=m.grant_id
+                         WHERE m.id=$1 AND g.project_id=$2 AND g.session_id=$3",
+                            &[binding, &call.project_id, &call.session_id],
+                        )
+                        .await?
+                        .is_some()
+                {
+                    record["mcp_id"] = json!(binding);
+                }
                 record["error"] = json!(code);
                 ("tool.denied", Some(code))
             }
@@ -429,15 +482,21 @@ impl Store {
         call: &Call,
         job: Job,
     ) -> Result<Value, Failure> {
-        let output = sandbox::read(
-            &self.root,
-            &call.project_id,
-            &job.path,
-            job.max,
-            job.stop,
-            job.expires,
-        )
-        .await;
+        let output = match &job.work {
+            Work::File { path, max } => sandbox::read(
+                &self.root,
+                &call.project_id,
+                path,
+                *max,
+                job.stop,
+                job.expires,
+            )
+            .await
+            .map(WorkerOutput::Text),
+            Work::Mcp(channel) => sandbox::quote(*channel, &call.args, job.stop, job.expires)
+                .await
+                .map(WorkerOutput::Price),
+        };
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
         let row = tx
@@ -458,26 +517,41 @@ impl Store {
                 {
                     return Err(Rejected("skill_denied"));
                 }
-                let text = output.map_err(Rejected)?;
-                let digest = sha256(text.as_bytes());
-                if auth.agent != record["agent_id"]
-                    || auth.path.as_ref() != Some(&job.path)
-                    || auth.file_hash.as_ref() != Some(&digest)
-                    || record["file_sha256"] != digest
-                    || text.len() > job.max
-                {
+                if auth.agent != record["agent_id"] {
                     return Err(Rejected("integrity_error"));
                 }
-                Ok(text)
+                let value = output.map_err(Rejected)?;
+                match (&job.work, &value) {
+                    (Work::File { path, max }, WorkerOutput::Text(text)) => {
+                        let digest = sha256(text.as_bytes());
+                        if auth.path.as_ref() != Some(path)
+                            || auth.file_hash.as_ref() != Some(&digest)
+                            || record["file_sha256"] != digest
+                            || text.len() > *max
+                        {
+                            return Err(Rejected("integrity_error"));
+                        }
+                    }
+                    (Work::Mcp(channel), WorkerOutput::Price(n))
+                        if auth.channel == Some(*channel)
+                            && *n == mcp::price(&call.args).map_err(Rejected)? => {}
+                    _ => return Err(Rejected("integrity_error")),
+                }
+                Ok(value)
             })
         };
         let (kind, reply) = match result {
-            Ok(text) => {
+            Ok(WorkerOutput::Price(n)) => {
+                record["quoted_usd_micro"] = json!(n);
+                record["output_sha256"] = json!(sha256(n.to_string().as_bytes()));
+                ("tool.completed", Ok(None))
+            }
+            Ok(WorkerOutput::Text(text)) => {
                 tx.execute("INSERT INTO tool_file_result(grant_id,content) VALUES ($1,$2) ON CONFLICT DO NOTHING",
                     &[&call.grant_id,&text]).await?;
                 record["bytes"] = json!(text.len());
                 record["output_sha256"] = record["file_sha256"].clone();
-                ("tool.completed", Ok(text))
+                ("tool.completed", Ok(Some(text)))
             }
             Err(Rejected(code)) => {
                 record["error"] = json!(code);
@@ -493,7 +567,9 @@ impl Store {
         save(&tx, id, &record, kind).await?;
         tx.commit().await?;
         self.wake.notify_one();
-        record["text"] = json!(reply?);
+        if let Some(text) = reply? {
+            record["text"] = json!(text);
+        }
         Ok(record)
     }
 }

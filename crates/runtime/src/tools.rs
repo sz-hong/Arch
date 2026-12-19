@@ -98,6 +98,10 @@ impl Grant {
 #[serde(deny_unknown_fields)]
 pub struct Call {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_client_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_server_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill_binding_id: Option<String>,
     pub project_id: String,
     pub session_id: String,
