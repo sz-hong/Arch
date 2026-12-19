@@ -165,7 +165,14 @@ pub(super) async fn bind(tx: &Transaction<'_>, b: Binding) -> Result<Value, Fail
     Ok(result.get(0))
 }
 
+pub(super) enum Purpose<'a> {
+    Describe,
+    Load,
+    Tool(&'a str),
+}
+
 pub(super) struct Access {
+    pub description: String,
     pub skill_id: String,
     pub hash: String,
     pub expires: tokio::time::Instant,
@@ -179,7 +186,7 @@ pub(super) async fn authorize(
     project: &str,
     session: &str,
     binding: &str,
-    grant: Option<&str>,
+    purpose: Purpose<'_>,
 ) -> Result<Access, Failure> {
     let checked = tokio::time::Instant::now();
     let row=tx.query_opt(
@@ -194,7 +201,9 @@ pub(super) async fn authorize(
            AND p.archived_at IS NULL AND c.paused=0 FOR SHARE OF b,v,p,c",
         &[&project,&session,&binding]).await?.ok_or(Rejected("skill_denied"))?;
     let ids: Vec<String> = row.get("grant_ids");
-    if grant.is_some_and(|g| !ids.iter().any(|id| id == g)) {
+    if let Purpose::Tool(g) = purpose
+        && !ids.iter().any(|id| id == g)
+    {
         return Err(Rejected("skill_denied"));
     }
     let doc = verified(&row)?;
@@ -209,12 +218,17 @@ pub(super) async fn authorize(
         return Err(Rejected("skill_denied"));
     }
     Ok(Access {
+        description: if matches!(purpose, Purpose::Describe) {
+            doc.description.to_owned()
+        } else {
+            String::new()
+        },
         skill_id: row.get("skill_id"),
         hash: row.get("sha256"),
         agent: agent.into(),
         grants: ids,
-        // A tool checks integrity and authority but never consumes the instructions.
-        body: if grant.is_none() {
+        // Verify the original bytes, but copy instructions only for an explicit load.
+        body: if matches!(purpose, Purpose::Load) {
             doc.body.to_owned()
         } else {
             String::new()
@@ -245,7 +259,7 @@ pub(super) async fn load(
     if !(1..=skills::MAX_MARKDOWN).contains(&max) {
         return Err(Rejected("invalid_request"));
     }
-    let access = authorize(tx, project, session, binding, None).await?;
+    let access = authorize(tx, project, session, binding, Purpose::Load).await?;
     if access.body.len() > max {
         return Err(Rejected("output_limit"));
     }

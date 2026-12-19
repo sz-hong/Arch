@@ -6,6 +6,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 mod budget;
+mod context;
 mod mcp;
 mod metrics;
 mod profiles;
@@ -124,6 +125,9 @@ impl Store {
         tx.batch_execute(include_str!("mcp.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("context.sql"))
+            .await
+            .map_err(io::Error::other)?;
         let mismatch = tx.query_one(
             "SELECT EXISTS(SELECT 1 FROM budget b LEFT JOIN (
                 SELECT period,sum(reserved) FILTER(WHERE status IN ('held','pending')) AS held,
@@ -215,6 +219,7 @@ impl Store {
                 }
                 Operation::Status {} => self.status(&tx).await?,
                 Operation::Estimate {
+                    context,
                     project_id,
                     session_id,
                     profile_id,
@@ -228,11 +233,17 @@ impl Store {
                         &profile_id,
                         &prompt,
                         max_output_tokens,
+                        &context.unwrap_or_default(),
                     )
                     .await?;
-                    json!({"input_tokens":estimate.tokens,"max_output_tokens":max_output_tokens,
+                    let mut result = json!({"context":estimate.manifest,"input_tokens":estimate.tokens,"max_output_tokens":max_output_tokens,
                         "reserved_usd_micro":estimate.cost,"approval":estimate.approval,
-                        "input_bytes":estimate.text.len(),"messages":estimate.messages})
+                        "input_bytes":estimate.text.len(),"messages":estimate.messages});
+                    if estimate.approval.is_some() {
+                        result["preview"] =
+                            serde_json::from_str(&estimate.text).expect("serialized messages");
+                    }
+                    result
                 }
                 other => read(&tx, other).await?,
             };
@@ -377,6 +388,7 @@ impl Store {
             } => profiles::create(&tx, &kind, &endpoint, &model, limits).await?,
             Operation::DisableProfile { profile_id } => profiles::disable(&tx, &profile_id).await?,
             Operation::Start {
+                context,
                 approval,
                 project_id,
                 session_id,
@@ -389,7 +401,7 @@ impl Store {
                 }
                 let decision = runs::start(
                     &tx,
-                    (id, &hash, approval.as_deref()),
+                    (id, &hash, approval.as_deref(), context.as_ref()),
                     &project_id,
                     &session_id,
                     &profile_id,
@@ -572,6 +584,15 @@ async fn read(tx: &Transaction<'_>, op: Operation) -> Result<Value, Failure> {
                 .get(0));
         }
         Operation::Get { project_id, run_id } => return runs::get(tx, &project_id, &run_id).await,
+        Operation::Source {
+            project_id,
+            run_id,
+            source_run_id,
+            field,
+            offset,
+        } => {
+            return context::source(tx, &project_id, &run_id, &source_run_id, &field, offset).await;
+        }
         Operation::Read {
             project_id,
             run_id,

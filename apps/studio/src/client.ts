@@ -74,7 +74,25 @@ export interface Profile {
     price_version: string
   }
 }
+export interface ContextPlan {
+  counter: "utf8_estimate" | "mock_scalar"
+  window_tokens: number
+  input_units: number
+  before_units: number
+  output_tokens: number
+  framing_tokens: number
+  margin_tokens: number
+  remaining_tokens: number
+  kept: number
+  folded: number
+  omitted: number
+  more_history: boolean
+  local_only: boolean
+  history: { run_id: string; reason: string; sha256?: string }[]
+  attachments: { kind: string }[]
+}
 export interface Run extends Summary {
+  context?: ContextPlan | null
   model?: string
   provider?: { reported_model: string | null; price_version: string; received_done: boolean }
   prompt: string

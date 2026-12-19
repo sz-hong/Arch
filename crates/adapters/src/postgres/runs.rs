@@ -1,4 +1,4 @@
-use super::{Failure, Store, budget};
+use super::{Failure, Store, budget, context};
 use Failure::Rejected;
 use serde_json::{Value, json};
 use tokio_postgres::Transaction;
@@ -26,7 +26,12 @@ pub(super) async fn event(
 
 pub(super) async fn start(
     tx: &Transaction<'_>,
-    (id, hash, approval): (&str, &str, Option<&str>),
+    (id, hash, approval, policy): (
+        &str,
+        &str,
+        Option<&str>,
+        Option<&arch_runtime::context::Policy>,
+    ),
     project: &str,
     session: &str,
     profile: &str,
@@ -50,16 +55,29 @@ pub(super) async fn start(
         return Err(Rejected("paused"));
     }
     let period = period(tx).await?;
-    let (input, reserved) = if profile != "mock" {
-        let estimate = budget::estimate(tx, project, session, profile, prompt, limit).await?;
+    let default = arch_runtime::context::Policy::default();
+    let mut manifest = None;
+    let (input, reserved) = if profile != "mock" || policy.is_some() {
+        let estimate = budget::estimate(
+            tx,
+            project,
+            session,
+            profile,
+            prompt,
+            limit,
+            policy.unwrap_or(&default),
+        )
+        .await?;
         if approval != estimate.approval.as_deref() {
             return Err(Rejected("approval_required"));
         }
+        manifest = Some(estimate.manifest);
         let (input, cost) = (estimate.text, estimate.cost);
-        if !tx
-            .query_one("SELECT reserve_cost($1,$2)", &[&period, &cost])
-            .await?
-            .get::<_, bool>(0)
+        if profile != "mock"
+            && !tx
+                .query_one("SELECT reserve_cost($1,$2)", &[&period, &cost])
+                .await?
+                .get::<_, bool>(0)
         {
             return Err(Rejected("budget_exceeded"));
         }
@@ -74,6 +92,9 @@ pub(super) async fn start(
         &[&id,&hash,&project,&session,&profile,&period,&i64::from(limit),&prompt,&input],
     ).await?.ok_or(Rejected("busy"))?;
     let rid: String = row.get(0);
+    if let Some(manifest) = manifest {
+        context::save(tx, &rid, policy.unwrap_or(&default), &manifest, approval).await?;
+    }
     tx.execute(
         "INSERT INTO usage(run_id,reserved,status) VALUES($1,$2,'held')",
         &[&rid, &reserved],
@@ -191,6 +212,7 @@ pub(super) async fn pause(
 pub(super) async fn get(tx: &Transaction<'_>, project: &str, rid: &str) -> Result<Value, Failure> {
     let row = tx.query_opt(
         "SELECT jsonb_build_object('state',state,'run_id',id,'error_code',error_code,
+         'context',(SELECT manifest FROM run_context WHERE run_id=r.id),
          'model',(SELECT model FROM profile WHERE id=r.profile_id),
          'provider',(SELECT payload_json FROM event WHERE run_id=r.id AND kind='run.provider' ORDER BY seq DESC LIMIT 1),
          'prompt',prompt,'profile_id',profile_id,'max_output_tokens',max_output_tokens,
@@ -218,6 +240,13 @@ pub(super) async fn read(
         &[&project,&rid,&field],
     ).await?.ok_or(Rejected("not_found"))?;
     let text: &str = row.get(0);
+    if field == "input_snapshot" {
+        context::validate(tx, rid, text).await?;
+    }
+    page(text, offset)
+}
+
+pub(super) fn page(text: &str, offset: usize) -> Result<Value, Failure> {
     if !text.is_char_boundary(offset) {
         return Err(Rejected("invalid_request"));
     }

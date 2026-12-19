@@ -166,3 +166,7 @@ Linux 使用 02 到 06 的測試環境與 Chromium，執行 `python3 -B scripts/
 ## 11 本機 MCP
 
 在 Linux x86_64 非 root 測試環境執行 `cargo build --locked -p arch-core` 與 `python3 -B scripts/check_mcp.py`。測試使用短暫的本機回環埠和合成資料，涵蓋兩種 Client 通道、stdio Server、介面變更、執行中撤權、稽核與收據。[操作與限制](docs/v0.2.0/MCP.md)列有可重現的 IPC 與 JSON-RPC 範例。
+
+## 12 動態上下文
+
+沿用 Linux 非 root 環境，建置 Core 和 Studio 後執行 `python3 -B scripts/check_context.py`、`python3 -B scripts/check_gateway.py` 及 `python3 -B scripts/check_gateway.py --studio`。前者驗證真實 Core 的 8K 視窗、回查、授權及隔離，後兩者以本機 HTTPS 模擬器比對預覽與送出的訊息。參閱[操作文件](docs/v0.2.0/CONTEXT.md)。

@@ -36,6 +36,7 @@ import {
   read,
   watch,
   type Control,
+  type ContextPlan,
   type Page,
   type Profile,
   type Run,
@@ -84,6 +85,11 @@ const labels = {
   interrupted: "已中斷",
 }
 const errors: Record<string, string> = {
+  context_limit: "必要內容超出視窗，請縮短輸入或降低輸出上限。",
+  context_denied: "上下文來源未獲授權。",
+  sensitive_input: "可能含憑證，已停止外送。",
+  skill_denied: "Skill 的授權已失效。",
+  mcp_denied: "MCP 的授權已失效。",
   auth_failed: "供應商拒絕驗證，請檢查憑證與權限。",
   rate_limited: "已達供應商速率限制，請稍後再試。",
   credential_missing: "尚未綁定金鑰，請至模型設定查看指令。",
@@ -209,6 +215,110 @@ function Timeline({ events, full }: { events: RunEvent[]; full: boolean }) {
     </div>
   )
 }
+function WindowBudget({ plan }: { plan: ContextPlan }) {
+  const reserve = plan.framing_tokens + plan.margin_tokens
+  return (
+    <div className="contextBudget">
+      <strong>{plan.counter === "utf8_estimate" ? "視窗估算（依 UTF-8）" : "模擬視窗"}</strong>
+      <span>
+        尚餘 {number(plan.remaining_tokens)} / {number(plan.window_tokens)}
+      </span>
+      <div aria-hidden="true">
+        {[plan.input_units, plan.output_tokens, reserve].map((n, i) => (
+          <i key={i} style={{ width: (100 * n) / plan.window_tokens + "%" }} />
+        ))}
+      </div>
+      <small>
+        輸入 {number(plan.input_units)} · 輸出預留 {number(plan.output_tokens)}
+        {reserve > 0 && " · 格式與餘量 " + number(reserve)}
+      </small>
+      <small>
+        採用 {plan.kept} 輪（含折疊 {plan.folded}）· 略過 {plan.omitted} 輪
+        {plan.more_history && " · 有更早紀錄"}
+      </small>
+      {plan.before_units > plan.input_units && (
+        <small>
+          可用候選與必要輸入 {number(plan.before_units)} → {number(plan.input_units)}{" "}
+          {plan.counter === "utf8_estimate" ? "bytes" : "模擬 tokens"}
+        </small>
+      )}
+      {plan.local_only && <small>此輪限本機，後續對話不會自動帶入。</small>}
+    </div>
+  )
+}
+
+const selectionReasons: Record<string, string> = {
+  kept: "完整保留",
+  folded: "折疊重複行",
+  duplicate: "重複問答",
+  capacity: "視窗不足",
+  local_only: "僅限本機",
+  sensitive: "可能含憑證",
+  read_limit: "已達讀取上限",
+}
+
+function HistorySources({ project, run }: { project: string; run: Run }) {
+  const [source, setSource] = useState<{ id: string; text: string }>()
+  const history = run.context?.history
+  if (!history?.length) return null
+  async function open(id: string) {
+    if (source?.id === id) {
+      setSource(undefined)
+      return
+    }
+    setSource({ id, text: "讀取中…" })
+    async function load(field: "prompt" | "output") {
+      let result = "",
+        offset = 0
+      while (true) {
+        const part = await call<{ text: string; next_offset: number; eof: boolean }>("run.source", {
+          project_id: project,
+          run_id: run.run_id,
+          source_run_id: id,
+          field,
+          offset,
+        })
+        if (
+          part.next_offset !== offset + bytes(part.text) ||
+          part.next_offset > 262144 ||
+          (!part.eof && !part.text)
+        )
+          throw Error()
+        result += part.text
+        offset = part.next_offset
+        if (part.eof) return result
+      }
+    }
+    let text
+    try {
+      text = "Owner\n" + (await load("prompt")) + "\n\n總經理\n" + (await load("output"))
+    } catch {
+      text = "原文已變更或無法讀取。"
+    }
+    setSource((prev) => (prev?.id === id ? { id, text } : prev))
+  }
+  return (
+    <details className="historySources">
+      <summary>歷史取捨與原文 · {history.length} 輪</summary>
+      {history.map(({ run_id: id, reason, sha256 }) => (
+        <div key={id}>
+          <div>
+            <span>
+              {selectionReasons[reason] ?? reason} · {id.slice(0, 8)}
+            </span>
+            {sha256 && (
+              <button aria-expanded={source?.id === id} onClick={() => void open(id)}>
+                {source?.id === id ? "收合" : "查原文"}
+              </button>
+            )}
+          </div>
+          {source?.id === id && <p>{source.text}</p>}
+        </div>
+      ))}
+    </details>
+  )
+}
+
 function Snapshot({ project, run }: { project: string; run: Run }) {
   const [data, setData] = useState<{ role: string; content: string }[]>()
   const [failed, setFailed] = useState(false)
@@ -237,15 +347,25 @@ function Snapshot({ project, run }: { project: string; run: Run }) {
       <h4>
         輸入快照 <small>{number(run.input_bytes)} B</small>
       </h4>
+      {run.context && <WindowBudget plan={run.context} />}
+      <HistorySources key={run.run_id} project={project} run={run} />
       {failed
-        ? "讀取失敗"
+        ? "快照無法讀取，請檢查來源授權。"
         : !run.input_bytes
           ? "尚無快照"
           : !data
             ? "讀取中…"
             : data.map((m, i) => (
                 <article key={i}>
-                  <strong>{m.role === "system" ? "系統指令" : m.role === "user" ? "Owner" : "總經理"}</strong>
+                  <strong>
+                    {m.role === "system"
+                      ? "系統指令"
+                      : i <= (run.context?.attachments.length ?? 0)
+                        ? "本機能力說明"
+                        : m.role === "user"
+                          ? "Owner"
+                          : "總經理"}
+                  </strong>
                   <code>{m.role}</code>
                   <p>{m.content}</p>
                 </article>
@@ -294,7 +414,7 @@ function Inspector({
         {!run ? (
           <p>送出訊息後可在這裡查看執行紀錄。</p>
         ) : tab === 1 ? (
-          <Snapshot project={project} run={run} />
+          <Snapshot key={run.run_id} project={project} run={run} />
         ) : tab === 2 ? (
           <section>
             <h4>
@@ -412,7 +532,13 @@ type Props = {
   settings: () => void
   draft: string
   setDraft: (s: string) => void
-  submit: (prompt: string, limit: number, profile: string, approval?: string) => Promise<boolean>
+  submit: (
+    prompt: string,
+    limit: number,
+    profile: string,
+    approval?: string,
+    omitHistory?: boolean,
+  ) => Promise<boolean>
   offline: boolean
   failure: (e: unknown) => void
   revision: number
@@ -539,7 +665,15 @@ export function Workspace(props: Props) {
   const remote = props.profiles.find((p) => p.profile_id === profile && !p.disabled)
   const external = profile !== "mock" && profile !== "mock-metered"
   const [review, setReview] = useState("")
-  type Quote = { reserved_usd_micro: number; approval?: string; messages?: number; input_bytes?: number }
+  const [omitHistory, setOmitHistory] = useState(false)
+  type Quote = {
+    preview?: { role: string; content: string }[]
+    context?: ContextPlan
+    reserved_usd_micro: number
+    approval?: string
+    messages?: number
+    input_bytes?: number
+  }
   const [quote, setQuote] = useState<{ key: string; result?: Quote; error?: string }>()
   const max = remote?.limits.max_output_tokens ?? 8192
   const options = Array.from(new Set([...[512, 1024, 2048, 4096, 8192].filter((n) => n <= max), max]))
@@ -559,7 +693,13 @@ export function Workspace(props: Props) {
     !!draft.trim() &&
     bytes(draft) <= 65536
   const quoteKey = estimating
-    ? JSON.stringify({ ...scope, profile_id: profile, prompt: draft, max_output_tokens: limit })
+    ? JSON.stringify({
+        ...scope,
+        profile_id: profile,
+        prompt: draft,
+        max_output_tokens: limit,
+        context: external && omitHistory ? { history_turns: 0 } : undefined,
+      })
     : ""
   useEffect(() => {
     setReview("")
@@ -578,7 +718,9 @@ export function Workspace(props: Props) {
               error:
                 e instanceof Error && e.message === "context_limit"
                   ? "超出上下文限制"
-                  : "估價失敗，請重新連線",
+                  : e instanceof Error && e.message === "sensitive_input"
+                    ? "可能含憑證，請移除後再試"
+                    : "估價失敗，請重新連線",
             })
         })
     }, 300)
@@ -609,7 +751,7 @@ export function Workspace(props: Props) {
     setReview("")
     setSending(true)
     try {
-      if (await props.submit(draft, limit, profile, estimate?.approval)) {
+      if (await props.submit(draft, limit, profile, estimate?.approval, external && omitHistory)) {
         stick.current = true
         setChosen("")
         setRestart((n) => n + 1)
@@ -632,10 +774,30 @@ export function Workspace(props: Props) {
             <p>
               將送出系統訊息
               {estimate.messages && estimate.messages > 2
-                ? "、此對話最近 " + (estimate.messages - 2) / 2 + " 輪完整問答"
+                ? "、此對話選取的 " + (estimate.messages - 2) / 2 + " 輪問答"
                 : ""}
               與本次草稿，共 {estimate.input_bytes} bytes。請先移除敏感資料。
             </p>
+            {estimate.context && <WindowBudget plan={estimate.context} />}
+            {estimate.preview && (
+              <details className="sendPreview">
+                <summary>核對將送出的 {estimate.preview.length} 則訊息</summary>
+                <div>
+                  {estimate.preview.map((message, index) => (
+                    <div key={index}>
+                      <b>
+                        {message.role === "system"
+                          ? "系統指令"
+                          : message.role === "user"
+                            ? "Owner"
+                            : "總經理"}
+                      </b>
+                      <p>{message.content}</p>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
             <p>
               輸出上限 {limit} tokens · 費率 {remote.limits.price_version}
             </p>
@@ -757,6 +919,16 @@ export function Workspace(props: Props) {
             )}
           {estimating && (
             <div className="quote" role="status">
+              {external && (
+                <label className="historySwitch">
+                  <input
+                    type="checkbox"
+                    checked={omitHistory}
+                    onChange={(e) => setOmitHistory(e.target.checked)}
+                  />
+                  不帶入歷史
+                </label>
+              )}
               {blocked ? (
                 "請先核對帳目"
               ) : amount === undefined ? (

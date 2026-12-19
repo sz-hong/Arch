@@ -1,4 +1,4 @@
-use super::{Failure, Store, metrics, worker};
+use super::{Failure, Store, context, metrics};
 use Failure::Rejected;
 use arch_runtime::{MAX_MONEY, quote, resources::Pressure};
 use serde_json::{Value, json};
@@ -15,6 +15,7 @@ pub(super) fn price(profile: &str, input: i64, output: i64) -> Option<i64> {
 }
 
 pub(super) struct Estimate {
+    pub manifest: Value,
     pub text: String,
     pub cost: i64,
     pub approval: Option<String>,
@@ -28,6 +29,7 @@ pub(super) async fn estimate(
     profile: &str,
     prompt: &str,
     limit: u32,
+    policy: &arch_runtime::context::Policy,
 ) -> Result<Estimate, Failure> {
     if prompt.trim().is_empty() || prompt.len() > 65536 || !(1..=65536).contains(&limit) {
         return Err(Rejected("invalid_request"));
@@ -39,18 +41,34 @@ pub(super) async fn estimate(
     ).await?;
     let row = accessible.ok_or(Rejected("not_found"))?;
     let remote = row.get::<_, &str>(0) == "chat_completions";
-    let text = worker::snapshot(tx, project, session, prompt, limit as usize, remote)
-        .await?
-        .ok_or(Rejected("context_limit"))?;
-    let messages = serde_json::from_str::<Vec<Value>>(&text)
-        .expect("serialized messages")
-        .len();
-    let (cost, approval, tokens) = if remote {
+    let limits = if remote {
         let limits: arch_runtime::profile::Limits =
             serde_json::from_value(row.get(1)).map_err(|_| Rejected("price_unknown"))?;
         if i64::from(limit) > limits.max_output_tokens {
             return Err(Rejected("context_limit"));
         }
+        Some(limits)
+    } else {
+        None
+    };
+    let provider = limits
+        .as_ref()
+        .map(|l| (row.get::<_, &str>(3), l.context_tokens as usize));
+    let context::Plan {
+        text,
+        messages,
+        manifest,
+    } = context::build(
+        tx,
+        project,
+        session,
+        prompt,
+        limit as usize,
+        provider,
+        policy,
+    )
+    .await?;
+    let (cost, approval, tokens) = if let Some(limits) = limits {
         let cost = limits
             .reserve(limit.into())
             .ok_or(Rejected("price_unknown"))?;
@@ -61,6 +79,8 @@ pub(super) async fn estimate(
             row.get::<_, &str>(2),
             row.get::<_, &str>(3),
             limits,
+            policy,
+            manifest,
             text,
             limit,
             cost,
@@ -80,6 +100,7 @@ pub(super) async fn estimate(
         )
     };
     Ok(Estimate {
+        manifest,
         text,
         cost,
         approval,

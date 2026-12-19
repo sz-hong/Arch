@@ -1,4 +1,5 @@
 //! Ports are owned by the application, implemented in adapters.
+pub mod context;
 pub mod mcp;
 pub mod profile;
 pub mod resources;
@@ -129,6 +130,8 @@ pub enum Operation {
     },
     #[serde(rename = "run.estimate")]
     Estimate {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        context: Option<context::Policy>,
         project_id: String,
         session_id: String,
         profile_id: String,
@@ -166,6 +169,8 @@ pub enum Operation {
     #[serde(rename = "run.start")]
     Start {
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        context: Option<context::Policy>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         approval: Option<String>,
         project_id: String,
         session_id: String,
@@ -177,6 +182,14 @@ pub enum Operation {
     Cancel { project_id: String, run_id: String },
     #[serde(rename = "run.get")]
     Get { project_id: String, run_id: String },
+    #[serde(rename = "run.source")]
+    Source {
+        project_id: String,
+        run_id: String,
+        source_run_id: String,
+        field: String,
+        offset: usize,
+    },
     #[serde(rename = "run.read")]
     Read {
         project_id: String,

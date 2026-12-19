@@ -186,7 +186,7 @@ async fn authorize(tx: &Transaction<'_>, call: &Call) -> Result<Authorized, Fail
                 &call.project_id,
                 &call.session_id,
                 binding,
-                Some(&call.grant_id),
+                skills::Purpose::Tool(&call.grant_id),
             )
             .await?,
         ),

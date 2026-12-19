@@ -2,7 +2,7 @@
 
 [手冊首頁](README.md) · [可在空白 PostgreSQL 執行的草案](schema.sql) · [狀態機](RUNTIME.md)
 
-> v0.2 開發進度請見 [Stage 08 原生工具契約與驗收](../v0.2.0/TOOLS.md)。此頁保留首版基線與後續設計。
+> v0.2 開發進度請見 [Stage 08 原生工具契約與驗收](../v0.2.0/TOOLS.md)及 [Stage 12 上下文與回查](../v0.2.0/CONTEXT.md)。此頁保留首版基線與後續設計。
 
 ## 已確認的儲存架構
 

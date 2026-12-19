@@ -26,6 +26,8 @@
 
 ## 06 模型設定與外送確認
 
+[Stage 12 動態上下文](../v0.2.0/CONTEXT.md)已加入外送訊息預覽、排除歷史、視窗估算與來源回查。
+
 下圖取自建置後的 Studio 經 CLI 測試橋接連至本機 Core。端點、模型及單價均為測試資料。瀏覽器離線示範只提供設定表單預覽。
 
 [模型設定畫面](images/studio-models.png) · [外送確認畫面](images/studio-consent.png) · [端點設定步驟](../../CONTRIBUTING.md)

@@ -44,6 +44,8 @@ import { Models } from "./Models"
 import "./style.css"
 
 const errors: Record<string, string> = {
+  sensitive_input: "輸入可能包含憑證，請移除後再試。",
+  context_denied: "此內容僅供本機使用。",
   approval_required: "外送內容或估價已變動，請重新確認。",
   invalid_endpoint: "請使用完整 HTTPS 端點，結尾為 /chat/completions，不可包含帳密、查詢或片段。",
   authentication_failed: "身分驗證失敗，請檢查帳號與目錄權限。",
@@ -120,7 +122,10 @@ function App() {
   const [revision, refresh] = useState(0)
   const [drafts, save] = useState<Record<string, string>>({})
   const pending = useRef(
-    new Map<string, { id: string; prompt: string; limit: number; profile: string; approval?: string }>(),
+    new Map<
+      string,
+      { id: string; prompt: string; limit: number; profile: string; approval?: string; omitHistory: boolean }
+    >(),
   )
   const project = projects.find((p) => p.project_id === pid)
   const session = sessions[pid]?.find((s) => s.session_id === sid)
@@ -132,6 +137,8 @@ function App() {
       ![
         "busy",
         "invalid_endpoint",
+        "sensitive_input",
+        "context_denied",
         "approval_required",
         "invalid_request",
         "paused",
@@ -251,12 +258,22 @@ function App() {
       choose(next.project_id)
       await createSession(next.project_id)
     })
-  async function submit(prompt: string, limit: number, profile: string, approval?: string) {
+  async function submit(
+    prompt: string,
+    limit: number,
+    profile: string,
+    approval?: string,
+    omitHistory = false,
+  ) {
     const old = pending.current.get(key)
     const req =
-      old && old.prompt === prompt && old.limit === limit && old.profile === profile
+      old &&
+      old.prompt === prompt &&
+      old.limit === limit &&
+      old.profile === profile &&
+      old.omitHistory === omitHistory
         ? old
-        : { id: uid(), prompt, limit, profile, approval }
+        : { id: uid(), prompt, limit, profile, approval, omitHistory }
     pending.current.set(key, req)
     try {
       await call(
@@ -268,6 +285,7 @@ function App() {
           prompt,
           max_output_tokens: limit,
           approval: req.approval,
+          ...(req.omitHistory ? { context: { history_turns: 0 } } : {}),
         },
         req.id,
       )
@@ -286,6 +304,8 @@ function App() {
       const code = e instanceof Error ? e.message : String(e)
       if (
         [
+          "sensitive_input",
+          "context_denied",
           "approval_required",
           "budget_exceeded",
           "paused",

@@ -27,7 +27,7 @@ impl Store {
     }
 
     // The Owner may lower a ceiling or revoke access during credential lookup.
-    async fn before_send(&self, rid: &str) -> Result<bool, Error> {
+    async fn before_send(&self, rid: &str, snapshot: &str, account: &str) -> Result<bool, Error> {
         loop {
             let mut client = self.client.lock().await;
             let tx = client.transaction().await?;
@@ -49,8 +49,36 @@ impl Store {
                 .gate(self.pressure())
                 .is_none()
             {
+                // A queued run may outlive a policy or profile change. Rebuild
+                // from the same bounded source set and require the exact review.
+                let Some(row)=tx.query_opt(
+                    "SELECT r.project_id,r.session_id,r.profile_id,r.prompt,r.max_output_tokens,
+                        x.policy,x.approval,u.reserved FROM run r JOIN run_context x ON x.run_id=r.id
+                        JOIN usage u ON u.run_id=r.id JOIN profile p ON p.id=r.profile_id
+                        WHERE r.id=$1 AND p.secret_ref=$2 AND r.input_snapshot=$3",
+                    &[&rid,&account,&snapshot]).await? else{return Ok(false)};
+                let Ok(policy) = serde_json::from_value(row.get(5)) else {
+                    return Ok(false);
+                };
+                let Ok(estimate) = budget::estimate(
+                    &tx,
+                    row.get(0),
+                    row.get(1),
+                    row.get(2),
+                    row.get(3),
+                    row.get::<_, i64>(4) as u32,
+                    &policy,
+                )
+                .await
+                else {
+                    return Ok(false);
+                };
+                let valid = estimate.approval.is_some()
+                    && estimate.approval == row.get::<_, Option<String>>(6)
+                    && estimate.text == snapshot
+                    && estimate.cost == row.get::<_, i64>(7);
                 tx.commit().await?;
-                return Ok(true);
+                return Ok(valid);
             }
             tx.commit().await?;
             drop(client);
@@ -96,7 +124,7 @@ impl Store {
                 .end_remote(rid, Some("invalid_endpoint"), None, true)
                 .await;
         };
-        let key = match self.guarded(rid, vault::load(account)).await? {
+        let key = match self.guarded(rid, vault::load(account.clone())).await? {
             Ok(k) => k,
             Err(e) => return self.end_remote(rid, Some(e), None, true).await,
         };
@@ -105,7 +133,18 @@ impl Store {
                 .end_remote(rid, Some("invalid_request"), None, true)
                 .await;
         };
-        if !self.before_send(rid).await? {
+        if messages.as_array().is_none_or(|list| {
+            list.iter().any(|m| {
+                m["content"]
+                    .as_str()
+                    .is_none_or(|s| s.contains(key.as_str()) || arch_runtime::context::sensitive(s))
+            })
+        }) {
+            return self
+                .end_remote(rid, Some("sensitive_input"), None, true)
+                .await;
+        }
+        if !self.before_send(rid, row.get(4), &account).await? {
             return self.end_remote(rid, Some("unavailable"), None, true).await;
         }
         let mut stream = match self

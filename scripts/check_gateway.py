@@ -17,6 +17,7 @@ from check_storage import CORE, check
 
 KEY = "arch-synthetic-only-30287"
 calls = []
+received = []
 
 
 class Provider(http.server.BaseHTTPRequestHandler):
@@ -27,6 +28,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         name = body["messages"][-1]["content"]
         calls.append(name)
+        received.append(body["messages"])
         assert self.path == "/v1/chat/completions"
         assert self.headers["Authorization"] == "Bearer " + KEY
         assert body["model"] == "sample" and body["stream"] and body["max_tokens"] == 32
@@ -118,9 +120,14 @@ def studio(request, cli, restart):
         expect(page.locator(".models [role=status]")).to_contain_text("已綁定")
         page.keyboard.press("Escape")
         page.locator(".model select").select_option(profile)
+        page.locator(".composer textarea").fill("API_KEY=synthetic")
+        expect(page.locator(".quote[role=status]")).to_contain_text("可能含憑證")
         page.locator(".composer textarea").fill("ok")
         page.get_by_title("送出訊息").click()
         expect(page.locator("dialog")).to_contain_text("$0.008256")
+        expect(page.locator(".contextBudget")).to_contain_text("視窗估算")
+        page.locator(".sendPreview summary").click()
+        expect(page.locator(".sendPreview")).to_contain_text("ok")
         page.get_by_text("返回編輯").click()
         assert not calls
         page.get_by_title("送出訊息").click()
@@ -129,6 +136,29 @@ def studio(request, cli, restart):
         expect(page.locator(".cost")).to_contain_text("$0.000021")
         expect(page.locator(".inspector")).to_contain_text("sample-v3")
         assert calls == ["ok"]
+        page.locator(".composer textarea").fill("follow-up")
+        page.get_by_title("送出訊息").click()
+        expect(page.locator(".sendPreview")).to_contain_text("4 則訊息")
+        page.get_by_text("返回編輯").click()
+        page.get_by_label("不帶入歷史").check()
+        page.get_by_title("送出訊息").click()
+        expect(page.locator(".sendPreview")).to_contain_text("2 則訊息")
+        page.get_by_text("確認外送", exact=True).click()
+        expect(page.locator(".response p").last).to_have_text("茶🍵")
+        expect(page.locator(".response p")).to_have_text(["茶🍵", "茶🍵"])
+        assert len(received[-1]) == 2 and calls == ["ok", "follow-up"]
+        page.locator(".composer textarea").fill("final")
+        page.get_by_label("不帶入歷史").uncheck()
+        page.get_by_title("送出訊息").click()
+        expect(page.locator(".sendPreview")).to_contain_text("6 則訊息")
+        page.get_by_text("確認外送", exact=True).click()
+        expect(page.locator(".response p")).to_have_text(["茶🍵"] * 3)
+        page.get_by_text("輸入快照", exact=True).first.click()
+        page.locator(".historySources summary").click()
+        page.get_by_text("查原文", exact=True).first.click()
+        expect(page.locator(".historySources p")).to_contain_text("follow-up")
+        assert len(received[-1]) == 6
+
         page.locator(".bottom").get_by_text("模型設定", exact=True).click()
         page.get_by_text("停用設定", exact=True).click()
         page.get_by_text("確認停用", exact=True).click()
@@ -178,6 +208,10 @@ def scenario(request, cli, restart):
         assert request(name, "run.start", **args) == result
         return result["run_id"]
 
+    request("oversize", "run.estimate", "context_limit", prompt="茶"*3000, **base)
+    request("private", "run.estimate", "context_denied", prompt="ok", context=dict(local_only=True), **base)
+    request("credential", "run.estimate", "sensitive_input", prompt="api_key: synthetic", **base)
+    request("revised", "run.start", "approval_required", context=dict(history_turns=0), **payload("ok"))
     request("not-approved", "run.start", "approval_required", prompt="ok", **base)
     request("stale", "run.start", "approval_required", **{**payload("ok"), "prompt": "changed"})
     request("no-budget", "run.start", "budget_exceeded", **payload("ok"))
@@ -188,10 +222,22 @@ def scenario(request, cli, restart):
     bind(profile)
     assert request("check", "profile.check", profile_id=profile)["available"]
     assert not calls
+    request("block-dispatch", "limits.set", period=period, limit_usd_micro=200000, max_active=0)
+    changed = run("changed-after-review")
+    with psycopg.connect(host=str(home / ".arch-ipc"), dbname="postgres", user="arch_admin",
+                         password=(home / "data/Arch/database.key").read_text()) as db:
+        db.execute("UPDATE run_context SET approval='changed' WHERE run_id=%s", (changed,))
+    request("allow-dispatch", "limits.set", period=period, limit_usd_micro=200000, max_active=1)
+    rejected = wait(changed)
+    assert rejected["state"] == "failed" and rejected["usage"]["status"] == "released" and not calls
+    review = request("preview", "run.estimate", prompt="ok", **base)
+    assert review["input_tokens"] is None and review["context"]["counter"] == "utf8_estimate"
+    assert review["context"]["window_tokens"] == 8192
     rid = run("ok")
     info = wait(rid)
     assert info["state"] == "completed" and info["usage"]["actual"] == 21, info
     assert info["provider"]["reported_model"] == "sample-v3"
+    assert received == [review["preview"]] and info["context"] == review["context"]
     assert request("out", "run.read", project_id=project, run_id=rid, field="output", offset=0)["text"] == "茶🍵"
     assert calls == ["ok"]
     assert wait(run("length"))["error_code"] == "output_limit"
@@ -238,7 +284,7 @@ def scenario(request, cli, restart):
     assert "parked" not in calls and len(calls) == 13
     with psycopg.connect(host=str(home / ".arch-ipc"), dbname="postgres", user="arch_admin",
                          password=(home / "data/Arch/database.key").read_text()) as db:
-        for table in ("profile", "run", "usage", "event", "receipt"):
+        for table in ("profile", "run", "usage", "event", "receipt", "run_context"):
             assert not db.execute(f"SELECT 1 FROM {table} t WHERE to_jsonb(t)::text LIKE %s",
                                   ("%" + KEY + "%",)).fetchall()
     print("HTTPS, OS credentials, budget, SSE, errors, cancellation and no replay OK")

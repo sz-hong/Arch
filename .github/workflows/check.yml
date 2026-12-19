@@ -43,6 +43,7 @@ jobs:
           python -B scripts/check_skills.py
           python -B scripts/check_sandbox.py
           python -B scripts/check_mcp.py
+          python -B scripts/check_context.py
           python docs/v0.1.0/check.py --postgres
       - if: github.event_name != 'workflow_dispatch'
         run: pnpm desktop build --debug --no-bundle

@@ -39,6 +39,13 @@ async fn dispatch(store: Arc<arch_adapters::Store>, value: Value) -> arch_ipc::R
     {
         return error("invalid_request");
     }
+    if let Some(context) = params.get("context")
+        && context
+            .as_object()
+            .is_none_or(|o| o.values().any(Value::is_null))
+    {
+        return error("invalid_request");
+    }
     if req.method.starts_with("mcp.")
         || req.method.starts_with("tool.")
         || req.method.starts_with("skill.")

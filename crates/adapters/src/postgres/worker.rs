@@ -1,50 +1,10 @@
 use super::{
-    Store, budget,
+    Failure, Store, budget, context,
     runs::{event, finish},
 };
 use arch_runtime::scheduler::{Job, RunStore, Update};
 use serde_json::json;
-use tokio_postgres::{Error, Transaction};
-
-pub(super) async fn snapshot(
-    tx: &Transaction<'_>,
-    project: &str,
-    session: &str,
-    prompt: &str,
-    limit: usize,
-    remote: bool,
-) -> Result<Option<String>, Error> {
-    let system = if remote {
-        "You are Arch, the general manager. Reply in the user’s language."
-    } else {
-        "Arch GM (mock)"
-    };
-    let mut messages = vec![
-        json!({"role":"system","content":system}),
-        json!({"role":"user","content":prompt}),
-    ];
-    let mut size = serde_json::to_string(&messages).unwrap().len() + limit * 4;
-    if size > 262144 {
-        return Ok(None);
-    }
-    let history = tx.query(
-        "SELECT h.prompt,h.output FROM run h
-         WHERE h.project_id=$1 AND h.session_id=$2 AND h.state='completed' ORDER BY h.created_at DESC,h.id DESC LIMIT 16",
-        &[&project,&session],
-    ).await?;
-    for row in history {
-        let pair = [
-            json!({"role":"user","content":row.get::<_,&str>(0)}),
-            json!({"role":"assistant","content":row.get::<_,&str>(1)}),
-        ];
-        size += serde_json::to_string(&pair).unwrap().len();
-        if size > 262144 {
-            break;
-        }
-        messages.splice(1..1, pair);
-    }
-    Ok(Some(serde_json::to_string(&messages).unwrap()))
-}
+use tokio_postgres::Error;
 
 impl Store {
     pub async fn interrupt_active(&self) -> Result<(), Error> {
@@ -128,10 +88,48 @@ impl RunStore for Store {
             limit: row.get::<_, i64>(2) as usize,
         };
         let profile: &str = row.get(6);
-        let input = if profile != "mock" {
-            row.get::<_, Option<String>>(7)
+        let mut reason = "context_limit";
+        let input = if let Some(input) = row.get::<_, Option<String>>(7) {
+            match context::validate(&tx, &job.id, &input).await {
+                Ok(()) => Some(input),
+                Err(Failure::Rejected(code)) => {
+                    reason = code;
+                    None
+                }
+                Err(Failure::Database) => {
+                    reason = "storage_error";
+                    None
+                }
+            }
+        } else if profile == "mock" {
+            // Keep the original free mock's deferred validation and queue semantics.
+            let policy = arch_runtime::context::Policy::default();
+            match context::build(
+                &tx,
+                row.get(4),
+                row.get(5),
+                &job.prompt,
+                job.limit,
+                None,
+                &policy,
+            )
+            .await
+            {
+                Ok(plan) => {
+                    context::save(&tx, &job.id, &policy, &plan.manifest, None).await?;
+                    Some(plan.text)
+                }
+                Err(Failure::Rejected(code)) => {
+                    reason = code;
+                    None
+                }
+                Err(Failure::Database) => {
+                    reason = "storage_error";
+                    None
+                }
+            }
         } else {
-            snapshot(&tx, row.get(4), row.get(5), &job.prompt, job.limit, false).await?
+            None
         };
         let error = if !row.get::<_, bool>(3) {
             "unavailable"
@@ -161,7 +159,7 @@ impl RunStore for Store {
             self.changed.send_replace(());
             return Ok(Some(job));
         } else {
-            "context_limit"
+            reason
         };
         finish(&tx, &job.id, "queued", "failed", Some(error)).await?;
         tx.commit().await?;

@@ -66,6 +66,11 @@ pub struct Stream {
     decoder: Decoder,
     done: bool,
 }
+pub(super) fn payload(model: &str, messages: Value, limit: usize) -> Value {
+    json!({"model":model,"messages":messages,"stream":true,"max_tokens":limit,
+        "stream_options":{"include_usage":true}})
+}
+
 impl Stream {
     pub async fn open(
         url: Url,
@@ -88,10 +93,7 @@ impl Stream {
             .post(url)
             .bearer_auth(key.as_str())
             .header(header::ACCEPT, "text/event-stream")
-            .json(
-                &json!({"model":model,"messages":messages,"stream":true,"max_tokens":limit,
-                "stream_options":{"include_usage":true}}),
-            )
+            .json(&payload(model, messages, limit))
             .send()
             .await
             .map_err(transport)?;

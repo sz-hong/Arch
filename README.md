@@ -14,6 +14,8 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 [Stage 11 本機 MCP](docs/v0.2.0/MCP.md)支援獨立授權的 Client 和 stdio Server。Linux x86_64 已驗證內建 stdio 試算與本機 HTTP 測試服務，限 `cost.quote`。
 
+[Stage 12 動態上下文](docs/v0.2.0/CONTEXT.md)會按模型視窗選取歷史，去重並折疊重複行。Studio 可回查原文、預覽外送訊息，或只送系統指令與當輪草稿。
+
 ## v0.1.0 開發入口
 
 [候選版驗收紀錄](docs/v0.1.0/CANDIDATE.md)彙整 Linux 實測數據、三平台待驗項目及回復步驟。v0.1.0 尚未發布。

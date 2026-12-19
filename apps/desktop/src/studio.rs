@@ -13,13 +13,19 @@ fn allowed(method: &str, params: &Value) -> bool {
         && match method {
             "profile.create" | "profile.list" | "profile.disable" | "profile.check"
             | "project.list" | "project.create" | "project.archive" | "session.list"
-            | "session.create" | "run.list" | "run.get" | "run.read" | "run.cancel"
-            | "system.status" | "usage.resolve" | "mock.status" | "system.resume"
-            | "system.pause" => true,
-            "run.start" | "run.estimate" => params["profile_id"].as_str().is_some_and(|id| {
-                matches!(id, "mock" | "mock-metered")
-                    || (id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
-            }),
+            | "session.create" | "run.source" | "run.list" | "run.get" | "run.read"
+            | "run.cancel" | "system.status" | "usage.resolve" | "mock.status"
+            | "system.resume" | "system.pause" => true,
+            "run.start" | "run.estimate" => {
+                params.get("context").is_none_or(|c| {
+                    c.as_object()
+                        .is_some_and(|o| o.keys().all(|k| k == "history_turns"))
+                }) && params["profile_id"].as_str().is_some_and(|id| {
+                    matches!(id, "mock" | "mock-metered")
+                        || (id.len() == 36
+                            && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
+                })
+            }
             "limits.set" => params["limit_usd_micro"]
                 .as_u64()
                 .is_some_and(|n| n <= 9_007_199_254_740_991),
@@ -88,6 +94,14 @@ fn restrict_studio_commands() {
         &json!({"limit_usd_micro":9007199254740992u64})
     ));
     assert!(!allowed("run.start", &json!({"profile_id":"paid"})));
+    assert!(!allowed(
+        "run.start",
+        &json!({"profile_id":"mock","context":{"skill_binding_id":"id"}})
+    ));
+    assert!(allowed(
+        "run.estimate",
+        &json!({"profile_id":"mock","context":{"history_turns":0}})
+    ));
     assert!(!allowed("limits.set", &json!({"limit_usd_micro":-1})));
     assert!(!allowed("system.shutdown", &json!({})));
     assert!(!allowed("profile.get", &json!({})));
