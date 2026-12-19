@@ -50,6 +50,15 @@ impl Store {
     pub async fn interrupt_active(&self) -> Result<(), Error> {
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
+        self.stop_tool.send_replace(());
+        if let Some(row) = tx
+            .query_opt("DELETE FROM tool_pending RETURNING request_id,record", &[])
+            .await?
+        {
+            let mut record: serde_json::Value = row.get(1);
+            record["error"] = json!("worker_interrupted");
+            super::tools::save(&tx, row.get(0), &record, "tool.interrupted").await?;
+        }
         let rows = tx
             .query(
                 "SELECT id,state FROM run WHERE state IN ('running','cancelling')
@@ -105,6 +114,7 @@ impl RunStore for Store {
              JOIN resource_limits l ON l.company_id=c.id JOIN profile m ON m.id=r.profile_id
              JOIN usage u ON u.run_id=r.id
              WHERE r.state='queued' AND c.paused=0 AND l.max_active=1 AND (NOT $1 OR r.profile_id='mock')
+             AND NOT EXISTS(SELECT 1 FROM tool_pending)
              AND NOT EXISTS(SELECT 1 FROM run WHERE state IN ('running','cancelling'))
              ORDER BY e.seq LIMIT 1 FOR UPDATE OF r",&[&blocked]).await?;
         let Some(row) = row else {

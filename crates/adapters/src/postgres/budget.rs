@@ -234,7 +234,7 @@ impl Store {
         let mut result = limits.describe(p);
         let row = tx.query_one(
             "SELECT paused=1,monthly_budget(),
-             (SELECT count(*) FROM run WHERE state IN ('running','cancelling')),
+             (SELECT count(*) FROM run WHERE state IN ('running','cancelling')) + (SELECT count(*) FROM tool_pending),
              (SELECT count(*) FROM run WHERE state='queued'),
              (SELECT count(*) FROM usage WHERE status='pending'),
              to_char(to_timestamp($1::bigint/1000.0) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')

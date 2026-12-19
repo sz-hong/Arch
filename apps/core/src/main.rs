@@ -61,6 +61,15 @@ async fn dispatch(store: Arc<arch_adapters::Store>, value: Value) -> arch_ipc::R
             run_id,
             after_seq,
         } => events::subscribe(store, project_id, run_id, after_seq).await,
+        // Once dispatched, the worker must be reaped and its receipt finalized
+        // even if this IPC connection reaches its own deadline.
+        call @ arch_runtime::Operation::ToolInvoke(_) => {
+            let request_id = id.clone();
+            tokio::spawn(async move { store.execute(&request_id, call).await })
+                .await
+                .unwrap_or(Err("storage_error"))
+                .map(|value| (value, None))
+        }
         other => store.execute(&id, other).await.map(|value| (value, None)),
     };
     match result {
@@ -72,8 +81,15 @@ async fn dispatch(store: Arc<arch_adapters::Store>, value: Value) -> arch_ipc::R
     }
 }
 
+fn main() -> io::Result<()> {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--sandbox-read")) {
+        arch_adapters::sandbox::worker();
+    }
+    run()
+}
+
 #[tokio::main(flavor = "current_thread")]
-async fn main() -> io::Result<()> {
+async fn run() -> io::Result<()> {
     let paused = arch_runtime::is_paused(&arch_adapters::Offline);
     let version = env!("CARGO_PKG_VERSION");
     match std::env::args().nth(1).as_deref() {

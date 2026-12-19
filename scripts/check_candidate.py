@@ -77,8 +77,12 @@ def main():
             path = Path("/sys/fs/cgroup") / key
             if path.is_file():
                 report[key] = path.read_text().strip()
-        for name in ("check_storage", "check_runtime", "check_budget", "check_gateway",
-                     "check_gateway --studio", "check_studio", "check_native_tools", "measure_core"):
+        checks = ["check_storage", "check_runtime", "check_budget", "check_gateway",
+                  "check_gateway --studio", "check_studio", "check_native_tools"]
+        if platform.machine() == "x86_64":
+            checks.append("check_sandbox")
+        checks.append("measure_core")
+        for name in checks:
             script, *flags = name.split()
             print(f"Running {name}", file=sys.stderr, flush=True)
             command = [sys.executable, "-B", f"scripts/{script}.py", *flags]

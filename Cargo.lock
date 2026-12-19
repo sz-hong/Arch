@@ -55,6 +55,7 @@ version = "0.1.0"
 dependencies = [
  "arch-runtime",
  "keyring",
+ "libc",
  "reqwest",
  "serde",
  "serde_json",

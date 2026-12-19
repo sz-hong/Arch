@@ -24,6 +24,8 @@ pub(crate) fn sha256(bytes: &[u8]) -> String {
 
 pub struct Store {
     client: Mutex<Client>,
+    root: std::path::PathBuf,
+    stop_tool: tokio::sync::watch::Sender<()>,
     paused: AtomicBool,
     metrics: tokio::sync::watch::Receiver<arch_runtime::resources::Pressure>,
     mismatch: bool,
@@ -42,7 +44,12 @@ async fn connect(cfg: &Config) -> io::Result<Client> {
 }
 
 impl Store {
-    pub async fn open(host: &str, port: u16, password: &str) -> io::Result<Self> {
+    pub async fn open(
+        host: &str,
+        port: u16,
+        password: &str,
+        root: std::path::PathBuf,
+    ) -> io::Result<Self> {
         let mut cfg = Config::new();
         cfg.host(host)
             .port(port)
@@ -123,6 +130,8 @@ impl Store {
         let client = connect(cfg.user("arch_app").password(app_secret)).await?;
         Ok(Self {
             client: Mutex::new(client),
+            root,
+            stop_tool: tokio::sync::watch::channel(()).0,
             paused: AtomicBool::new(paused),
             metrics: metrics::monitor(),
             mismatch,
@@ -223,8 +232,27 @@ impl Store {
         } else {
             None
         };
+        if let Some(row) = tx
+            .query_opt(
+                "SELECT record->>'request_hash' FROM tool_pending WHERE request_id=$1",
+                &[&id],
+            )
+            .await?
+        {
+            return Err(Failure::Rejected(if row.get::<_, &str>(0) == hash {
+                "in_progress"
+            } else {
+                "id_conflict"
+            }));
+        }
         if let Operation::ToolInvoke(call) = op {
-            return self.invoke_tool(tx, id, &hash, call, previous).await;
+            return match self.invoke_tool(tx, id, &hash, &call, previous).await? {
+                tools::Outcome::Done(value) => Ok(value),
+                tools::Outcome::Dispatch(job) => {
+                    drop(client);
+                    self.finish_worker(id, &call, job).await
+                }
+            };
         }
         if let Some(receipt) = previous {
             return Ok(receipt);
@@ -364,7 +392,31 @@ impl Store {
             )
             .await?;
         }
+        let stop = match kind {
+            "system.paused" | "limits.changed" => {
+                tx.execute("UPDATE tool_pending SET cancelled=true", &[])
+                    .await?
+            }
+            "tool.revoked" => {
+                tx.execute(
+                    "UPDATE tool_pending SET cancelled=true WHERE record->>'grant_id'=$1",
+                    &[&result["grant_id"].as_str().unwrap()],
+                )
+                .await?
+            }
+            "project.archived" => {
+                tx.execute(
+                    "UPDATE tool_pending SET cancelled=true WHERE record->>'project_id'=$1",
+                    &[&result["project_id"].as_str().unwrap()],
+                )
+                .await?
+            }
+            _ => 0,
+        };
         tx.commit().await?;
+        if stop > 0 {
+            self.stop_tool.send_replace(());
+        }
         if let Some(paused) = result["paused"].as_bool() {
             self.paused.store(paused, Ordering::Release);
         }

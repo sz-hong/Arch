@@ -1,7 +1,8 @@
-//! Zero-cost, synchronous tools only. Effects outside PostgreSQL must use a Worker.
+//! Local tools commit in one transaction. File I/O runs between claim and settlement.
 use super::{Failure, Store, budget, sha256};
+use crate::sandbox;
 use Failure::Rejected;
-use arch_runtime::tools::{Call, Capability, Grant, Output, VERSION};
+use arch_runtime::tools::{Args, Call, Capability, Grant, MAX_BYTES, Output, VERSION};
 use serde_json::{Value, json};
 use tokio_postgres::Transaction;
 
@@ -13,14 +14,17 @@ pub(super) async fn grant(tx: &Transaction<'_>, g: Grant) -> Result<Value, Failu
     if !g.valid() {
         return Err(Rejected("invalid_request"));
     }
+    if g.capability == Capability::FileRead && !sandbox::SUPPORTED {
+        return Err(Rejected("sandbox_unavailable"));
+    }
     let digest = g.snapshot.as_ref().map(|s| sha256(s.as_bytes()));
     let row = tx.query_opt(
-        "INSERT INTO tool_grant(project_id,session_id,agent_id,capability,version,contract_hash,snapshot,snapshot_hash,expires_at)
-         SELECT p.id,s.id,a.id,$3,$4,$5,$6,$7,clock_timestamp()+$8::integer * interval '1 second'
+        "INSERT INTO tool_grant(project_id,session_id,agent_id,capability,version,contract_hash,snapshot,snapshot_hash,expires_at,relative_path,file_sha256)
+         SELECT p.id,s.id,a.id,$3,$4,$5,$6,$7,clock_timestamp()+$8::integer * interval '1 second',$9,$10
          FROM project p JOIN session s ON p.id=s.project_id JOIN agent a ON a.id=s.agent_id
          WHERE p.id=$1 AND s.id=$2 AND p.archived_at IS NULL AND a.role='gm' AND a.company_id=p.company_id
          FOR SHARE OF p RETURNING tool_info(tool_grant)",
-        &[&g.project_id,&g.session_id,&g.capability.name(),&g.version,&contract(g.capability),&g.snapshot,&digest,&g.ttl_seconds],
+        &[&g.project_id,&g.session_id,&g.capability.name(),&g.version,&contract(g.capability),&g.snapshot,&digest,&g.ttl_seconds,&g.relative_path,&g.sha256],
     ).await?.ok_or(Rejected("not_found"))?;
     Ok(row.get(0))
 }
@@ -68,7 +72,8 @@ pub(super) async fn list(
          WHERE g.project_id=$1 AND g.session_id=$2 AND p.archived_at IS NULL AND a.role='gm'
            AND a.company_id=p.company_id AND g.revoked_at IS NULL AND g.expires_at>clock_timestamp()
            AND g.version=$3 AND ((g.capability='workspace.read' AND g.contract_hash=$4)
-             OR (g.capability='cost.quote' AND g.contract_hash=$5))
+             OR (g.capability='cost.quote' AND g.contract_hash=$5)
+             OR ($8 AND g.capability='workspace.file.read' AND g.contract_hash=$7))
            AND g.id > $6 ORDER BY g.id LIMIT 21",
             &[
                 &project,
@@ -77,6 +82,8 @@ pub(super) async fn list(
                 &contract(Capability::Read),
                 &contract(Capability::Quote),
                 &cursor.unwrap_or_default(),
+                &contract(Capability::FileRead),
+                &sandbox::SUPPORTED,
             ],
         )
         .await?;
@@ -122,6 +129,9 @@ struct Authorized {
     agent: String,
     snapshot: Option<String>,
     snapshot_hash: Option<String>,
+    path: Option<String>,
+    file_hash: Option<String>,
+    expires: tokio::time::Instant,
 }
 
 async fn authorize(tx: &Transaction<'_>, call: &Call) -> Result<Authorized, Failure> {
@@ -131,7 +141,7 @@ async fn authorize(tx: &Transaction<'_>, call: &Call) -> Result<Authorized, Fail
     // The grant, project and company stay locked through the receipt and audit commit.
     let row = tx
         .query_opt(
-            "SELECT g.agent_id,g.snapshot,g.snapshot_hash,c.paused
+            "SELECT g.agent_id,g.snapshot,g.snapshot_hash,c.paused,g.relative_path,g.file_sha256
          FROM tool_grant g JOIN session s ON s.id=g.session_id AND s.agent_id=g.agent_id
          JOIN project p ON p.id=g.project_id JOIN company c ON c.id=p.company_id
          JOIN agent a ON a.id=g.agent_id AND a.company_id=c.id
@@ -153,14 +163,12 @@ async fn authorize(tx: &Transaction<'_>, call: &Call) -> Result<Authorized, Fail
         return Err(Rejected("paused"));
     }
     // A row lock can outlast a short grant. Check the real clock after acquiring it.
-    if tx
-        .query_opt(
-            "SELECT 1 FROM tool_grant WHERE id=$1 AND expires_at>clock_timestamp()",
-            &[&call.grant_id],
-        )
-        .await?
-        .is_none()
-    {
+    let checked = tokio::time::Instant::now();
+    let ttl:i64=tx.query_one(
+        "SELECT floor(extract(epoch FROM expires_at-clock_timestamp())*1000)::bigint FROM tool_grant WHERE id=$1",
+        &[&call.grant_id]
+    ).await?.get(0);
+    if !(1..=86_400_000).contains(&ttl) {
         return Err(Rejected("tool_denied"));
     }
     let snapshot: Option<String> = row.get(1);
@@ -172,7 +180,70 @@ async fn authorize(tx: &Transaction<'_>, call: &Call) -> Result<Authorized, Fail
         agent: row.get(0),
         snapshot,
         snapshot_hash,
+        path: row.get(4),
+        file_hash: row.get(5),
+        expires: checked + std::time::Duration::from_millis(ttl as u64),
     })
+}
+
+pub(super) enum Outcome {
+    Done(Value),
+    Dispatch(Job),
+}
+pub(super) struct Job {
+    path: String,
+    max: usize,
+    stop: tokio::sync::watch::Receiver<()>,
+    expires: tokio::time::Instant,
+}
+
+pub(super) async fn save(
+    tx: &Transaction<'_>,
+    id: &str,
+    record: &Value,
+    kind: &str,
+) -> Result<(), tokio_postgres::Error> {
+    tx.execute(
+        "INSERT INTO receipt VALUES ($1,$2,$3,now())",
+        &[&id, &record["request_hash"].as_str().unwrap(), record],
+    )
+    .await?;
+    tx.query_one("SELECT append_event($1,$2)", &[&kind, record])
+        .await?;
+    Ok(())
+}
+
+async fn replay(
+    tx: &Transaction<'_>,
+    call: &Call,
+    auth: Authorized,
+    mut receipt: Value,
+) -> Result<Outcome, Failure> {
+    if receipt["agent_id"] != auth.agent || receipt["snapshot_hash"] != json!(auth.snapshot_hash) {
+        return Err(Rejected("tool_denied"));
+    }
+    if let Some(text) = auth.snapshot {
+        receipt["text"] = json!(text);
+    }
+    if call.capability == Capability::FileRead {
+        let row = tx
+            .query_opt(
+                "SELECT content FROM tool_file_result WHERE grant_id=$1",
+                &[&call.grant_id],
+            )
+            .await?
+            .ok_or(Rejected("integrity_error"))?;
+        let text: &str = row.get(0);
+        let hash = sha256(text.as_bytes());
+        if auth.file_hash.as_ref() != Some(&hash)
+            || receipt["output_sha256"] != hash
+            || receipt["path_hash"] != sha256(auth.path.ok_or(Rejected("tool_denied"))?.as_bytes())
+        {
+            return Err(Rejected("integrity_error"));
+        }
+        receipt["text"] = json!(text);
+    }
+    Ok(Outcome::Done(receipt))
 }
 
 impl Store {
@@ -182,20 +253,42 @@ impl Store {
         call: &Call,
         auth: &Authorized,
         record: &mut Value,
-    ) -> Result<(), Failure> {
+    ) -> Result<Option<Job>, Failure> {
         if budget::Limits::get(tx)
             .await?
             .gate(self.pressure())
             .is_some()
             || tx
                 .query_one(
-                    "SELECT EXISTS(SELECT 1 FROM run WHERE state IN ('running','cancelling'))",
+                    "SELECT EXISTS(SELECT 1 FROM tool_pending) OR EXISTS(SELECT 1 FROM run WHERE state IN ('running','cancelling'))",
                     &[],
                 )
                 .await?
                 .get::<_, bool>(0)
         {
             return Err(Rejected("busy"));
+        }
+        if call.capability == Capability::FileRead {
+            if !sandbox::SUPPORTED {
+                return Err(Rejected("sandbox_unavailable"));
+            }
+            let Args::Read { max_bytes: max } = call.args else {
+                return Err(Rejected("invalid_request"));
+            };
+            if !(1..=MAX_BYTES).contains(&max) {
+                return Err(Rejected("invalid_request"));
+            }
+            let path = auth.path.clone().ok_or(Rejected("tool_denied"))?;
+            record["path_hash"] = json!(sha256(path.as_bytes()));
+            record["file_sha256"] = json!(auth.file_hash);
+            record["sandbox"] = json!({"backend":sandbox::BACKEND,"max_bytes":max,"wall_ms":sandbox::WALL_MS,
+                "address_mib":sandbox::ADDRESS_MIB,"cpu_seconds":sandbox::CPU_SECONDS,"network":false,"children":false});
+            return Ok(Some(Job {
+                path,
+                max,
+                stop: self.stop_tool.subscribe(),
+                expires: auth.expires,
+            }));
         }
         match call
             .args
@@ -211,7 +304,7 @@ impl Store {
                 record["output_sha256"] = json!(sha256(cost.to_string().as_bytes()));
             }
         }
-        Ok(())
+        Ok(None)
     }
 
     pub(super) async fn invoke_tool(
@@ -219,9 +312,9 @@ impl Store {
         tx: Transaction<'_>,
         id: &str,
         hash: &str,
-        call: Call,
+        call: &Call,
         previous: Option<Value>,
-    ) -> Result<Value, Failure> {
+    ) -> Result<Outcome, Failure> {
         // A denied request never turns into a new dispatch after policy changes.
         if let Some(code) = previous.as_ref().and_then(|r| r["error"].as_str()) {
             return Err(Rejected(match code {
@@ -230,21 +323,17 @@ impl Store {
                 "busy" => "busy",
                 "invalid_request" => "invalid_request",
                 "integrity_error" => "integrity_error",
+                "worker_failed" => "worker_failed",
+                "worker_timeout" => "worker_timeout",
+                "worker_interrupted" => "worker_interrupted",
+                "sandbox_unavailable" => "sandbox_unavailable",
+                "invalid_text" => "invalid_text",
                 _ => "tool_denied",
             }));
         }
-        let authorization = authorize(&tx, &call).await;
-        if let Some(mut receipt) = previous {
-            let auth = authorization?;
-            if receipt["agent_id"] != auth.agent
-                || receipt["snapshot_hash"] != json!(auth.snapshot_hash)
-            {
-                return Err(Rejected("tool_denied"));
-            }
-            if let Some(text) = auth.snapshot {
-                receipt["text"] = json!(text);
-            }
-            return Ok(receipt);
+        let authorization = authorize(&tx, call).await;
+        if let Some(receipt) = previous {
+            return replay(&tx, call, authorization?, receipt).await;
         }
         let operation: String = tx
             .query_one("SELECT gen_random_uuid()::text", &[])
@@ -260,27 +349,32 @@ impl Store {
                 record["grant_id"] = json!(call.grant_id);
                 record["contract_hash"] = json!(contract(call.capability));
                 record["snapshot_hash"] = json!(auth.snapshot_hash);
-                let result = self.dispatch_tool(&tx, &call, &auth, &mut record).await;
+                let result = self.dispatch_tool(&tx, call, &auth, &mut record).await;
                 snapshot = auth.snapshot;
                 result
             }
             Err(e) => Err(e),
         };
         let (kind, err) = match result {
-            Ok(()) => ("tool.completed", None),
+            Ok(Some(job)) => {
+                tx.execute(
+                    "INSERT INTO tool_pending(request_id,record) VALUES($1,$2)",
+                    &[&id, &record],
+                )
+                .await?;
+                tx.query_one("SELECT append_event('tool.dispatched',$1)", &[&record])
+                    .await?;
+                tx.commit().await?;
+                return Ok(Outcome::Dispatch(job));
+            }
+            Ok(None) => ("tool.completed", None),
             Err(Rejected(code)) => {
                 record["error"] = json!(code);
                 ("tool.denied", Some(code))
             }
             Err(e) => return Err(e),
         };
-        tx.execute(
-            "INSERT INTO receipt VALUES ($1,$2,$3,now())",
-            &[&id, &hash, &record],
-        )
-        .await?;
-        tx.query_one("SELECT append_event($1,$2)", &[&kind, &record])
-            .await?;
+        save(&tx, id, &record, kind).await?;
         tx.commit().await?;
         if let Some(code) = err {
             return Err(Rejected(code));
@@ -288,6 +382,74 @@ impl Store {
         if let Some(text) = snapshot {
             record["text"] = json!(text);
         }
+        Ok(Outcome::Done(record))
+    }
+
+    pub(super) async fn finish_worker(
+        &self,
+        id: &str,
+        call: &Call,
+        job: Job,
+    ) -> Result<Value, Failure> {
+        let output = sandbox::read(
+            &self.root,
+            &call.project_id,
+            &job.path,
+            job.max,
+            job.stop,
+            job.expires,
+        )
+        .await;
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        let row = tx
+            .query_opt(
+                "DELETE FROM tool_pending WHERE request_id=$1 RETURNING record,cancelled",
+                &[&id],
+            )
+            .await?
+            .ok_or(Rejected("worker_interrupted"))?;
+        let mut record: Value = row.get(0);
+        let result = if row.get::<_, bool>(1) {
+            Err(Rejected("worker_interrupted"))
+        } else {
+            authorize(&tx, call).await.and_then(|auth| {
+                let text = output.map_err(Rejected)?;
+                let digest = sha256(text.as_bytes());
+                if auth.agent != record["agent_id"]
+                    || auth.path.as_ref() != Some(&job.path)
+                    || auth.file_hash.as_ref() != Some(&digest)
+                    || record["file_sha256"] != digest
+                    || text.len() > job.max
+                {
+                    return Err(Rejected("integrity_error"));
+                }
+                Ok(text)
+            })
+        };
+        let (kind, reply) = match result {
+            Ok(text) => {
+                tx.execute("INSERT INTO tool_file_result(grant_id,content) VALUES ($1,$2) ON CONFLICT DO NOTHING",
+                    &[&call.grant_id,&text]).await?;
+                record["bytes"] = json!(text.len());
+                record["output_sha256"] = record["file_sha256"].clone();
+                ("tool.completed", Ok(text))
+            }
+            Err(Rejected(code)) => {
+                record["error"] = json!(code);
+                let kind = if code == "worker_interrupted" {
+                    "tool.interrupted"
+                } else {
+                    "tool.failed"
+                };
+                (kind, Err(Rejected(code)))
+            }
+            Err(e) => return Err(e),
+        };
+        save(&tx, id, &record, kind).await?;
+        tx.commit().await?;
+        self.wake.notify_one();
+        record["text"] = json!(reply?);
         Ok(record)
     }
 }

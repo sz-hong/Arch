@@ -151,6 +151,10 @@ Linux 使用 02 到 06 的測試環境與 Chromium，執行 `python3 -B scripts/
 
 沿用 02 的 Linux 測試環境與非 root 帳號，執行 `cargo build --locked -p arch-core` 及 `python3 -B scripts/check_native_tools.py`。測試以臨時公司和合成快照驗證本機工具。07 的 Linux 驗收腳本也會在新建置執行此測試。命令範例、權限期限與收據見[工具實作](docs/v0.2.0/TOOLS.md)。
 
+## 09 隔離 Worker
+
+在非 root Linux x86_64 環境沿用 08 的依賴，執行 `cargo build --locked -p arch-core` 和 `python3 -B scripts/check_sandbox.py`。需要 /proc、seccomp、openat2、close_range 和支援 Linux 檔案租約的臨時目錄。測試會刻意終止臨時 Core，檢查 Worker 及待處理紀錄。Linux x86_64 的候選版檢查也會執行這組測試。[設定範例與範圍](docs/v0.2.0/SANDBOX.md)
+
 ## 交付方式
 
 每個變更說明使用情境、影響模組、資料或協議相容性、驗證結果與剩餘風險。可從 Bug 或原型直接開始，無須固定採用 SDD 或 TDD。跨邊界變更同步更新相關文件、範例和檢查。資料遷移另附還原方式。提交前檢查差異，保留他人未完成工作。正式發布由 Owner 核准。

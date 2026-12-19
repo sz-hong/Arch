@@ -1,4 +1,4 @@
-//! Trusted, bounded local tools. No path, process, network or model access.
+//! Local capability contracts. Only the adapter may launch a sandbox.
 use crate::{MAX_MONEY, quote};
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +11,8 @@ pub enum Capability {
     Quote,
     #[serde(rename = "workspace.read")]
     Read,
+    #[serde(rename = "workspace.file.read")]
+    FileRead,
 }
 
 impl Capability {
@@ -18,6 +20,7 @@ impl Capability {
         match self {
             Self::Quote => "cost.quote",
             Self::Read => "workspace.read",
+            Self::FileRead => "workspace.file.read",
         }
     }
 
@@ -26,6 +29,9 @@ impl Capability {
         match self {
             Self::Quote => {
                 "cost.quote@1.0.0(input_tokens,output_tokens,input_micro_per_million,output_micro_per_million):safe_uint->ceil_usd_micro;local"
+            }
+            Self::FileRead => {
+                "workspace.file.read@1.0.0(relative_path,sha256,max_bytes:1..32768)->exact_utf8;linux-x86_64-seccomp-v1"
             }
             Self::Read => "workspace.read@1.0.0(max_bytes:1..32768)->exact_utf8_snapshot;local",
         }
@@ -41,11 +47,38 @@ pub struct Grant {
     pub version: String,
     pub ttl_seconds: i32,
     pub snapshot: Option<String>,
+    // Preserve the request hashes of existing Stage 08 grants.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relative_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+}
+
+pub fn relative_path(path: &str) -> bool {
+    path.len() <= 1024
+        && !path.contains(['\\', ':'])
+        && !path.chars().any(char::is_control)
+        && path
+            .split('/')
+            .all(|part| !matches!(part, "" | "." | "..") && part.len() <= 255)
 }
 
 impl Grant {
     pub fn valid(&self) -> bool {
-        self.version == VERSION
+        if self.capability == Capability::FileRead {
+            return self.version == VERSION
+                && (1..=86400).contains(&self.ttl_seconds)
+                && self.snapshot.is_none()
+                && self.relative_path.as_deref().is_some_and(relative_path)
+                && self.sha256.as_ref().is_some_and(|s| {
+                    s.len() == 64
+                        && s.bytes()
+                            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+                });
+        }
+        self.relative_path.is_none()
+            && self.sha256.is_none()
+            && self.version == VERSION
             && (1..=86400).contains(&self.ttl_seconds)
             && match (self.capability, &self.snapshot) {
                 (Capability::Read, Some(text)) => text.len() <= MAX_BYTES && !text.contains('\0'),

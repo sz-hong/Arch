@@ -12,4 +12,5 @@ impl ServiceControl for Offline {
 mod postgres;
 pub use postgres::Store;
 mod gateway;
+pub mod sandbox;
 pub mod vault;

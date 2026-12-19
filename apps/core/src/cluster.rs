@@ -141,7 +141,7 @@ impl Cluster {
             .nth(3)
             .and_then(|s| s.parse().ok())
             .ok_or(io::ErrorKind::InvalidData)?;
-        let store = arch_adapters::Store::open(host, port, &password).await?;
+        let store = arch_adapters::Store::open(host, port, &password, root).await?;
         Ok((cluster, store))
     }
 }
