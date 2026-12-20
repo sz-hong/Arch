@@ -174,6 +174,18 @@ pub async fn studio_detach(streams: State<'_, Streams>, id: String) -> Reply<()>
 
 #[test]
 fn restrict_studio_commands() {
+    for method in [
+        "memory.publish",
+        "memory.search",
+        "memory.get",
+        "memory.revoke",
+    ] {
+        assert!(!allowed(method, &json!({})));
+    }
+    assert!(!allowed(
+        "run.start",
+        &json!({"profile_id":"mock","context":{"memory_ids":["source"]}})
+    ));
     assert!(allowed("run.start", &json!({"profile_id":"mock"})));
     for method in ["run.estimate", "run.start"] {
         assert!(!allowed(

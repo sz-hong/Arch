@@ -11,6 +11,8 @@ pub const REMOTE_MARGIN: usize = 256;
 pub struct Policy {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<crate::agent::Plan>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub memory_ids: Vec<String>,
     pub window_tokens: Option<u32>,
     pub history_turns: Option<u8>,
     pub local_only: bool,
@@ -20,11 +22,17 @@ pub struct Policy {
 
 impl Policy {
     pub fn attached(&self) -> bool {
-        self.skill_binding_id.is_some() || self.mcp_client_id.is_some()
+        !self.memory_ids.is_empty()
+            || self.skill_binding_id.is_some()
+            || self.mcp_client_id.is_some()
     }
     pub fn validate(&self, remote: bool, maximum: usize) -> Result<usize, &'static str> {
         let window = self.window_tokens.map_or(maximum, |n| n as usize);
         if !(1..=maximum).contains(&window)
+            || self.memory_ids.len() > 4
+            || self.memory_ids.iter().enumerate().any(|(i, id)| {
+                !crate::profile::identifier(id, 128) || self.memory_ids[..i].contains(id)
+            })
             || self.history_turns.is_some_and(|n| n as usize > MAX_TURNS)
             || [&self.skill_binding_id, &self.mcp_client_id]
                 .into_iter()

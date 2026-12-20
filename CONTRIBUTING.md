@@ -178,3 +178,7 @@ Linux 使用 02 到 06 的測試環境與 Chromium，執行 `python3 -B scripts/
 ## 14 Studio 工具管理中心
 
 依 06 和 13 準備 Linux 測試環境，建置 Core 與 Studio。以 `cargo test --locked -p arch-desktop` 驗證命令限制，執行 `python3 -B scripts/check_gateway.py --agent --studio` 測試工具中心、授權、Skill、MCP 和多步核准。另以 `python3 -B scripts/check_gateway.py --studio` 和 `python3 -B scripts/check_studio.py` 回歸單輪外送與離線示範。詳見[畫面與操作流程](docs/v0.2.0/STUDIO.md)。
+
+## 15 知識圖譜與記憶
+
+依 02 準備 Linux 非 root 的 PostgreSQL 測試環境，執行 `cargo build --locked -p arch-core` 和 `python3 -B scripts/check_memory.py`。Linux x86_64 另可依[本機向量驗收步驟](docs/v0.3.0/MEMORY.md)安裝同版本 PostgreSQL 的 pgvector、libseccomp2 與 Python 套件，執行 `python3 -B scripts/check_embeddings.py`。測試會自建合成 ONNX，不下載權重或呼叫模型服務。

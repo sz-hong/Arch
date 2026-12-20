@@ -46,13 +46,23 @@ async fn dispatch(store: Arc<arch_adapters::Store>, value: Value) -> arch_ipc::R
     {
         return error("invalid_request");
     }
+    if req.method.starts_with("memory.")
+        && (params.get("links").is_some_and(|v| {
+            v.as_array()
+                .is_none_or(|a| a.iter().any(|x| !x.is_object()))
+        }) || params.values().any(Value::is_null))
+    {
+        return error("invalid_request");
+    }
     if req.method.starts_with("mcp.")
         || req.method.starts_with("tool.")
         || req.method.starts_with("skill.")
+        || req.method.starts_with("memory.")
     {
         for key in [
             "project_id",
             "session_id",
+            "source_id",
             "grant_id",
             "version",
             "cursor",
@@ -180,6 +190,7 @@ async fn run() -> io::Result<()> {
             let (_cluster, store) = cluster::Cluster::open(&dir).await?;
             store.interrupt_active().await.map_err(io::Error::other)?;
             let store = Arc::new(store);
+            store.start_embeddings();
             let handler = store.clone();
             tokio::select! {
                 result=server.run(version,||store.paused(),move |v|dispatch(handler.clone(),v))=>result,

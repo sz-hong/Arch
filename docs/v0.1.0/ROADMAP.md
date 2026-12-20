@@ -26,6 +26,12 @@
 | [13 多步執行](../v0.2.0/AGENT.md) | 在 Run 中提出與驗證工具操作，限制重試和成本 | Linux Core 與 Studio 測試橋接已驗證，限核准的費用試算，不自動重試 |
 | [14 Studio](../v0.2.0/STUDIO.md) | 工具授權、Skill 版本、本機 MCP、多步上限、紀錄及撤權 | Linux Core、Chromium 測試橋接及 Rust 命令限制已驗證，原生視窗待驗 |
 
+## v0.3 工作拆解
+
+| 階段 | 目標 | 狀態 |
+| --- | --- | --- |
+| [15 知識圖譜與記憶](../v0.3.0/MEMORY.md) | 版本與證據、範圍隔離、有界檢索、本機向量與上下文引用 | Linux Core 與 PostgreSQL 已驗證。pgvector 與 ONNX Runtime 以合成模型驗證，真實 BGE-M3 與 Studio 待驗 |
+
 ## 外部整合順序提案
 
 [混合通訊協議](INTEGRATIONS.md)先以本機 IPC 驗證 Core 契約，再加入本機 CLI 與受限的 MCP Server。外部身分、撤權、限流及費用隔離通過驗收後，再提供 HTTPS API、事件串流、SDK 與遠端 MCP。各項確切版號待定。

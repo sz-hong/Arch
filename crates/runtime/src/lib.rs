@@ -2,6 +2,7 @@
 pub mod agent;
 pub mod context;
 pub mod mcp;
+pub mod memory;
 pub mod profile;
 pub mod resources;
 pub mod scheduler;
@@ -27,6 +28,22 @@ fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D:
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "memory.publish")]
+    Publish(memory::Publication),
+    #[serde(rename = "memory.revoke")]
+    RevokeMemory {
+        project_id: String,
+        session_id: String,
+        source_id: String,
+    },
+    #[serde(rename = "memory.get")]
+    GetMemory {
+        project_id: String,
+        session_id: String,
+        source_id: String,
+    },
+    #[serde(rename = "memory.search")]
+    Search(memory::Search),
     #[serde(rename = "mcp.register")]
     McpRegister(mcp::Registration),
     #[serde(rename = "mcp.disable")]
@@ -238,6 +255,8 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::Publish(_) => Some("memory.published"),
+            Self::RevokeMemory { .. } => Some("memory.revoked"),
             Self::McpRegister(_) => Some("tool.mcp.registered"),
             Self::McpDisable { .. } => Some("tool.mcp.disabled"),
             Self::SkillInstall { .. } => Some("skill.installed"),

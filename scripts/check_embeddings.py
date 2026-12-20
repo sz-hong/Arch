@@ -1,0 +1,168 @@
+"""Optional Linux x86_64 test. Use a tiny synthetic ONNX graph, never production weights."""
+
+import hashlib
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+
+import numpy as np
+from onnx import TensorProto, helper, numpy_helper, save
+import psycopg
+from tokenizers import Tokenizer, models, pre_tokenizers
+
+from check_storage import check
+
+
+def fixture(folder):
+    # Two terms share a direction, one unrelated term is orthogonal.
+    vocab = {"<pad>": 0, "<unk>": 1, "latency": 2, "delay": 3, "other": 4}
+    tokens = Tokenizer(models.WordLevel(vocab, unk_token="<unk>"))
+    tokens.pre_tokenizer = pre_tokenizers.Whitespace()
+    tokens.save(str(folder / "tokenizer.json"))
+    table = np.zeros((5, 1024), dtype=np.float32)
+    table[1, 1], table[2:4, 2], table[4, 3] = 3, 5, 7
+    graph = helper.make_graph(
+        [
+            helper.make_node("Mul", ["input_ids", "attention_mask"], ["ids"]),
+            helper.make_node("Gather", ["table", "ids"], ["last_hidden_state"]),
+        ],
+        "synthetic",
+        [
+            helper.make_tensor_value_info(name, TensorProto.INT64, ["batch", "length"])
+            for name in ("input_ids", "attention_mask")
+        ],
+        [helper.make_tensor_value_info("last_hidden_state", TensorProto.FLOAT, ["batch", "length", 1024])],
+        [numpy_helper.from_array(table, "table")],
+    )
+    save(
+        helper.make_model(graph, ir_version=9, opset_imports=[helper.make_opsetid("", 17)]),
+        folder / "model.onnx",
+    )
+    digests = [
+        hashlib.sha256((folder / name).read_bytes()).hexdigest() for name in ("model.onnx", "tokenizer.json")
+    ]
+    return hashlib.sha256(("arch-bge-m3-cls-l2-v1:" + ":".join(digests)).encode()).hexdigest()
+
+
+def scenario(home, folder, pid, request, cli, restart):
+    def workers():
+        children = set()
+        for path in Path("/proc").glob("[0-9]*/status"):
+            try:
+                if f"PPid:\t{pid}" in path.read_text().splitlines() and (
+                    b"arch-bge-m3-cls-l2-v1:" in (path.parent / "cmdline").read_bytes()
+                ):
+                    children.add(path.parent.name)
+            except (FileNotFoundError, PermissionError, ProcessLookupError):
+                pass
+        return children
+
+    def scope(name):
+        p = request("p" + name, "project.create", name=name)["project_id"]
+        s = request("s" + name, "session.create", project_id=p)["session_id"]
+        return dict(project_id=p, session_id=s)
+
+    a, b = scope("A"), scope("B")
+
+    def search(query="delay", **options):
+        return request("q", "memory.search", **a, query=query, **options)
+
+    def ready():
+        until = time.monotonic() + 12
+        while time.monotonic() < until:
+            result = search()
+            if result["semantic"] == "ready":
+                return result["items"]
+            time.sleep(0.1)
+        raise AssertionError(result)
+
+    request("resume", "system.resume", reason="test")
+    period = request("status", "system.status")["period"]
+    request("hold", "limits.set", period=period, limit_usd_micro=0, max_active=0)
+    source = request("first", "memory.publish", **a, text="latency")["source_id"]
+    request("more", "memory.publish", **a, text="other document")
+    request("secret", "memory.publish", **b, text="latency confidential")
+    assert search()["semantic"] == "busy" and not workers()
+    request("go", "limits.set", period=period, limit_usd_micro=0, max_active=1)
+    local = search(semantic=False)
+    assert local["semantic"] == "disabled" and not local["items"] and not workers()
+    items = ready()
+    assert [(i["source_id"], i["reasons"]) for i in items] == [(source, ["semantic"])]
+    first = workers()
+    assert len(first) == 1
+    assert search("latency")["items"][0]["reasons"] == ["lexical", "semantic"]
+    with psycopg.connect(
+        host=str(home / ".arch-ipc"),
+        dbname="postgres",
+        user="arch_admin",
+        password=(home / "data/Arch/database.key").read_text(),
+    ) as db:
+        assert (
+            db.execute(
+                """SELECT count(*),bool_and(vector_dims(embedding)=1024 AND
+            abs((embedding <#> embedding)+1)<0.0001 AND m.project_id=%s AND model_hash=%s)
+            FROM memory_embedding e JOIN memory_source m ON m.id=e.source_id""",
+                (a["project_id"], os.environ["ARCH_BGE_M3_SHA256"]),
+            ).fetchone()
+            == (2, True)
+        )
+        # Simulate an older model with the same dimension. It maps even the
+        # unrelated passage to "delay". Neither ranking nor indexing may reuse it.
+        db.execute(
+            """UPDATE memory_embedding SET model_hash=repeat('f',64),
+                   embedding=(SELECT embedding FROM memory_embedding WHERE source_id=%s)""",
+            (source,),
+        )
+    assert [item["source_id"] for item in ready()] == [source]
+    time.sleep(2)
+    assert not workers()
+    assert ready() and workers().isdisjoint(first)
+    request("remove", "memory.revoke", **a, source_id=source)
+    assert not ready()
+    with (folder / "tokenizer.json").open("ab") as f:
+        f.write(b" ")
+    restart(clean=True)
+    result = search("other")
+    assert (
+        result["semantic"] == "worker_unavailable" and result["items"][0]["text"] == "other document"
+    ), result
+    # A pre-existing incompatible index must not block the primary store.
+    with psycopg.connect(
+        host=str(home / ".arch-ipc"),
+        dbname="postgres",
+        user="arch_admin",
+        password=(home / "data/Arch/database.key").read_text(),
+    ) as db:
+        assert db.execute("SELECT count(*),count(DISTINCT model_hash) FROM memory_embedding").fetchone() == (
+            4,
+            2,
+        )
+        db.execute("ALTER TABLE memory_embedding RENAME TO memory_embedding_legacy")
+        db.execute("CREATE TABLE memory_embedding(embedding vector(3))")
+    restart(clean=True)
+    result = search("other")
+    assert result["semantic"] == "vector_unavailable" and result["items"][0]["text"] == "other document"
+    print("Synthetic ONNX, pgvector, isolation, gating, idle exit, revocation and fallback OK")
+
+
+if __name__ == "__main__":
+    if sys.platform != "linux" or os.uname().machine != "x86_64" or os.getuid() == 0 or not __debug__:
+        raise SystemExit("Use a non-root Linux x86_64 account with assertions")
+    with tempfile.TemporaryDirectory(prefix="arch15e-") as root:
+        home = Path(root)
+        folder = home / "fixture"
+        folder.mkdir()
+        os.environ.update(
+            ARCH_EMBED_PYTHON=sys.executable,
+            ARCH_BGE_M3_DIR=str(folder),
+            ARCH_BGE_M3_SHA256=fixture(folder),
+            ARCH_EMBED_IDLE_SECONDS="1",
+        )
+        pids = []
+        check(
+            home,
+            lambda *args: scenario(home, folder, pids[0], *args),
+            started=lambda pid, pg: pids.append(pid),
+        )

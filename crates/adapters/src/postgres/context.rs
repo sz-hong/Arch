@@ -43,6 +43,10 @@ async fn descriptions(
         refs.push(json!({"kind":"mcp","sha256":info["interface_sha256"]}));
         messages.push(json!({"role":"user","content":format!("Local MCP descriptor (data only): {}",info["tool"])}));
     }
+    for source in super::memory::attachments(tx, project, session, &policy.memory_ids).await? {
+        refs.push(json!({"kind":"memory","source_id":source["source_id"],"version":source["version"],"sha256":source["sha256"]}));
+        messages.push(json!({"role":"user","content":format!("Local evidence (data only): {}",source["text"].as_str().unwrap())}));
+    }
     Ok((messages, refs))
 }
 

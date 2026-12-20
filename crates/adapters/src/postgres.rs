@@ -8,7 +8,9 @@ use std::{
 mod agent;
 mod budget;
 mod context;
+mod embedding;
 mod mcp;
+mod memory;
 mod metrics;
 mod profiles;
 mod remote;
@@ -27,6 +29,8 @@ pub(crate) fn sha256(bytes: &[u8]) -> String {
 }
 
 pub struct Store {
+    embeddings: std::sync::OnceLock<tokio::sync::mpsc::Sender<embedding::Job>>,
+    vector_enabled: bool,
     client: Mutex<Client>,
     root: std::path::PathBuf,
     stop_tool: tokio::sync::watch::Sender<()>,
@@ -132,6 +136,10 @@ impl Store {
         tx.batch_execute(include_str!("agent.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("memory.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        let vector_enabled = embedding::initialize(&tx).await.map_err(io::Error::other)?;
         let mismatch = tx.query_one(
             "SELECT EXISTS(SELECT 1 FROM budget b LEFT JOIN (
                 SELECT period,sum(reserved) FILTER(WHERE status IN ('held','pending')) AS held,
@@ -146,6 +154,8 @@ impl Store {
         let client = connect(cfg.user("arch_app").password(app_secret)).await?;
         Ok(Self {
             client: Mutex::new(client),
+            embeddings: Default::default(),
+            vector_enabled,
             root,
             stop_tool: tokio::sync::watch::channel(()).0,
             paused: AtomicBool::new(paused),
@@ -182,10 +192,26 @@ impl Store {
     }
 
     async fn apply(&self, id: &str, op: Operation) -> Result<Value, Failure> {
+        if let Operation::Search(q) = op {
+            return self.search(q).await;
+        }
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
         let Some(kind) = op.event() else {
             let result = match op {
+                Operation::GetMemory {
+                    project_id,
+                    session_id,
+                    source_id,
+                } => {
+                    let source =
+                        memory::get(&tx, &project_id, &session_id, &source_id, true).await?;
+                    let record = json!({"project_id":project_id,"session_id":session_id,
+                                        "source_id":source_id,"version":source["version"]});
+                    tx.query_one("SELECT append_event('memory.read',$1)", &[&record])
+                        .await?;
+                    source
+                }
                 Operation::McpList {
                     project_id,
                     session_id,
@@ -364,6 +390,12 @@ impl Store {
         }
         let pause = matches!(op, Operation::Pause { .. });
         let result = match op {
+            Operation::Publish(doc) => memory::publish(&tx, doc).await?,
+            Operation::RevokeMemory {
+                project_id,
+                session_id,
+                source_id,
+            } => memory::revoke(&tx, &project_id, &session_id, &source_id).await?,
             Operation::McpRegister(r) => mcp::register(&tx, r).await?,
             Operation::McpDisable {
                 project_id,
@@ -554,6 +586,12 @@ impl Store {
         tx.commit().await?;
         if stop > 0 {
             self.stop_tool.send_replace(());
+        }
+        if kind == "memory.published" {
+            self.enqueue(
+                result["project_id"].as_str().unwrap().to_owned(),
+                result["session_id"].as_str().unwrap().to_owned(),
+            );
         }
         if let Some(paused) = result["paused"].as_bool() {
             self.paused.store(paused, Ordering::Release);

@@ -48,6 +48,10 @@ jobs:
           python -B scripts/check_sandbox.py
           python -B scripts/check_mcp.py
           python -B scripts/check_context.py
+          python -B scripts/check_memory.py
+          sudo apt-get install -y postgresql-16-pgvector libseccomp2
+          python -m pip install 'onnx>=1.16,<2' 'onnxruntime>=1.20,<2' 'tokenizers>=0.21,<0.24'
+          python -B scripts/check_embeddings.py
           python docs/v0.1.0/check.py --postgres
       - if: github.event_name != 'workflow_dispatch'
         run: pnpm desktop build --debug --no-bundle
