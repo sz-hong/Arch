@@ -67,4 +67,4 @@ Core 控制 HTTP 目的地和請求內容，停用代理、重新導向及自動
 
 x11 只停用 C。r11 使所有依附 G 的綁定失效，即使 stdio 已連線也無法再列出或呼叫工具。撤權會中止相符的待處理工作，已傳出的數字無法收回。公司暫停、專案封存、授權到期或介面已變更時禁止使用。重新啟動沿用工具派送復原流程，不自動重送。
 
-h11 可查 tool.mcp.registered、tool.mcp.disabled，以及派送、拒絕、中斷與完成事件。事件保留授權範圍、通道、雜湊和試算結果，不保存對端原始正文。常見失敗包括 mcp_denied（綁定不適用）、mcp_mismatch（對端不符）、output_limit、worker_timeout 和 worker_interrupted。Studio 操作介面及模型自主選用另依[路線圖](../v0.1.0/ROADMAP.md)排程。
+h11 可查 tool.mcp.registered、tool.mcp.disabled，以及派送、拒絕、中斷與完成事件。事件保留授權範圍、通道、雜湊和試算結果，不保存對端原始正文。常見失敗包括 mcp_denied（綁定不適用）、mcp_mismatch（對端不符）、output_limit、worker_timeout 和 worker_interrupted。[Stage 14 工具中心](STUDIO.md)可管理連線與測試試算。模型自主選用尚未開放。

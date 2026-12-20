@@ -40,14 +40,14 @@ run.estimate 和 run.start 的 context 為選填物件。省略不需要的欄�
 
 | 欄位 | 用途 |
 | --- | --- |
-| agent | 原生 CLI 指定[多步執行政策](AGENT.md)，僅支援外部 Chat Completions 設定。估價計入工具宣告，後續每一步重新檢查容量 |
+| agent | 原生 CLI 或 [Studio](STUDIO.md) 指定[多步執行政策](AGENT.md)，僅支援外部 Chat Completions 設定。估價計入工具宣告，後續每一步重新檢查容量 |
 | window_tokens | 可自行縮小至 1 以上，不能超過模型視窗 |
 | history_turns | 0 至 32，設為 0 不讀取歷史正文 |
 | local_only | 僅允許本機模型，整輪不再自動帶入後續輸入。仍保存在本機與備份 |
 | skill_binding_id | 本機 CLI 指定一個有效的 [Skill 綁定](SKILLS.md)。核對原始文件及相依授權後，僅帶入描述 |
 | mcp_client_id | 本機 CLI 指定一個同對話的 [MCP Client 綁定](MCP.md)。僅帶入已核准的工具宣告，不連線、不執行工具 |
 
-帶有能力描述的輪次自動標為 local_only。這些描述按資料處理，無法賦予執行權。排隊派送和讀取輸入快照時都會再次驗權。已經讀取的文字無法收回。WebView 僅能設定 history_turns，未提供管理綁定的命令。
+帶有能力描述的輪次自動標為 local_only。這些描述按資料處理，無法賦予執行權。排隊派送和讀取輸入快照時都會再次驗權。已經讀取的文字無法收回。Studio 可指定 history_turns 與 agent。把本機 Skill 或 MCP 描述加入上下文仍限 CLI。
 
 ## 取捨紀錄與安全
 

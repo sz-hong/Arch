@@ -92,6 +92,8 @@ def audit_ui(connect_studio, cli):
         expect(steps.last).to_contain_text("最終回覆")
         expect(page.locator(".inspector .cost")).to_contain_text("$0.000138")
         assert page.locator(".agentSteps").evaluate("el=>el.scrollWidth===el.clientWidth")
+        from check_tool_center import exercise as tools_ui
+        tools_ui(page, calls)
 
     run(exercise)
     print("Studio agent step audit and separate quote/charge display OK")

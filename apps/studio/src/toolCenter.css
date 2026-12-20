@@ -1,0 +1,252 @@
+dialog:has(.tc) {
+  width: min(720px, 94vw);
+  max-height: 90dvh;
+}
+.tc,
+.tcReview {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.tc fieldset {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  margin: 0;
+}
+.tcScope,
+.tcTabs,
+.tcRow,
+.tcForm,
+.tcWarning,
+.tc h3,
+.tcMode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tcScope {
+  justify-content: space-between;
+  margin-top: -10px;
+  color: var(--sub);
+}
+.tcScope button {
+  margin-left: auto;
+}
+.tcScope span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tcTabs {
+  margin: 10px 0 18px;
+  border-bottom: 1px solid var(--line);
+  gap: 0;
+  justify-content: space-between;
+}
+.tcTabs button {
+  padding: 11px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--sub);
+}
+.tcTabs button[aria-pressed="true"] {
+  color: var(--violet);
+  border-color: var(--violet);
+}
+.tc h3 {
+  margin: 20px 0 10px;
+  color: var(--text);
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.tc h3 small {
+  font-weight: 400;
+}
+.tc p {
+  line-height: 1.7;
+}
+.tc .tcGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.tc .tcChoice {
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-align: left;
+  white-space: normal;
+}
+.tc .tcChoice[aria-pressed="true"] {
+  background: var(--hint);
+  border-color: var(--violet);
+}
+.tcChoice svg {
+  width: 21px;
+  height: 21px;
+  color: var(--violet);
+}
+.tcChoice code,
+.tc small {
+  display: block;
+  font-size: 12px;
+  margin-top: 3px;
+  color: var(--sub);
+}
+.tc code {
+  color: var(--violet);
+}
+.tc .tcForm {
+  align-items: flex-end;
+  margin: 16px 0;
+  gap: 12px;
+}
+.tcForm label {
+  flex: 1;
+}
+.tc label {
+  display: block;
+  min-width: 0;
+  color: var(--sub);
+  font-size: 12px;
+  margin-top: 8px;
+}
+.tc input,
+.tc select,
+.tc textarea {
+  margin: 5px 0 0;
+  padding: 8px 10px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.tc textarea,
+.tc pre {
+  font:
+    13px/1.65 ui-monospace,
+    monospace;
+  resize: vertical;
+}
+.tc .tcConsent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text);
+  margin: 15px 0;
+}
+.tc .tcConsent input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--button);
+}
+.tcRow,
+.tcWarning {
+  flex-wrap: wrap;
+}
+.tcRow,
+.tcEvent {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.tcRow > div:first-child {
+  flex: 1 1 190px;
+  min-width: 0;
+}
+.tcDanger {
+  color: var(--error);
+}
+.tcWarning,
+.tcReview,
+.tc [role="alert"],
+.tc [role="status"] {
+  background: var(--surface);
+  border-radius: 9px;
+  padding: 10px 13px;
+  margin: 8px 0;
+}
+.tc .tcWarning,
+.tc [role="alert"] {
+  color: var(--warm);
+}
+.tc [role="status"] {
+  color: var(--mint);
+}
+.tcWarning span {
+  flex: 1 1 230px;
+}
+.tcWarning,
+.tcFull,
+.tc pre {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.tc pre {
+  white-space: pre-wrap;
+  margin: 4px 0;
+  padding: 13px;
+  background: var(--bg);
+  border-radius: 8px;
+  overflow: auto;
+  max-height: 32vh;
+}
+.tcEmpty {
+  text-align: center;
+  padding: 22px 8px;
+  color: var(--sub);
+  background: var(--surface);
+  border-radius: 8px;
+}
+.tc summary {
+  cursor: pointer;
+}
+.tcImport {
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.tcImport summary,
+.tcReview b {
+  color: var(--violet);
+}
+.tcImport textarea {
+  margin-bottom: 8px;
+}
+.tcMode {
+  color: var(--sub);
+  font-size: 12px;
+}
+.tcMode button[aria-pressed="true"] {
+  color: var(--violet);
+  background: var(--hint);
+}
+@media (max-width: 650px) {
+  .tcTabs button {
+    padding: 10px 4px;
+    font-size: 12px;
+  }
+  .tcTabs svg {
+    display: none;
+  }
+  .tc .tcGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .tc .tcForm {
+    flex-wrap: wrap;
+  }
+  .tcForm label {
+    flex-basis: 125px;
+  }
+  dialog:has(.tc) .dialogBody {
+    padding: 14px;
+  }
+}

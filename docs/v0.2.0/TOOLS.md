@@ -42,7 +42,7 @@ i1 收到 text、bytes=10、output_sha256、operation_id、agent_id、授權和�
 
 ## 命令與權限
 
-- 每次由 Core 依 project_id 與 session_id 查出總經理。不得指定身分、主機、憑證或外送目的地。現階段信任已通過本機 IPC 認證的 OS 帳號。同帳號程式也可能取得 Owner 權限。Studio WebView 未開放這五個方法。
+- 每次由 Core 依 project_id 與 session_id 查出總經理。不得指定身分、主機、憑證或外送目的地。現階段信任已通過本機 IPC 認證的 OS 帳號。同帳號程式也可能取得 Owner 權限。[Stage 14 桌面橋接](STUDIO.md)可管理授權，tool.invoke 只接受固定範例試算。
 - tool.grant 的 ttl_seconds 為 1 至 86400 秒，期間可多次呼叫。工具版本與[契約字串](../../crates/runtime/src/tools.rs)的 SHA-256 都需相符。契約雜湊只識別宣告，無法驗證執行檔真偽。tool.revoke 永久撤銷這一筆授權，公司暫停時仍能撤權。重送舊 grant 只回原始收據，當下資格以重新驗權為準。
 - tool.list 按 grant_id 遞增，每頁至多 20 筆符合範圍的有效授權。以 next_cursor 作下一次 cursor。tool.history 以 next_before_seq 作下一次 before_seq，每頁至多 20 筆。下一頁值為 null 時結束。跨範圍游標回 cursor_expired。封存專案仍可查歷史。
 - tool.invoke 缺權、過期、跨範圍、版本失效、撤權或專案封存回 tool_denied。公司暫停回 paused，名額關閉、主機負載受限或已有模型正在執行回 busy。快照雜湊不符回 integrity_error。這些結果不觸發模型或自動重試。解除阻塞後以新 id 提出新操作。

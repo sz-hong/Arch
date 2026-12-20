@@ -74,6 +74,18 @@ export interface Profile {
     price_version: string
   }
 }
+export interface AgentPlan {
+  grant_id: string
+  allow_quote_result: true
+  max_steps: number
+  max_total_tokens: number
+  max_cost_usd_micro: number
+  timeout_seconds: number
+}
+export function runContext(omitHistory: boolean, agent?: AgentPlan) {
+  if (!omitHistory && !agent) return {}
+  return { context: { ...(omitHistory ? { history_turns: 0 } : {}), ...(agent ? { agent } : {}) } }
+}
 export interface ContextPlan {
   counter: "utf8_estimate" | "mock_scalar"
   window_tokens: number

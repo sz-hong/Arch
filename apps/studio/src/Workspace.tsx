@@ -1,3 +1,4 @@
+import { ToolCenter } from "./ToolCenter"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
   Activity,
@@ -18,6 +19,7 @@ import {
   MessageSquare,
   Network,
   PanelRightClose,
+  Route,
   Play,
   Radio,
   Square,
@@ -37,6 +39,8 @@ import {
   watch,
   type Control,
   type ContextPlan,
+  runContext,
+  type AgentPlan,
   type Page,
   type Profile,
   type Run,
@@ -587,6 +591,10 @@ function Inspector({
 type Props = {
   scope: Scope
   project: string
+  sessionTitle: string
+  center?: "tools" | "agent"
+  openCenter: () => void
+  closeCenter: () => void
   archived: boolean
   showInspector: boolean
   close: () => void
@@ -602,6 +610,7 @@ type Props = {
     profile: string,
     approval?: string,
     omitHistory?: boolean,
+    agent?: AgentPlan,
   ) => Promise<boolean>
   offline: boolean
   failure: (e: unknown) => void
@@ -729,6 +738,7 @@ export function Workspace(props: Props) {
   const remote = props.profiles.find((p) => p.profile_id === profile && !p.disabled)
   const external = profile !== "mock" && profile !== "mock-metered"
   const [review, setReview] = useState("")
+  const [agent, setAgent] = useState<AgentPlan>()
   const [omitHistory, setOmitHistory] = useState(false)
   type Quote = {
     preview?: { role: string; content: string }[]
@@ -743,6 +753,7 @@ export function Workspace(props: Props) {
   const options = Array.from(new Set([...[512, 1024, 2048, 4096, 8192].filter((n) => n <= max), max]))
   useEffect(() => {
     if (external && !remote) {
+      setAgent(undefined)
       setProfile("mock")
       setLimit(2048)
     }
@@ -762,7 +773,7 @@ export function Workspace(props: Props) {
         profile_id: profile,
         prompt: draft,
         max_output_tokens: limit,
-        context: external && omitHistory ? { history_turns: 0 } : undefined,
+        ...(external ? runContext(omitHistory, agent) : {}),
       })
     : ""
   useEffect(() => {
@@ -784,7 +795,9 @@ export function Workspace(props: Props) {
                   ? "超出上下文限制"
                   : e instanceof Error && e.message === "sensitive_input"
                     ? "可能含憑證，請移除後再試"
-                    : "估價失敗，請重新連線",
+                    : e instanceof Error && errors[e.message]
+                      ? errors[e.message]
+                      : "估價失敗，請重新連線",
             })
         })
     }, 300)
@@ -815,7 +828,17 @@ export function Workspace(props: Props) {
     setReview("")
     setSending(true)
     try {
-      if (await props.submit(draft, limit, profile, estimate?.approval, external && omitHistory)) {
+      if (
+        await props.submit(
+          draft,
+          limit,
+          profile,
+          estimate?.approval,
+          external && omitHistory,
+          external ? agent : undefined,
+        )
+      ) {
+        setAgent(undefined)
         stick.current = true
         setChosen("")
         setRestart((n) => n + 1)
@@ -827,6 +850,25 @@ export function Workspace(props: Props) {
   }
   return (
     <>
+      {props.center && (
+        <Modal title="工具管理中心" close={props.closeCenter}>
+          <ToolCenter
+            scope={scope}
+            project={project}
+            session={props.sessionTitle}
+            archived={props.archived}
+            paused={control.paused}
+            profile={remote}
+            limit={limit}
+            startAgent={props.center === "agent"}
+            agent={agent}
+            apply={(plan) => {
+              setAgent(plan)
+              props.closeCenter()
+            }}
+          />
+        </Modal>
+      )}
       {remote && review && review === estimate?.approval && amount !== undefined && (
         <Modal title="確認外送與預留費用" close={() => setReview("")}>
           <div className="models">
@@ -865,6 +907,17 @@ export function Workspace(props: Props) {
             <p>
               輸出上限 {limit} tokens · 費率 {remote.limits.price_version}
             </p>
+            {agent && (
+              <div className="tcReview">
+                <b>多步執行 · 最多 {agent.max_steps} 次模型呼叫</b>
+                <p>
+                  核准 cost.quote（{agent.grant_id.slice(0, 8)}
+                  ）。每一步會將先前訊息、試算要求及數字結果送回此端點。
+                </p>
+                總上限 {number(agent.max_total_tokens)} tokens · {money(agent.max_cost_usd_micro)} ·{" "}
+                {agent.timeout_seconds} 秒
+              </div>
+            )}
             <p className="vaultHint">
               預留 {money(amount)}，輸入按完整上下文容量估算。供應商可能收費，取消後仍可能需要對帳。
             </p>
@@ -975,6 +1028,23 @@ export function Workspace(props: Props) {
           </div>
         </div>
         <div className="dock">
+          {remote && (
+            <div className="tcMode">
+              <button
+                disabled={offline || busy || sending || props.archived}
+                aria-pressed={!!agent}
+                onClick={props.openCenter}
+              >
+                <Route />
+                {agent ? `多步執行 · 最多 ${agent.max_steps} 步` : "設定多步執行"}
+              </button>
+              {agent && (
+                <button disabled={sending} onClick={() => setAgent(undefined)}>
+                  恢復單輪
+                </button>
+              )}
+            </div>
+          )}
           {control.queue_reason &&
             (!busy || latest?.state === "queued" || control.queue_reason !== "busy") && (
               <div className="quote">
@@ -1031,6 +1101,7 @@ export function Workspace(props: Props) {
                   disabled={sending || busy}
                   onChange={(e) => {
                     const id = e.target.value
+                    setAgent(undefined)
                     setProfile(id)
                     const max =
                       props.profiles.find((x) => x.profile_id === id)?.limits.max_output_tokens ?? 8192
@@ -1053,7 +1124,15 @@ export function Workspace(props: Props) {
               <span className="divider" />
               <label title="最大輸出 Token">
                 <Gauge />
-                <select aria-label="最大輸出 Token" value={limit} onChange={(e) => setLimit(+e.target.value)}>
+                <select
+                  aria-label="最大輸出 Token"
+                  value={limit}
+                  disabled={sending || busy}
+                  onChange={(e) => {
+                    setAgent(undefined)
+                    setLimit(+e.target.value)
+                  }}
+                >
                   {options.map((n) => (
                     <option key={n} value={n}>
                       {number(n)} tokens

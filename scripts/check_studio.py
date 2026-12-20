@@ -64,6 +64,21 @@ def exercise(page):
     expect(draft).to_have_value("另一個對話")
 
 
+def tool_demo(page):
+    panel = page.locator(".tc")
+    page.locator(".bottom").get_by_text("工具管理中心").click()
+    panel.get_by_text("授權給總經理").click()
+    expect(panel.locator(".tcRow")).to_have_count(1)
+    panel.get_by_text("測試試算", exact=True).click()
+    expect(panel.get_by_role("status")).to_contain_text("$0.000070")
+    page.keyboard.press("Escape")
+    page.get_by_text("使用者訪談大綱", exact=True).click()
+    page.locator(".bottom").get_by_text("工具管理中心").click()
+    expect(panel).to_contain_text("尚無有效授權")
+    panel.get_by_text("使用紀錄", exact=True).click()
+    expect(panel).to_contain_text("尚無使用紀錄")
+
+
 def resources(page):
     dashboard = page.locator(".bottom button").first
     dashboard.click()
@@ -124,4 +139,5 @@ def run(test):
 if __name__ == "__main__":
     run(exercise)
     run(resources)
+    run(tool_demo)
     print("Studio drafts, synthetic IME, navigation, mock streaming, cancel, inspector, narrow layout, budget and reconciliation OK")

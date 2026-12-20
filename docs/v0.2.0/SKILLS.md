@@ -2,7 +2,7 @@
 
 [能力資產設計](../capabilities.md) · [工具授權](TOOLS.md) · [隔離 Worker](SANDBOX.md) · [範例 SKILL.md](../../examples/skills/quote-review/SKILL.md)
 
-本機 Owner 可安裝一份純文字 Skill，按專案與對話綁定版本，搜尋摘要並按需讀取正文。Skill 不會自行建立授權、執行程式、載入其他檔案或向模型送出內容。使用者仍透過本機 CLI 指定操作。此階段沒有自動選用 Skill、注入模型上下文、部門管理或 Studio 編輯介面。
+本機 Owner 可安裝一份純文字 Skill，按專案與對話綁定版本，搜尋摘要並按需讀取正文。Skill 不會自行建立授權、執行程式、載入其他檔案或向模型送出內容。可從本機 CLI 或 [Stage 14 工具中心](STUDIO.md)管理版本與綁定。尚未提供自動選用或部門管理。
 
 ## 實際操作
 

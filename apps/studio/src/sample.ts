@@ -51,15 +51,13 @@ function control(): Control {
     ledger_mismatch: false,
     overrun,
     pending_count: pending.length,
-    pending: pending
-      .slice(0, 20)
-      .map((r) => ({
-        run_id: r.run_id,
-        profile_id: r.profile_id,
-        project: projects.find((p) => p.project_id === r.project_id)!.name,
-        period: status.period,
-        reserved: r.usage.reserved,
-      })),
+    pending: pending.slice(0, 20).map((r) => ({
+      run_id: r.run_id,
+      profile_id: r.profile_id,
+      project: projects.find((p) => p.project_id === r.project_id)!.name,
+      period: status.period,
+      reserved: r.usage.reserved,
+    })),
   }
 }
 const listeners = new Set<(e: RunEvent) => void>()
@@ -191,7 +189,16 @@ function schedule() {
     }
   }, 85)
 }
+// The browser demo stores only synthetic grant metadata, never pasted text.
+type DemoGrant = { grant_id: string; capability: string; expires_at: string; session_id: string }
+const grants: DemoGrant[] = []
+const audit: { session_id: string; event: string; at: string; seq: number; actor: string; data: object }[] =
+  []
 type Params = Partial<Caps> & {
+  grant_id?: string
+  capability?: string
+  ttl_seconds?: number
+  before_seq?: number
   profile_id?: string
   limit_usd_micro?: number
   actual_usd_micro?: number
@@ -214,7 +221,58 @@ export function call(method: string, p: Params, id: string): unknown {
     receipts.set(id, v)
     return v
   }
+  const log = (event: string, g: DemoGrant) =>
+    audit.unshift({
+      session_id: g.session_id,
+      event,
+      at: new Date().toISOString(),
+      seq: audit.length + 1,
+      actor: "owner",
+      data: { grant_id: g.grant_id, capability: g.capability },
+    })
   switch (method) {
+    case "tool.list":
+      return {
+        items: grants.filter(
+          (g) =>
+            g.session_id === session?.session_id &&
+            !project?.archived &&
+            Date.parse(g.expires_at) > Date.now(),
+        ),
+        next_cursor: null,
+      }
+    case "tool.history": {
+      const rows = audit.filter(
+        (e) => e.session_id === session?.session_id && e.seq < (p.before_seq ?? Infinity),
+      )
+      return { items: rows.slice(0, 20), next_before_seq: rows.length > 20 ? rows[19].seq : null }
+    }
+    case "tool.grant": {
+      if (!session || project?.archived) throw Error("not_found")
+      const g = {
+        grant_id: id,
+        capability: p.capability!,
+        expires_at: new Date(Date.now() + p.ttl_seconds! * 1000).toISOString(),
+        session_id: session.session_id,
+      }
+      grants.push(g)
+      log("tool.granted", g)
+      return save(g)
+    }
+    case "tool.revoke":
+    case "tool.invoke": {
+      const g = grants.find((g) => g.grant_id === p.grant_id && g.session_id === session?.session_id)
+      if (!g) throw Error("tool_denied")
+      if (method === "tool.revoke") {
+        grants.splice(grants.indexOf(g), 1)
+        log("tool.revoked", g)
+        return save(g)
+      }
+      if (status.paused || g.capability !== "cost.quote" || Date.parse(g.expires_at) <= Date.now())
+        throw Error("tool_denied")
+      log("tool.completed", g)
+      return save({ quoted_usd_micro: 70 })
+    }
     case "project.list":
       return { items: [...projects], next_cursor: null }
     case "project.create": {

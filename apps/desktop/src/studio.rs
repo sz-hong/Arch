@@ -8,29 +8,120 @@ type Reply<T> = Result<T, &'static str>;
 #[derive(Default)]
 pub struct Streams(Mutex<HashMap<String, oneshot::Sender<()>>>);
 
+fn uuid(value: &Value) -> bool {
+    value.as_str().is_some_and(|s| {
+        s.len() == 36
+            && s.bytes().enumerate().all(|(i, b)| match i {
+                8 | 13 | 18 | 23 => b == b'-',
+                _ => b.is_ascii_hexdigit(),
+            })
+    })
+}
+
+fn run_allowed(params: &Value) -> bool {
+    let remote = uuid(&params["profile_id"]);
+    if !remote && !matches!(params["profile_id"].as_str(), Some("mock" | "mock-metered")) {
+        return false;
+    }
+    let Some(context) = params.get("context") else {
+        return true;
+    };
+    let Some(fields) = context.as_object() else {
+        return false;
+    };
+    fields
+        .keys()
+        .all(|k| matches!(k.as_str(), "history_turns" | "agent"))
+        && fields.get("agent").is_none_or(|plan| {
+            remote
+                && uuid(&plan["grant_id"])
+                && plan["allow_quote_result"] == true
+                && plan.as_object().is_some_and(|p| p.len() == 6)
+                && [
+                    "max_steps",
+                    "max_total_tokens",
+                    "max_cost_usd_micro",
+                    "timeout_seconds",
+                ]
+                .iter()
+                .all(|key| plan[key].is_u64())
+        })
+}
+
+// Core owns scope, expiry, schema validation and billing. Keep the webview
+// subset explicit, including the only synthetic input allowed for MCP probes.
 fn allowed(method: &str, params: &Value) -> bool {
-    params.is_object()
-        && match method {
-            "profile.create" | "profile.list" | "profile.disable" | "profile.check"
-            | "project.list" | "project.create" | "project.archive" | "session.list"
-            | "session.create" | "run.source" | "run.list" | "run.get" | "run.read"
-            | "run.cancel" | "system.status" | "usage.resolve" | "mock.status"
-            | "system.resume" | "system.pause" => true,
-            "run.start" | "run.estimate" => {
-                params.get("context").is_none_or(|c| {
-                    c.as_object()
-                        .is_some_and(|o| o.keys().all(|k| k == "history_turns"))
-                }) && params["profile_id"].as_str().is_some_and(|id| {
-                    matches!(id, "mock" | "mock-metered")
-                        || (id.len() == 36
-                            && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
-                })
-            }
-            "limits.set" => params["limit_usd_micro"]
-                .as_u64()
-                .is_some_and(|n| n <= 9_007_199_254_740_991),
-            _ => false,
+    if !params.is_object() {
+        return false;
+    }
+    let scope = uuid(&params["project_id"]) && uuid(&params["session_id"]);
+    let grant = scope && uuid(&params["grant_id"]);
+    match method {
+        "profile.create" | "profile.list" | "profile.disable" | "profile.check"
+        | "project.list" | "project.create" | "project.archive" | "session.list"
+        | "session.create" | "run.source" | "run.list" | "run.get" | "run.read" | "run.cancel"
+        | "system.status" | "usage.resolve" | "mock.status" | "system.resume" | "system.pause" => {
+            true
         }
+        "run.start" | "run.estimate" => run_allowed(params),
+        "tool.list" | "tool.history" | "skill.list" | "mcp.list" => scope,
+        "tool.grant" => {
+            scope
+                && params["version"] == "1.0.0"
+                && params.get("relative_path").is_none()
+                && params.get("sha256").is_none()
+                && match params["capability"].as_str() {
+                    Some("cost.quote") => params.get("snapshot").is_none(),
+                    Some("workspace.read") => params["snapshot"].is_string(),
+                    _ => false,
+                }
+        }
+        "tool.revoke" => grant,
+        "tool.invoke" => {
+            grant
+                && params["capability"] == "cost.quote"
+                && params["version"] == "1.0.0"
+                && params.get("mcp_server_id").is_none()
+                && params.get("skill_binding_id").is_none()
+                && params.get("mcp_client_id").is_none_or(uuid)
+                && params["args"]
+                    == json!({"input_tokens":80,"output_tokens":50,
+                "input_micro_per_million":250000,"output_micro_per_million":1000000})
+        }
+        "skill.install" => params["markdown"]
+            .as_str()
+            .is_some_and(|s| (1..=65536).contains(&s.len())),
+        "skill.catalog" => true,
+        "skill.disable" | "skill.history" => uuid(&params["skill_id"]),
+        "skill.bind" => {
+            scope
+                && uuid(&params["skill_id"])
+                && params["grant_ids"]
+                    .as_array()
+                    .is_some_and(|ids| ids.len() <= 3 && ids.iter().all(uuid))
+        }
+        "skill.load" | "skill.unbind" => scope && uuid(&params["binding_id"]),
+        "mcp.register" => {
+            grant
+                && params["channel"].as_object().is_some_and(|channel| {
+                    match params["channel"]["transport"].as_str() {
+                        Some("client_stdio" | "server_stdio") => channel.len() == 1,
+                        Some("client_http") => {
+                            channel.len() == 2
+                                && params["channel"]["port"]
+                                    .as_u64()
+                                    .is_some_and(|n| (1024..=65535).contains(&n))
+                        }
+                        _ => false,
+                    }
+                })
+        }
+        "mcp.disable" => scope && uuid(&params["mcp_id"]),
+        "limits.set" => params["limit_usd_micro"]
+            .as_u64()
+            .is_some_and(|n| n <= 9_007_199_254_740_991),
+        _ => false,
+    }
 }
 
 fn envelope(id: &str, method: &str, params: Value) -> Value {
@@ -113,7 +204,6 @@ fn restrict_studio_commands() {
     assert!(!allowed("profile.get", &json!({})));
     for method in [
         "skill.install",
-        "skill.catalog",
         "skill.bind",
         "skill.list",
         "skill.load",
@@ -132,4 +222,42 @@ fn restrict_studio_commands() {
     ] {
         assert!(!allowed(method, &json!({})));
     }
+}
+
+#[test]
+fn studio_owner_scope_and_probes() {
+    let id = "abcde000-0000-0000-0000-000000000000";
+    let mut p = json!({"project_id":id,"session_id":id,"capability":"cost.quote","version":"1.0.0","ttl_seconds":300});
+    assert!(allowed("tool.grant", &p));
+    p["capability"] = json!("workspace.file.read");
+    assert!(!allowed("tool.grant", &p));
+    p["capability"] = json!("workspace.read");
+    p["snapshot"] = json!("sample");
+    assert!(allowed("tool.grant", &p));
+    p["relative_path"] = json!("file");
+    assert!(!allowed("tool.grant", &p));
+    let mut test = json!({"project_id":id,"session_id":id,"grant_id":id,"capability":"cost.quote","version":"1.0.0",
+        "args":{"input_tokens":80,"output_tokens":50,"input_micro_per_million":250000,"output_micro_per_million":1000000}});
+    assert!(allowed("tool.invoke", &test));
+    test["mcp_client_id"] = json!(id);
+    assert!(allowed("tool.invoke", &test));
+    test["args"]["input_tokens"] = json!(81);
+    assert!(!allowed("tool.invoke", &test));
+    test["capability"] = json!("workspace.read");
+    test["args"] = json!({"max_bytes":10});
+    assert!(!allowed("tool.invoke", &test));
+    let mut channel = json!({"project_id":id,"session_id":id,"grant_id":id,"channel":{"transport":"client_http","port":8080}});
+    assert!(allowed("mcp.register", &channel));
+    channel["channel"]["port"] = json!(80);
+    assert!(!allowed("mcp.register", &channel));
+    channel["channel"] = json!({"transport":"client_stdio","command":"script"});
+    assert!(!allowed("mcp.register", &channel));
+    let mut run = json!({"profile_id":id,"context":{"history_turns":0,"agent":{
+        "grant_id":id,"allow_quote_result":true,"max_steps":3,"max_total_tokens":30000,"max_cost_usd_micro":7000,"timeout_seconds":60}}});
+    assert!(allowed("run.start", &run));
+    run["context"]["agent"]["allow_quote_result"] = json!(false);
+    assert!(!allowed("run.start", &run));
+    run["context"]["agent"]["allow_quote_result"] = json!(true);
+    run["context"]["mcp_client_id"] = json!(id);
+    assert!(!allowed("run.estimate", &run));
 }

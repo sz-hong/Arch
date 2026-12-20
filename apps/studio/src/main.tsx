@@ -24,6 +24,7 @@ import {
   SquarePen,
   Sun,
   Terminal,
+  Wrench,
   X,
 } from "lucide-react"
 import { scopeKey, parseProbe, sample } from "@arch/protocol"
@@ -33,6 +34,8 @@ import {
   hello,
   uid,
   type Profile,
+  runContext,
+  type AgentPlan,
   type Project,
   type Session,
   type Control,
@@ -44,6 +47,8 @@ import { Models } from "./Models"
 import "./style.css"
 
 const errors: Record<string, string> = {
+  tool_denied: "授權已失效，請回到工具管理中心重新設定。",
+  token_limit: "總 Token 上限不足，請重新設定。",
   sensitive_input: "輸入可能包含憑證，請移除後再試。",
   context_denied: "此內容僅供本機使用。",
   approval_required: "外送內容或估價已變動，請重新確認。",
@@ -63,6 +68,8 @@ const errors: Record<string, string> = {
   budget_exceeded: "預算不足。上限須涵蓋已用與預留金額。",
 }
 const titles = {
+  tools: "工具管理中心",
+  agent: "多步執行",
   models: "模型設定",
   resources: "經費與資源",
   new: "新增專案",
@@ -124,7 +131,15 @@ function App() {
   const pending = useRef(
     new Map<
       string,
-      { id: string; prompt: string; limit: number; profile: string; approval?: string; omitHistory: boolean }
+      {
+        id: string
+        prompt: string
+        limit: number
+        profile: string
+        approval?: string
+        omitHistory: boolean
+        agent?: AgentPlan
+      }
     >(),
   )
   const project = projects.find((p) => p.project_id === pid)
@@ -136,6 +151,8 @@ function App() {
     if (
       ![
         "busy",
+        "tool_denied",
+        "token_limit",
         "invalid_endpoint",
         "sensitive_input",
         "context_denied",
@@ -204,12 +221,13 @@ function App() {
     }
     const shortcuts = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229) return
+      if (document.querySelector("dialog")) return
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault()
         input("")
         show("search")
       }
-      if (e.key === "Escape" && !document.querySelector("dialog")) {
+      if (e.key === "Escape") {
         if (innerWidth <= 1100) toggleInspect(false)
         if (innerWidth <= 800) toggleSide(false)
       }
@@ -264,6 +282,7 @@ function App() {
     profile: string,
     approval?: string,
     omitHistory = false,
+    agent?: AgentPlan,
   ) {
     const old = pending.current.get(key)
     const req =
@@ -271,9 +290,10 @@ function App() {
       old.prompt === prompt &&
       old.limit === limit &&
       old.profile === profile &&
-      old.omitHistory === omitHistory
+      old.omitHistory === omitHistory &&
+      JSON.stringify(old.agent) === JSON.stringify(agent)
         ? old
-        : { id: uid(), prompt, limit, profile, approval, omitHistory }
+        : { id: uid(), prompt, limit, profile, approval, omitHistory, agent }
     pending.current.set(key, req)
     try {
       await call(
@@ -285,7 +305,7 @@ function App() {
           prompt,
           max_output_tokens: limit,
           approval: req.approval,
-          ...(req.omitHistory ? { context: { history_turns: 0 } } : {}),
+          ...runContext(req.omitHistory, req.agent),
         },
         req.id,
       )
@@ -304,6 +324,8 @@ function App() {
       const code = e instanceof Error ? e.message : String(e)
       if (
         [
+          "tool_denied",
+          "token_limit",
           "sensitive_input",
           "context_denied",
           "approval_required",
@@ -415,6 +437,10 @@ function App() {
               <Cpu />
               模型設定
             </button>
+            <button disabled={offline || !session} onClick={() => open("tools")}>
+              <Wrench />
+              工具管理中心
+            </button>
             <button aria-pressed={archive} onClick={() => showArchive(!archive)}>
               <Archive />
               {archive ? "隱藏封存" : "顯示封存"}
@@ -472,6 +498,13 @@ function App() {
           key={key}
           scope={{ project_id: pid, session_id: sid }}
           project={projectName}
+          sessionTitle={session.title ?? ""}
+          center={modal === "tools" || modal === "agent" ? modal : undefined}
+          openCenter={() => open("agent")}
+          closeCenter={() => {
+            show(undefined)
+            refresh((n) => n + 1)
+          }}
           archived={!!project?.archived}
           showInspector={inspect}
           close={() => toggleInspect(false)}
@@ -523,7 +556,7 @@ function App() {
           </button>
         </div>
       )}
-      {modal && (
+      {modal && modal !== "tools" && modal !== "agent" && (
         <Modal key={modal} title={titles[modal]} close={() => show(undefined)}>
           {error && <p className="error">{error}</p>}
           {modal === "models" && (

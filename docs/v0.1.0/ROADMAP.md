@@ -24,7 +24,7 @@
 | [11 MCP](../v0.2.0/MCP.md) | Client 與 Server 個別授權並固定介面 | Linux x86_64 已驗證 stdio 與本機 HTTP 試算，限模擬工具 |
 | [12 動態上下文](../v0.2.0/CONTEXT.md) | 計算容量、檢查外送範圍、壓縮後回查 | Linux Core 與 Studio 測試橋接已驗證，遠端採 UTF-8 估算 |
 | [13 多步執行](../v0.2.0/AGENT.md) | 在 Run 中提出與驗證工具操作，限制重試和成本 | Linux Core 與 Studio 測試橋接已驗證，限核准的費用試算，不自動重試 |
-| 14 Studio | 可視化工具設定、授權、使用紀錄及撤權 | 待實作 |
+| [14 Studio](../v0.2.0/STUDIO.md) | 工具授權、Skill 版本、本機 MCP、多步上限、紀錄及撤權 | Linux Core、Chromium 測試橋接及 Rust 命令限制已驗證，原生視窗待驗 |
 
 ## 外部整合順序提案
 

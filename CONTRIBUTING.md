@@ -174,3 +174,7 @@ Linux 使用 02 到 06 的測試環境與 Chromium，執行 `python3 -B scripts/
 ## 13 總經理多步執行
 
 沿用 06 的 Linux 非 root 測試環境，執行 `cargo build --locked -p arch-core` 與 `python3 -B scripts/check_gateway.py --agent`。建置 Studio 後執行 `python3 -B scripts/check_gateway.py --agent --studio` 驗證逐步紀錄。測試以本機 HTTPS 模擬器驗證函式要求、費用、撤權、溢出、取消、崩潰與禁止重送。參閱[原生操作與對帳](docs/v0.2.0/AGENT.md)。
+
+## 14 Studio 工具管理中心
+
+依 06 和 13 準備 Linux 測試環境，建置 Core 與 Studio。以 `cargo test --locked -p arch-desktop` 驗證命令限制，執行 `python3 -B scripts/check_gateway.py --agent --studio` 測試工具中心、授權、Skill、MCP 和多步核准。另以 `python3 -B scripts/check_gateway.py --studio` 和 `python3 -B scripts/check_studio.py` 回歸單輪外送與離線示範。詳見[畫面與操作流程](docs/v0.2.0/STUDIO.md)。
