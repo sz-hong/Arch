@@ -9,6 +9,8 @@ pub const REMOTE_MARGIN: usize = 256;
 #[derive(Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Policy {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<crate::agent::Plan>,
     pub window_tokens: Option<u32>,
     pub history_turns: Option<u8>,
     pub local_only: bool,
@@ -29,6 +31,9 @@ impl Policy {
                 .flatten()
                 .any(|v| !crate::profile::identifier(v, 128))
         {
+            return Err("invalid_request");
+        }
+        if !remote && self.agent.is_some() {
             return Err("invalid_request");
         }
         if remote && (self.local_only || self.attached()) {

@@ -1,4 +1,5 @@
 //! One HTTPS POST per dispatch. Never propagate headers, HTTP bodies or client errors.
+pub(super) mod functions;
 use arch_runtime::profile::identifier;
 use reqwest::{Client, Response, Url, header, redirect, retry};
 use serde_json::{Value, json};
@@ -71,6 +72,46 @@ pub(super) fn payload(model: &str, messages: Value, limit: usize) -> Value {
         "stream_options":{"include_usage":true}})
 }
 
+async fn post(url: Url, key: &str, body: &Value, accept: &'static str) -> Result<Response> {
+    let client = Client::builder()
+        .https_only(true)
+        .no_proxy()
+        .redirect(redirect::Policy::none())
+        .retry(retry::never())
+        .connect_timeout(Duration::from_secs(10))
+        .read_timeout(Duration::from_secs(20))
+        .timeout(Duration::from_secs(180))
+        .build()
+        .map_err(|_| "unavailable")?;
+    let response = client
+        .post(url)
+        .bearer_auth(key)
+        .header(header::ACCEPT, accept)
+        .json(body)
+        .send()
+        .await
+        .map_err(transport)?;
+    match response.status().as_u16() {
+        200 => {}
+        401 | 403 => return Err("auth_failed"),
+        429 => return Err("rate_limited"),
+        300..=399 => return Err("redirect_denied"),
+        500..=599 => return Err("provider_unavailable"),
+        _ => return Err("provider_rejected"),
+    }
+    let mime = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .unwrap_or_default()
+        .trim();
+    if !mime.eq_ignore_ascii_case(accept) {
+        return Err(INVALID);
+    }
+    Ok(response)
+}
+
 impl Stream {
     pub async fn open(
         url: Url,
@@ -79,42 +120,13 @@ impl Stream {
         limit: usize,
         key: Zeroizing<String>,
     ) -> Result<Self> {
-        let client = Client::builder()
-            .https_only(true)
-            .no_proxy()
-            .redirect(redirect::Policy::none())
-            .retry(retry::never())
-            .connect_timeout(Duration::from_secs(10))
-            .read_timeout(Duration::from_secs(20))
-            .timeout(Duration::from_secs(180))
-            .build()
-            .map_err(|_| "unavailable")?;
-        let response = client
-            .post(url)
-            .bearer_auth(key.as_str())
-            .header(header::ACCEPT, "text/event-stream")
-            .json(&payload(model, messages, limit))
-            .send()
-            .await
-            .map_err(transport)?;
-        match response.status().as_u16() {
-            200 => {}
-            401 | 403 => return Err("auth_failed"),
-            429 => return Err("rate_limited"),
-            300..=399 => return Err("redirect_denied"),
-            500..=599 => return Err("provider_unavailable"),
-            _ => return Err("provider_rejected"),
-        }
-        let mime = response
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.split(';').next())
-            .unwrap_or_default()
-            .trim();
-        if !mime.eq_ignore_ascii_case("text/event-stream") {
-            return Err(INVALID);
-        }
+        let response = post(
+            url,
+            &key,
+            &payload(model, messages, limit),
+            "text/event-stream",
+        )
+        .await?;
         Ok(Self {
             response,
             key,

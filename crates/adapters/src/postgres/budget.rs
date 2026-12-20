@@ -57,7 +57,7 @@ pub(super) async fn estimate(
     let context::Plan {
         text,
         messages,
-        manifest,
+        mut manifest,
     } = context::build(
         tx,
         project,
@@ -69,9 +69,18 @@ pub(super) async fn estimate(
     )
     .await?;
     let (cost, approval, tokens) = if let Some(limits) = limits {
-        let cost = limits
-            .reserve(limit.into())
-            .ok_or(Rejected("price_unknown"))?;
+        let cost = if let Some(plan) = &policy.agent {
+            let total = plan.reservation(&limits, limit.into()).map_err(Rejected)?;
+            let agent = super::tools::quote_grant(tx, project, session, &plan.grant_id).await?;
+            manifest["agent"] = json!({"policy":plan,"agent_id":agent,
+                "tool":crate::gateway::functions::tool(),"result_fields":["quoted_usd_micro"],
+                "contract_hash":super::tools::contract(arch_runtime::tools::Capability::Quote)});
+            total
+        } else {
+            limits
+                .reserve(limit.into())
+                .ok_or(Rejected("price_unknown"))?
+        };
         let binding = json!([
             project,
             session,
@@ -131,14 +140,16 @@ pub(super) async fn resolve(
     }
     let row = tx
         .query_opt(
-            "SELECT reserved,profile_id FROM usage JOIN run ON id=run_id
+            "SELECT reserved,profile_id,
+             (SELECT coalesce(sum(cost_usd_micro),0) <= $2::bigint FROM agent_observation WHERE run_id=run.id)
+             FROM usage JOIN run ON id=run_id
          WHERE run_id=$1 AND status='pending' FOR UPDATE OF run",
-            &[&rid],
+            &[&rid,&actual],
         )
         .await?
         .ok_or(Rejected("not_found"))?;
     let profile: &str = row.get(1);
-    if profile == "mock" && actual != 0 {
+    if (profile == "mock" && actual != 0) || !row.get::<_, bool>(2) {
         return Err(Rejected("invalid_request"));
     }
     if !tx

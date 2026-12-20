@@ -84,6 +84,12 @@ pub async fn studio_detach(streams: State<'_, Streams>, id: String) -> Reply<()>
 #[test]
 fn restrict_studio_commands() {
     assert!(allowed("run.start", &json!({"profile_id":"mock"})));
+    for method in ["run.estimate", "run.start"] {
+        assert!(!allowed(
+            method,
+            &json!({"profile_id":"mock","context":{"agent":{}}})
+        ));
+    }
     assert!(allowed(
         "run.estimate",
         &json!({"profile_id":"mock-metered"})

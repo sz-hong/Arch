@@ -85,6 +85,15 @@ const labels = {
   interrupted: "已中斷",
 }
 const errors: Record<string, string> = {
+  tool_denied: "工具未獲授權，或授權已失效。",
+  invalid_tool_call: "模型的工具要求不符合契約，已停止執行。",
+  loop_detected: "偵測到重複的工具要求，已停止執行。",
+  token_limit: "已達用量限制，或剩餘 Token 不足以執行下一步。",
+  step_limit: "已達模型呼叫次數上限。",
+  deadline_exceeded: "任務已逾時，請檢查各步用量。",
+  usage_unknown: "供應商未提供有效用量，請核對費用。",
+  approval_required: "執行條件已變動，請重新確認。",
+  budget_exceeded: "預算不足以繼續執行。",
   context_limit: "必要內容超出視窗，請縮短輸入或降低輸出上限。",
   context_denied: "上下文來源未獲授權。",
   sensitive_input: "可能含憑證，已停止外送。",
@@ -104,6 +113,10 @@ const errors: Record<string, string> = {
 }
 const names: Record<string, string> = {
   "run.queued": "任務排隊",
+  "run.model_requested": "登記模型請求",
+  "run.model_observed": "收到模型回覆",
+  "run.tool_completed": "費用試算完成",
+  "run.tool_denied": "拒絕工具要求",
   "run.provider": "供應商回覆紀錄",
   "run.running": "開始執行",
   "run.delta": "串流輸出",
@@ -374,6 +387,56 @@ function Snapshot({ project, run }: { project: string; run: Run }) {
   )
 }
 
+function AgentSteps({ run }: { run: Run }) {
+  if (!run.agent_steps?.length) return null
+  const labels = { tool: "費用試算", answer: "最終回覆", stopped: "停止執行" }
+  return (
+    <section className="agentSteps">
+      <h4>
+        模型呼叫 <small>{run.agent_steps.length} 步</small>
+      </h4>
+      {run.agent_steps.map(
+        ({ step, operation_id, decision, input_tokens, output_tokens, cost_usd_micro }) => {
+          const args = decision?.args
+          return (
+            <details key={operation_id}>
+              <summary>
+                第 {step} 步 · {decision ? labels[decision.kind] : active(run) ? "等待回覆" : "缺少用量回報"}
+              </summary>
+              <dl>
+                <dt>回報模型</dt>
+                <dd>{decision?.reported_model ?? "—"}</dd>
+                <dt>輸入 / 輸出 Token</dt>
+                <dd>
+                  {number(input_tokens)} / {number(output_tokens)}
+                </dd>
+                <dt>本步模型費用</dt>
+                <dd>{cost_usd_micro === null ? "未知" : money(cost_usd_micro)}</dd>
+              </dl>
+              {args && decision.quoted_usd_micro != null && (
+                <div className="quoteResult">
+                  <strong>試算結果 {money(decision.quoted_usd_micro)}</strong>
+                  <div>
+                    輸入 {number(args.input_tokens)} · 輸出 {number(args.output_tokens)} Token
+                  </div>
+                  <div>每百萬 Token 單價</div>
+                  <div>
+                    輸入 {money(args.input_micro_per_million)} · 輸出 {money(args.output_micro_per_million)}
+                  </div>
+                </div>
+              )}
+              {decision?.error && <p className="error">{errors[decision.error] ?? decision.error}</p>}
+              <small>
+                操作 ID <code>{operation_id}</code>
+              </small>
+            </details>
+          )
+        },
+      )}
+    </section>
+  )
+}
+
 function Inspector({
   run,
   project,
@@ -467,6 +530,7 @@ function Inspector({
                 <dd>{duration === null ? "—" : duration.toFixed(2) + " s"}</dd>
               </dl>
             </section>
+            <AgentSteps run={run} />
             <section>
               <h4>
                 Token 用量 <small>{external ? "供應商" : "模擬"}</small>

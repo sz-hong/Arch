@@ -6,7 +6,7 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 ## v0.2.0 開發進度
 
-[Stage 08 工具執行引擎](docs/v0.2.0/TOOLS.md)已接入原生 Core。Owner 可按專案與對話授權費用試算或文字快照讀取，查閱使用紀錄並撤權。工具目前透過本機 CLI 操作，未開放模型自主執行。
+[Stage 08 工具執行引擎](docs/v0.2.0/TOOLS.md)已接入原生 Core。Owner 可按專案與對話授權費用試算或文字快照讀取，查閱使用紀錄並撤權。工具授權目前透過本機 CLI 操作。
 
 [Stage 09 隔離 Worker](docs/v0.2.0/SANDBOX.md)在 Linux x86_64 可依預授權讀取專案內一份指定雜湊的文字檔。限制讀取大小、時間和記憶體，禁止網路及子程序。其他平台停用此能力。
 
@@ -15,6 +15,8 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 [Stage 11 本機 MCP](docs/v0.2.0/MCP.md)支援獨立授權的 Client 和 stdio Server。Linux x86_64 已驗證內建 stdio 試算與本機 HTTP 測試服務，限 `cost.quote`。
 
 [Stage 12 動態上下文](docs/v0.2.0/CONTEXT.md)會按模型視窗選取歷史，去重並折疊重複行。Studio 可回查原文、預覽外送訊息，或只送系統指令與當輪草稿。
+
+[Stage 13 總經理多步執行](docs/v0.2.0/AGENT.md)支援經 Owner 核准的費用試算與後續回答。Core 限制步數、時間、Token 和預算，Studio 可逐步核對模型用量、試算結果與停止原因。
 
 ## v0.1.0 開發入口
 

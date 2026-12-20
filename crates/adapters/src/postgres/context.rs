@@ -82,7 +82,12 @@ pub(super) async fn build(
         output,
         margin: if remote { REMOTE_MARGIN } else { 0 },
         framing: provider.map_or(0, |(model, _)| {
-            gateway::payload(model, json!([]), output).to_string().len() - 2
+            let envelope = if policy.agent.is_some() {
+                gateway::functions::payload(model, &json!([]), output)
+            } else {
+                gateway::payload(model, json!([]), output)
+            };
+            envelope.to_string().len() - 2
         }),
     };
     let system = if remote {

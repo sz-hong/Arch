@@ -105,7 +105,7 @@ pub(super) async fn history(
     if let Some(seq) = before
         && tx
             .query_opt(
-                "SELECT 1 FROM event WHERE kind LIKE 'tool.%' AND payload_json->>'project_id'=$1
+                "SELECT 1 FROM event WHERE (kind LIKE 'tool.%' OR kind IN ('run.tool_completed','run.tool_denied')) AND payload_json->>'project_id'=$1
              AND payload_json->>'session_id'=$2 AND seq=$3",
                 &[&project, &session, &seq],
             )
@@ -116,7 +116,7 @@ pub(super) async fn history(
     }
     let rows = tx.query(
         "SELECT jsonb_build_object('seq',seq,'at',at,'event',kind,'actor',actor,'data',payload_json)
-         FROM event WHERE kind LIKE 'tool.%' AND payload_json->>'project_id'=$1
+         FROM event WHERE (kind LIKE 'tool.%' OR kind IN ('run.tool_completed','run.tool_denied')) AND payload_json->>'project_id'=$1
           AND payload_json->>'session_id'=$2 AND seq<$3
           AND EXISTS(SELECT 1 FROM session WHERE project_id=$1 AND id=$2)
          ORDER BY seq DESC LIMIT 21", &[&project,&session,&before.unwrap_or(i64::MAX)]
@@ -137,10 +137,13 @@ struct Authorized {
     expires: tokio::time::Instant,
 }
 
-async fn authorize(tx: &Transaction<'_>, call: &Call) -> Result<Authorized, Failure> {
-    if call.version != VERSION {
-        return Err(Rejected("tool_denied"));
-    }
+async fn grant_scope(
+    tx: &Transaction<'_>,
+    project: &str,
+    session: &str,
+    grant: &str,
+    capability: Capability,
+) -> Result<(tokio_postgres::Row, tokio::time::Instant), Failure> {
     // The grant, project and company stay locked through the receipt and audit commit.
     let row = tx
         .query_opt(
@@ -152,12 +155,12 @@ async fn authorize(tx: &Transaction<'_>, call: &Call) -> Result<Authorized, Fail
            AND g.version=$5 AND g.contract_hash=$6 AND a.role='gm' AND p.archived_at IS NULL
            AND g.revoked_at IS NULL AND g.expires_at>clock_timestamp() FOR SHARE OF c,p,g",
             &[
-                &call.project_id,
-                &call.session_id,
-                &call.grant_id,
-                &call.capability.name(),
+                &project,
+                &session,
+                &grant,
+                &capability.name(),
                 &VERSION,
-                &contract(call.capability),
+                &contract(capability),
             ],
         )
         .await?
@@ -169,11 +172,36 @@ async fn authorize(tx: &Transaction<'_>, call: &Call) -> Result<Authorized, Fail
     let checked = tokio::time::Instant::now();
     let ttl:i64=tx.query_one(
         "SELECT floor(extract(epoch FROM expires_at-clock_timestamp())*1000)::bigint FROM tool_grant WHERE id=$1",
-        &[&call.grant_id]
+        &[&grant]
     ).await?.get(0);
     if !(1..=86_400_000).contains(&ttl) {
         return Err(Rejected("tool_denied"));
     }
+    Ok((row, checked + std::time::Duration::from_millis(ttl as u64)))
+}
+
+pub(super) async fn quote_grant(
+    tx: &Transaction<'_>,
+    project: &str,
+    session: &str,
+    grant: &str,
+) -> Result<String, Failure> {
+    let (row, _) = grant_scope(tx, project, session, grant, Capability::Quote).await?;
+    Ok(row.get(0))
+}
+
+async fn authorize(tx: &Transaction<'_>, call: &Call) -> Result<Authorized, Failure> {
+    if call.version != VERSION {
+        return Err(Rejected("tool_denied"));
+    }
+    let (row, mut expires) = grant_scope(
+        tx,
+        &call.project_id,
+        &call.session_id,
+        &call.grant_id,
+        call.capability,
+    )
+    .await?;
     let snapshot: Option<String> = row.get(1);
     let snapshot_hash: Option<String> = row.get(2);
     if snapshot.as_ref().map(|s| sha256(s.as_bytes())) != snapshot_hash {
@@ -192,7 +220,7 @@ async fn authorize(tx: &Transaction<'_>, call: &Call) -> Result<Authorized, Fail
         ),
         None => None,
     };
-    let mut expires = checked + std::time::Duration::from_millis(ttl as u64);
+
     if let Some(access) = &skill {
         expires = expires.min(access.expires);
     }

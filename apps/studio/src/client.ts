@@ -91,7 +91,27 @@ export interface ContextPlan {
   history: { run_id: string; reason: string; sha256?: string }[]
   attachments: { kind: string }[]
 }
+interface AgentStep {
+  step: number
+  operation_id: string
+  input_tokens: number | null
+  output_tokens: number | null
+  cost_usd_micro: number | null
+  decision: {
+    kind: "tool" | "answer" | "stopped"
+    reported_model: string | null
+    error?: string
+    quoted_usd_micro?: number
+    args?: {
+      input_tokens: number
+      output_tokens: number
+      input_micro_per_million: number
+      output_micro_per_million: number
+    }
+  } | null
+}
 export interface Run extends Summary {
+  agent_steps?: AgentStep[]
   context?: ContextPlan | null
   model?: string
   provider?: { reported_model: string | null; price_version: string; received_done: boolean }

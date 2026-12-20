@@ -5,6 +5,7 @@ use std::{
     io,
     sync::atomic::{AtomicBool, Ordering},
 };
+mod agent;
 mod budget;
 mod context;
 mod mcp;
@@ -126,6 +127,9 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("context.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("agent.sql"))
             .await
             .map_err(io::Error::other)?;
         let mismatch = tx.query_one(

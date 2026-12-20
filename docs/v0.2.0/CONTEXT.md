@@ -40,6 +40,7 @@ run.estimate 和 run.start 的 context 為選填物件。省略不需要的欄�
 
 | 欄位 | 用途 |
 | --- | --- |
+| agent | 原生 CLI 指定[多步執行政策](AGENT.md)，僅支援外部 Chat Completions 設定。估價計入工具宣告，後續每一步重新檢查容量 |
 | window_tokens | 可自行縮小至 1 以上，不能超過模型視窗 |
 | history_turns | 0 至 32，設為 0 不讀取歷史正文 |
 | local_only | 僅允許本機模型，整輪不再自動帶入後續輸入。仍保存在本機與備份 |

@@ -1513,3 +1513,37 @@ dialog:has(.models) {
 .historySwitch input {
   accent-color: var(--button);
 }
+.agentSteps details {
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.agentSteps summary {
+  cursor: pointer;
+  padding: 9px 0;
+  color: var(--body);
+}
+.agentSteps summary:hover,
+.agentSteps details[open] summary {
+  color: var(--violet);
+}
+.agentSteps dl {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+  text-align: right;
+}
+.agentSteps .quoteResult {
+  background: var(--surface);
+  color: var(--sub);
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 6px;
+  line-height: 1.7;
+}
+.agentSteps strong {
+  color: var(--mint);
+}
+.agentSteps details small {
+  display: block;
+  color: var(--muted);
+  margin: 10px 0;
+}

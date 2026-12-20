@@ -67,37 +67,41 @@ def bind(profile):
     assert "Credential saved" in child.before and KEY not in child.before, child.before
 
 
+def connect_studio(page, cli):
+    def bridge(command, args):
+        if command == "core_hello":
+            return json.loads(cli("--connect", check=True).stdout)
+        if command == "studio_detach":
+            return
+        watch = command == "studio_watch"
+        method = "events.subscribe" if watch else args["method"]
+        data = dict(id=args["id"], v=1, method=method, params=args["params"])
+        reply = cli("--watch" if watch else "--request", input=json.dumps(data), check=True)
+        assert KEY not in reply.stdout
+        return [json.loads(line) for line in reply.stdout.splitlines()] if watch else json.loads(reply.stdout)
+
+    page.expose_function("testIPC", bridge)
+    page.add_init_script("""window.isTauri=true
+    let count=0;let channels={}
+    window.__TAURI_INTERNALS__={
+      transformCallback(fn){channels[++count]=fn;return count},
+      unregisterCallback(i){delete channels[i]},
+      async invoke(command,args={}){
+        const cb=channels[args.events?.id]
+        const result=await testIPC(command,{...args,events:null})
+        if(!cb)return result
+        result.forEach((message,index)=>cb({index,message}))
+        cb({index:result.length,end:true})
+      }}""")
+    page.reload()
+    page.set_default_timeout(7000)
+
+
 def studio(request, cli, restart):
     from check_studio import expect, run
 
     def exercise_ui(page):
-        def bridge(command, args):
-            if command == "core_hello":
-                return json.loads(cli("--connect", check=True).stdout)
-            if command == "studio_detach":
-                return
-            watch = command == "studio_watch"
-            method = "events.subscribe" if watch else args["method"]
-            data = dict(id=args["id"], v=1, method=method, params=args["params"])
-            reply = cli("--watch" if watch else "--request", input=json.dumps(data), check=True)
-            assert KEY not in reply.stdout
-            return [json.loads(line) for line in reply.stdout.splitlines()] if watch else json.loads(reply.stdout)
-
-        page.expose_function("testIPC", bridge)
-        page.add_init_script("""window.isTauri=true
-        let count=0;let channels={}
-        window.__TAURI_INTERNALS__={
-          transformCallback(fn){channels[++count]=fn;return count},
-          unregisterCallback(i){delete channels[i]},
-          async invoke(command,args={}){
-            const cb=channels[args.events?.id]
-            const result=await testIPC(command,{...args,events:null})
-            if(!cb)return result
-            result.forEach((message,index)=>cb({index,message}))
-            cb({index:result.length,end:true})
-          }}""")
-        page.reload()
-        page.set_default_timeout(7000)
+        connect_studio(page, cli)
         page.get_by_title("新增專案").click()
         page.locator("dialog input").fill("Arch Gateway")
         page.get_by_text("建立專案", exact=True).click()
@@ -300,14 +304,24 @@ def exercise():
                     "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
                     "-keyout", key, "-out", cert], stderr=subprocess.DEVNULL, check=True)
     os.environ["SSL_CERT_FILE"] = str(cert)
-    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
+    handler = Provider
+    if "--agent" in sys.argv:
+        import check_agent
+        handler = check_agent.Provider
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        server.test_key = KEY
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(cert, key)
         server.socket = context.wrap_socket(server.socket, server_side=True)
         endpoint = f"https://127.0.0.1:{server.server_port}/v1/chat/completions"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            check(home, studio if "--studio" in sys.argv else scenario)
+            if "--agent" in sys.argv:
+                from functools import partial
+                check(home, partial(check_agent.scenario, home, endpoint, bind,
+                                    connect_studio if "--studio" in sys.argv else None))
+            else:
+                check(home, studio if "--studio" in sys.argv else scenario)
         finally:
             server.shutdown()
 

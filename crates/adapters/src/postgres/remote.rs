@@ -27,7 +27,12 @@ impl Store {
     }
 
     // The Owner may lower a ceiling or revoke access during credential lookup.
-    async fn before_send(&self, rid: &str, snapshot: &str, account: &str) -> Result<bool, Error> {
+    pub(super) async fn before_send(
+        &self,
+        rid: &str,
+        snapshot: &str,
+        account: &str,
+    ) -> Result<bool, Error> {
         loop {
             let mut client = self.client.lock().await;
             let tx = client.transaction().await?;
@@ -87,7 +92,7 @@ impl Store {
     }
 
     // Cancellation must work before headers arrive and while the stream is silent.
-    async fn guarded<T>(
+    pub(super) async fn guarded<T>(
         &self,
         rid: &str,
         work: impl Future<Output = Result<T, &'static str>>,
@@ -110,7 +115,9 @@ impl Store {
             .lock()
             .await
             .query_one(
-                "SELECT p.id,p.endpoint,p.model,p.secret_ref,r.input_snapshot
+                "SELECT p.id,p.endpoint,p.model,p.secret_ref,r.input_snapshot,
+                    (SELECT policy->'agent' FROM run_context WHERE run_id=r.id),p.limits_json,
+                    r.project_id,r.session_id
              FROM run r JOIN profile p ON r.profile_id=p.id WHERE r.id=$1",
                 &[&rid],
             )
@@ -124,6 +131,28 @@ impl Store {
                 .end_remote(rid, Some("invalid_endpoint"), None, true)
                 .await;
         };
+        if let Some(value) = row.get::<_, Option<Value>>(5) {
+            let (Ok(plan), Ok(limits)) = (
+                serde_json::from_value(value),
+                serde_json::from_value(row.get(6)),
+            ) else {
+                return self
+                    .end_remote(rid, Some("invalid_request"), None, true)
+                    .await;
+            };
+            let run = super::agent::Execution {
+                job: &job,
+                project: row.get(7),
+                session: row.get(8),
+                snapshot: row.get(4),
+                plan,
+                limits,
+                url,
+                account,
+                model,
+            };
+            return self.agent(run).await;
+        }
         let key = match self.guarded(rid, vault::load(account.clone())).await? {
             Ok(k) => k,
             Err(e) => return self.end_remote(rid, Some(e), None, true).await,
@@ -171,7 +200,7 @@ impl Store {
         }
     }
 
-    async fn end_remote(
+    pub(super) async fn end_remote(
         &self,
         rid: &str,
         error: Option<&str>,
@@ -193,12 +222,32 @@ impl Store {
         };
         let error = if state == "cancelled" { None } else { error };
         let limits = serde_json::from_value::<Limits>(row.get(2)).ok();
-        let measured = evidence
+        let mut measured = evidence
             .as_ref()
             .and_then(|e| e.usage)
             .and_then(|(i, o)| limits.as_ref()?.price(i, o).map(|charge| (i, o, charge)));
         // Unrepresentable charges also need Owner review and must keep their hold.
         let mut over = evidence.as_ref().is_some_and(|e| e.usage.is_some());
+        // A multi-step run rounds each invoice independently. If any dispatch
+        // lacks a trustworthy usage report, keep the full hold for reconciliation.
+        let totals=tx.query_one(
+            "SELECT count(*),count(o.step),sum(o.input_tokens)::bigint,sum(o.output_tokens)::bigint,
+                CASE WHEN sum(o.cost_usd_micro)<=9007199254740991 THEN sum(o.cost_usd_micro)::bigint END
+             FROM agent_call c LEFT JOIN agent_observation o USING(run_id,step) WHERE c.run_id=$1",
+             &[&rid]).await?;
+        let dispatched = totals.get::<_, i64>(0);
+        let observed = totals.get::<_, i64>(1);
+        if dispatched > 0 {
+            let known = dispatched == observed;
+            measured = if known {
+                totals
+                    .get::<_, Option<i64>>(4)
+                    .map(|n| (totals.get(2), totals.get(3), n))
+            } else {
+                None
+            };
+            over = known;
+        }
         let status = if let Some((input, output, actual)) = measured
             && tx
                 .query_one(
@@ -211,7 +260,11 @@ impl Store {
             over = actual > row.get::<_, i64>(3);
             "settled"
         } else {
-            let next = if unsent { "released" } else { "pending" };
+            let next = if unsent && dispatched == 0 {
+                "released"
+            } else {
+                "pending"
+            };
             tx.query_one(
                 "SELECT 1 WHERE settle_cost($1,'held',$2,NULL)",
                 &[&rid, &next],
@@ -226,10 +279,15 @@ impl Store {
             )
             .await?;
         }
-        let proof = json!({"requested_model":row.get::<_,&str>(1),
+        let mut proof = json!({"requested_model":row.get::<_,&str>(1),
             "reported_model":evidence.as_ref().and_then(|e|e.model.as_ref()),
             "price_version":limits.map(|l|l.price_version),"received_done":evidence.is_some(),
             "usage_status":status,"overrun":over});
+        if dispatched > 0 {
+            proof["received_done"] = json!(false); // Non-streaming requests have no SSE [DONE].
+            proof["requested_steps"] = json!(dispatched);
+            proof["observed_steps"] = json!(observed);
+        }
         event(&tx, rid, "provider", proof).await?;
         tx.execute(
             "UPDATE run SET state=$2,ended_at=now(),error_code=$3 WHERE id=$1",

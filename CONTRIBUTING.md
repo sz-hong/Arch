@@ -170,3 +170,7 @@ Linux 使用 02 到 06 的測試環境與 Chromium，執行 `python3 -B scripts/
 ## 12 動態上下文
 
 沿用 Linux 非 root 環境，建置 Core 和 Studio 後執行 `python3 -B scripts/check_context.py`、`python3 -B scripts/check_gateway.py` 及 `python3 -B scripts/check_gateway.py --studio`。前者驗證真實 Core 的 8K 視窗、回查、授權及隔離，後兩者以本機 HTTPS 模擬器比對預覽與送出的訊息。參閱[操作文件](docs/v0.2.0/CONTEXT.md)。
+
+## 13 總經理多步執行
+
+沿用 06 的 Linux 非 root 測試環境，執行 `cargo build --locked -p arch-core` 與 `python3 -B scripts/check_gateway.py --agent`。建置 Studio 後執行 `python3 -B scripts/check_gateway.py --agent --studio` 驗證逐步紀錄。測試以本機 HTTPS 模擬器驗證函式要求、費用、撤權、溢出、取消、崩潰與禁止重送。參閱[原生操作與對帳](docs/v0.2.0/AGENT.md)。

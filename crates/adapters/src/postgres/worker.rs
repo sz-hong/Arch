@@ -68,7 +68,8 @@ impl RunStore for Store {
         let row = tx.query_opt(
             "SELECT r.id,r.prompt,r.max_output_tokens,
              p.archived_at IS NULL AND m.disabled_at IS NULL AND u.status='held' AS valid,
-             r.project_id,r.session_id,r.profile_id,r.input_snapshot,u.reserved,m.kind,m.limits_json
+             r.project_id,r.session_id,r.profile_id,r.input_snapshot,u.reserved,m.kind,m.limits_json,
+             (SELECT policy->'agent' FROM run_context WHERE run_id=r.id)
              FROM run r JOIN event e ON e.run_id=r.id AND e.kind='run.queued'
              JOIN project p ON p.id=r.project_id JOIN company c ON c.id=p.company_id
              JOIN resource_limits l ON l.company_id=c.id JOIN profile m ON m.id=r.profile_id
@@ -137,7 +138,13 @@ impl RunStore for Store {
             let price = if job.remote {
                 serde_json::from_value::<arch_runtime::profile::Limits>(row.get(10))
                     .ok()
-                    .and_then(|limits| limits.reserve(job.limit as i64))
+                    .and_then(|limits| match row.get::<_, Option<serde_json::Value>>(11) {
+                        Some(v) => serde_json::from_value::<arch_runtime::agent::Plan>(v)
+                            .ok()?
+                            .reservation(&limits, job.limit as i64)
+                            .ok(),
+                        None => limits.reserve(job.limit as i64),
+                    })
             } else {
                 budget::price(profile, input.chars().count() as i64, job.limit as i64)
             };

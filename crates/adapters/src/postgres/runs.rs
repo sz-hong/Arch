@@ -212,6 +212,7 @@ pub(super) async fn pause(
 pub(super) async fn get(tx: &Transaction<'_>, project: &str, rid: &str) -> Result<Value, Failure> {
     let row = tx.query_opt(
         "SELECT jsonb_build_object('state',state,'run_id',id,'error_code',error_code,
+         'agent_steps',coalesce((SELECT jsonb_agg(info ORDER BY step) FROM agent_history WHERE run_id=r.id),'[]'::jsonb),
          'context',(SELECT manifest FROM run_context WHERE run_id=r.id),
          'model',(SELECT model FROM profile WHERE id=r.profile_id),
          'provider',(SELECT payload_json FROM event WHERE run_id=r.id AND kind='run.provider' ORDER BY seq DESC LIMIT 1),

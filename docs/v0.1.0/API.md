@@ -2,7 +2,7 @@
 
 [手冊首頁](README.md) · [Runtime](RUNTIME.md) · [資料庫](DATABASE.md)
 
-> v0.2 開發進度請見 [Stage 08 原生工具契約與驗收](../v0.2.0/TOOLS.md)及 [Stage 12 上下文與回查](../v0.2.0/CONTEXT.md)。此頁保留首版基線與後續設計。
+> v0.2 開發進度請見 [Stage 08 原生工具契約與驗收](../v0.2.0/TOOLS.md)、[Stage 12 上下文與回查](../v0.2.0/CONTEXT.md)及 [Stage 13 多步執行](../v0.2.0/AGENT.md)。此頁保留首版基線與後續設計。
 
 本頁定義 v0.1.0 本機協議。對外 REST、CLI、SDK、MCP Server 與遠端 Worker 的分工見[混合通訊協議](INTEGRATIONS.md)。下列長度前綴僅適用於本機 Core IPC。
 

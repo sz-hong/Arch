@@ -77,7 +77,7 @@ def main():
             path = Path("/sys/fs/cgroup") / key
             if path.is_file():
                 report[key] = path.read_text().strip()
-        checks = ["check_storage", "check_runtime", "check_budget", "check_gateway",
+        checks = ["check_storage", "check_runtime", "check_budget", "check_gateway", "check_gateway --agent --studio",
                   "check_gateway --studio", "check_studio", "check_native_tools", "check_skills", "check_context"]
         if platform.machine() == "x86_64":
             checks.extend(["check_sandbox", "check_mcp"])

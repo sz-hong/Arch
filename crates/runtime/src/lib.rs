@@ -1,4 +1,5 @@
 //! Ports are owned by the application, implemented in adapters.
+pub mod agent;
 pub mod context;
 pub mod mcp;
 pub mod profile;
