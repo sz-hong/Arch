@@ -67,7 +67,9 @@ impl RunStore for Store {
         let blocked = self.mismatch || budget::overrun(&tx).await?;
         let row = tx.query_opt(
             "SELECT r.id,r.prompt,r.max_output_tokens,
-             p.archived_at IS NULL AND m.disabled_at IS NULL AND u.status='held' AS valid,
+             p.archived_at IS NULL AND m.disabled_at IS NULL AND u.status='held'
+             AND EXISTS(SELECT FROM live_session s WHERE s.id=r.session_id AND s.project_id=r.project_id
+               AND (s.profile_id IS NULL OR s.profile_id=r.profile_id)) AS valid,
              r.project_id,r.session_id,r.profile_id,r.input_snapshot,u.reserved,m.kind,m.limits_json,
              (SELECT policy->'agent' FROM run_context WHERE run_id=r.id)
              FROM run r JOIN event e ON e.run_id=r.id AND e.kind='run.queued'

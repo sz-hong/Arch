@@ -145,9 +145,9 @@ pub(super) async fn bind(tx: &Transaction<'_>, b: Binding) -> Result<Value, Fail
     }
     let row=tx.query_opt(
         "SELECT v.*,d.markdown,s.agent_id FROM skill_version v JOIN skill_source d USING(skill_id)
-         JOIN session s ON s.project_id=$1 AND s.id=$2 JOIN project p ON p.id=s.project_id
+         JOIN live_session s ON s.project_id=$1 AND s.id=$2 JOIN project p ON p.id=s.project_id
          JOIN agent a ON a.id=s.agent_id AND a.company_id=p.company_id
-         WHERE v.skill_id=$3 AND v.disabled_at IS NULL AND p.archived_at IS NULL AND a.role='gm'
+         WHERE v.skill_id=$3 AND v.disabled_at IS NULL AND p.archived_at IS NULL
          FOR SHARE OF v,p", &[&b.project_id,&b.session_id,&b.skill_id]).await?.ok_or(Rejected("skill_denied"))?;
     let agent: &str = row.get("agent_id");
     let doc = verified(&row)?;
@@ -193,10 +193,10 @@ pub(super) async fn authorize(
         "SELECT v.*,d.markdown,b.agent_id,b.grant_ids,
              floor(extract(epoch FROM b.expires_at-clock_timestamp())*1000)::bigint AS ttl
          FROM skill_binding b JOIN skill_version v USING(skill_id) JOIN skill_source d USING(skill_id)
-         JOIN session s ON s.id=b.session_id AND s.agent_id=b.agent_id AND s.project_id=b.project_id
+         JOIN live_session s ON s.id=b.session_id AND s.agent_id=b.agent_id AND s.project_id=b.project_id
          JOIN project p ON p.id=s.project_id JOIN company c ON c.id=p.company_id
          JOIN agent a ON a.id=b.agent_id AND a.company_id=c.id
-         WHERE b.project_id=$1 AND b.session_id=$2 AND b.binding_id=$3 AND a.role='gm'
+         WHERE b.project_id=$1 AND b.session_id=$2 AND b.binding_id=$3
            AND v.disabled_at IS NULL AND b.revoked_at IS NULL AND b.expires_at>clock_timestamp()
            AND p.archived_at IS NULL AND c.paused=0 FOR SHARE OF b,v,p,c",
         &[&project,&session,&binding]).await?.ok_or(Rejected("skill_denied"))?;
@@ -287,9 +287,9 @@ pub(super) async fn list(
         tx.query(
             "SELECT (to_jsonb(v)-'contracts') || to_jsonb(b)
              FROM skill_binding b JOIN skill_version v USING(skill_id)
-             JOIN session s ON s.id=b.session_id AND s.agent_id=b.agent_id AND s.project_id=b.project_id
+             JOIN live_session s ON s.id=b.session_id AND s.agent_id=b.agent_id AND s.project_id=b.project_id
              JOIN project p ON p.id=s.project_id JOIN agent a ON a.id=s.agent_id AND a.company_id=p.company_id
-             WHERE b.project_id=$1 AND b.session_id=$2 AND b.binding_id>$3 AND a.role='gm'
+             WHERE b.project_id=$1 AND b.session_id=$2 AND b.binding_id>$3
                AND v.disabled_at IS NULL AND b.revoked_at IS NULL AND b.expires_at>clock_timestamp()
                AND p.archived_at IS NULL AND strpos(lower(v.name||' '||v.description),lower($4))>0
              ORDER BY b.binding_id LIMIT 21",&[&project,&session,&from,&query]).await?

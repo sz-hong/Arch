@@ -35,8 +35,8 @@ pub(super) async fn estimate(
         return Err(Rejected("invalid_request"));
     }
     let accessible = tx.query_opt(
-        "SELECT m.kind,m.limits_json,m.endpoint,m.model FROM session s JOIN project p ON s.project_id=p.id JOIN profile m ON m.id=$3
-         WHERE p.id=$1 AND s.id=$2 AND p.archived_at IS NULL AND m.disabled_at IS NULL",
+        "SELECT m.kind,m.limits_json,m.endpoint,m.model FROM live_session s JOIN project p ON s.project_id=p.id JOIN profile m ON m.id=$3
+         WHERE p.id=$1 AND s.id=$2 AND p.archived_at IS NULL AND (s.profile_id IS NULL OR s.profile_id=m.id) AND m.disabled_at IS NULL",
         &[&project, &session, &profile],
     ).await?;
     let row = accessible.ok_or(Rejected("not_found"))?;

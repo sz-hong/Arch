@@ -1,5 +1,7 @@
 # Studio 首版畫面與互動
 
+> [Stage 18](../v0.4.0/ORGANIZATION.md) 可從「組織與員工」安排派任、進入員工對話及查閱獨立監察紀錄。
+
 > [Stage 17](../v0.3.0/STUDIO.md) 已接入知識與記憶管理中心。
 
 [手冊首頁](README.md) · [品牌與視覺](../UI_DESIGN.md) · [完整工作台](../workbench.md) · [API](API.md)

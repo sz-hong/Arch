@@ -29,8 +29,11 @@ import { date } from "./ToolControls"
 import { MemoryIndex } from "./MemoryIndex"
 import "./memoryCenter.css"
 
-const access = { session: "對話私有", project: "專案共用", company: "全公司" }
-const icons = { session: MessageSquare, project: Folder, company: Building2 }
+const access = { department: "部門內共用", session: "對話私有", project: "專案共用", company: "全公司" }
+const icons = { department: Network, session: MessageSquare, project: Folder, company: Building2 }
+function scopes(employee: boolean) {
+  return Object.entries(access).filter(([v]) => v === "session" || (v === "department") === employee)
+}
 const relations = { supports: "支持", contradicts: "反駁", related: "相關" }
 const reasons: Record<string, string> = { lexical: "文字", semantic: "語意", graph: "圖譜" }
 const modes: Record<string, string> = {
@@ -67,6 +70,7 @@ interface Result extends Page<Item> {
   edges?: { source_id: string; target_id: string; relation: Relation }[]
 }
 interface Props {
+  employee: boolean
   scope: Scope
   project: string
   session: string
@@ -186,11 +190,13 @@ function Graph({ result, item, open }: { result: Result; item: Item; open: (id: 
 
 type Draft = { kind: "new" } | { kind: "edit" | "link"; source: Item }
 function Editor({
+  employee,
   draft,
   save,
   cancel,
   busy,
 }: {
+  employee: boolean
   draft: Draft
   save: (params: object) => void
   cancel: () => void
@@ -264,7 +270,7 @@ function Editor({
               setConfirm(false)
             }}
           >
-            {Object.entries(access).map(([id, name]) => (
+            {scopes(employee).map(([id, name]) => (
               <option value={id} key={id}>
                 {name}
               </option>
@@ -460,7 +466,7 @@ function Past({
 }
 
 export function MemoryCenter(props: Props) {
-  const { scope, project, session, attached, change } = props
+  const { scope, project, session, attached, change, employee } = props
   const [index, showIndex] = useState(false)
   const [visibility, filter] = useState("")
   const [input, setInput] = useState("")
@@ -542,7 +548,7 @@ export function MemoryCenter(props: Props) {
         </small>
       </div>
       {index ? (
-        <MemoryIndex scope={scope} />
+        <MemoryIndex scope={scope} employee={employee} />
       ) : (
         <>
           <div className="mcBar mcRow">
@@ -583,7 +589,7 @@ export function MemoryCenter(props: Props) {
               }}
             >
               <option value="">所有範圍</option>
-              {Object.entries(access).map(([id, name]) => (
+              {scopes(employee).map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
@@ -671,6 +677,7 @@ export function MemoryCenter(props: Props) {
               {error && <p role="alert">{error}</p>}
               {draft ? (
                 <Editor
+                  employee={props.employee}
                   draft={draft}
                   cancel={() => {
                     edit(undefined)

@@ -17,6 +17,14 @@ CREATE TABLE IF NOT EXISTS memory_source (
     CHECK (visibility='session' OR run_id IS NULL),
     CHECK ((version=1)=(supersedes IS NULL))
 );
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid='memory_source'::regclass AND conname='memory_visibility_v2') THEN
+        ALTER TABLE memory_source DROP CONSTRAINT memory_source_visibility_check,
+            ADD CONSTRAINT memory_visibility_v2 CHECK(visibility IN ('session','project','company','department'));
+    END IF;
+END;
+$$;
 CREATE INDEX IF NOT EXISTS memory_words ON memory_source USING gin(keywords);
 CREATE INDEX IF NOT EXISTS memory_scope ON memory_source(project_id,session_id) WHERE revoked_at IS NULL;
 CREATE TABLE IF NOT EXISTS memory_edge (
@@ -40,10 +48,13 @@ RETURNS SETOF memory_source LANGUAGE sql STABLE AS $$
     JOIN session origin ON (origin.project_id,origin.id)=(m.project_id,m.session_id)
     JOIN project src ON src.id=origin.project_id AND src.archived_at IS NULL
     JOIN project dst ON dst.company_id=src.company_id AND dst.id=p AND dst.archived_at IS NULL
-    JOIN session reader ON reader.project_id=p AND reader.id=s AND reader.agent_id=origin.agent_id
-    JOIN agent a ON a.id=reader.agent_id AND a.company_id=dst.company_id AND a.role='gm'
-    WHERE (m.visibility='company' OR
-          (m.project_id=p AND (m.visibility='project' OR m.session_id=s)))
+    JOIN live_session reader ON reader.project_id=p AND reader.id=s
+    LEFT JOIN assignment author ON author.session_id=origin.id
+    WHERE ((reader.agent_id=origin.agent_id AND reader.department_id IS NULL AND
+          (m.visibility='company' OR (m.project_id=p AND (m.visibility='project' OR m.session_id=s))))
+       OR (m.project_id=p AND reader.department_id IS NOT NULL AND
+           ((m.visibility='session' AND m.session_id=s) OR
+            (m.visibility='department' AND reader.department_id=author.department_id))))
       AND m.revoked_at IS NULL
       AND (history OR NOT EXISTS(SELECT FROM memory_source n WHERE n.supersedes=m.id))
 $$;

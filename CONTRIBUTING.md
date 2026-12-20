@@ -190,3 +190,7 @@ Linux 使用 02 到 06 的測試環境與 Chromium，執行 `python3 -B scripts/
 ## 17 Studio 知識與記憶
 
 在 Linux x86_64 非 root 帳號準備 06 的瀏覽器測試環境及 15 的合成模型環境，另需 Python pexpect。先執行 `cargo build --locked -p arch-core`、`pnpm build` 和 `cargo test --locked -p arch-desktop`。以相同 Python 環境依次執行 `python3 -B scripts/check_memory.py`、`python3 -B scripts/check_embeddings.py` 和 `python3 -B scripts/check_memory_studio.py`。選填 ARCH_MEMORY_SHOTS 目錄可保留測試截圖。參閱[操作與驗收](docs/v0.3.0/STUDIO.md)。
+
+## 18 組織與員工
+
+依 17 準備 Linux 測試環境。建置 Core 和 Studio 後執行 `python3 -B scripts/check_organization.py` 及 `python3 -B scripts/check_organization_studio.py`。後者可指定既有目錄 ARCH_ORG_SHOTS 保存截圖。若有從 Stage 17 原始碼獨立建置的可信任執行檔，執行 `python3 -B scripts/check_organization_upgrade.py /path/to/stage17/arch-core` 測試結構升級及拒絕降版。所有測試使用一次性公司。另執行儲存、工具、Skill、MCP、記憶與模型外送回歸測試。參閱[操作與權限說明](docs/v0.4.0/ORGANIZATION.md)。

@@ -43,10 +43,10 @@ pub(super) async fn start(
     }
     let row = tx
         .query_opt(
-            "SELECT c.paused FROM session s JOIN project p ON s.project_id=p.id
+            "SELECT c.paused FROM live_session s JOIN project p ON s.project_id=p.id
          JOIN company c ON c.id=p.company_id JOIN profile m ON m.id=$3
          WHERE s.project_id=$1 AND s.id=$2 AND p.archived_at IS NULL
-         AND m.disabled_at IS NULL FOR UPDATE OF p",
+         AND (s.profile_id IS NULL OR s.profile_id=m.id) AND m.disabled_at IS NULL FOR UPDATE OF p",
             &[&project, &session, &profile],
         )
         .await?

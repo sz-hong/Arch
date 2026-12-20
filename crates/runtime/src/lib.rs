@@ -3,6 +3,7 @@ pub mod agent;
 pub mod context;
 pub mod mcp;
 pub mod memory;
+pub mod organization;
 pub mod profile;
 pub mod resources;
 pub mod scheduler;
@@ -28,6 +29,12 @@ fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D:
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "org.snapshot")]
+    Organization {},
+    #[serde(rename = "org.change")]
+    Organize(organization::Directive),
+    #[serde(rename = "org.audit")]
+    Oversight { before_seq: Option<i64> },
     #[serde(rename = "memory.list")]
     ListMemory {
         project_id: String,
@@ -281,6 +288,7 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::Organize(_) => Some("org.changed"),
             Self::ConfigureMemory { .. } => Some("memory.configured"),
             Self::Reindex { .. } => Some("memory.reindex_requested"),
             Self::Publish(_) => Some("memory.published"),

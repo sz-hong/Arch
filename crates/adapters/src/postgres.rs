@@ -12,6 +12,7 @@ mod embedding;
 mod mcp;
 mod memory;
 mod metrics;
+mod organization;
 mod profiles;
 mod remote;
 mod runs;
@@ -99,7 +100,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || versions[0].get::<_, i32>(0) != 1 {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1 | 2) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -125,6 +126,9 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("skills.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("organization.sql"))
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("mcp.sql"))
@@ -199,6 +203,8 @@ impl Store {
         let tx = client.transaction().await?;
         let Some(kind) = op.event() else {
             let result = match op {
+                Operation::Organization {} => organization::snapshot(&tx).await?,
+                Operation::Oversight { before_seq } => organization::audit(&tx, before_seq).await?,
                 Operation::ListMemory {
                     project_id,
                     session_id,
@@ -402,6 +408,7 @@ impl Store {
         let mut reindex = None;
         let mut settings = None;
         let result = match op {
+            Operation::Organize(directive) => organization::change(&tx, directive).await?,
             Operation::ConfigureMemory {
                 project_id,
                 session_id,
@@ -410,7 +417,15 @@ impl Store {
                 confirm_company,
             } => {
                 memory::authorize(&tx, &project_id, &session_id).await?;
-                if !confirm_company {
+                if !confirm_company
+                    || tx
+                        .query_opt(
+                            "SELECT 1 FROM live_session WHERE id=$1 AND department_id IS NULL",
+                            &[&session_id],
+                        )
+                        .await?
+                        .is_none()
+                {
                     return Err(Failure::Rejected("memory_denied"));
                 }
                 let manager = self
@@ -564,6 +579,7 @@ impl Store {
                 if changed == 0 {
                     return Err(Failure::Rejected("not_found"));
                 }
+                organization::end_assignments(&tx, None, None, Some(&project_id)).await?;
                 json!({"project_id":project_id,"archived":true})
             }
             Operation::SessionCreate { project_id } => {
@@ -756,6 +772,8 @@ async fn read(tx: &Transaction<'_>, op: Operation) -> Result<Value, Failure> {
         }
         tx.query(
             "SELECT id,jsonb_build_object('session_id',id,'project_id',project_id,'agent_id',agent_id,
+             'employee',(SELECT jsonb_build_object('name',e.name,'title',x.title,'profile_id',x.profile_id,
+              'ended',x.ended_at IS NOT NULL) FROM assignment x JOIN employee e USING(agent_id) WHERE x.session_id=s.id),
              'title',(SELECT left(prompt,40) FROM run r WHERE r.session_id=s.id AND r.project_id=s.project_id
              ORDER BY r.created_at,r.id LIMIT 1))
              FROM session s WHERE project_id=$1 AND id>coalesce($2,'') ORDER BY id LIMIT $3",

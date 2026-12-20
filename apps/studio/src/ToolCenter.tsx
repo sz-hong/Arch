@@ -50,6 +50,7 @@ interface Entry {
   data: { capability?: string; error?: string; quoted_usd_micro?: number; grant_id?: string }
 }
 interface Props {
+  speaker: string
   scope: Scope
   project: string
   session: string
@@ -96,7 +97,7 @@ function Probe({ item, actions }: { item: Grant | Connection; actions: Actions }
   )
 }
 
-function Tools({ actions, archived }: { actions: Actions; archived: boolean }) {
+function Tools({ actions, archived, speaker }: { actions: Actions; archived: boolean; speaker: string }) {
   const { scope, run, grants } = actions
   const [kind, choose] = useState(quote)
   const [text, edit] = useState("")
@@ -169,7 +170,7 @@ function Tools({ actions, archived }: { actions: Actions; archived: boolean }) {
             disabled={archived || (kind !== quote && (!text.trim() || bytes(text) > 32768))}
           >
             <ShieldCheck />
-            授權給總經理
+            授權給{speaker}
           </button>
         </div>
       </form>
@@ -336,7 +337,8 @@ function Agent({ props, grants }: { props: Props; grants: Grant[] }) {
         </small>
       </h3>
       <p>
-        總經理可以呼叫本機費用試算，將結果交回同一模型繼續作答。只套用一次，切換模型、對話或輸出上限即重設。
+        此對話的 Agent
+        可以呼叫本機費用試算，將結果交回同一模型繼續作答。只套用一次，切換模型、對話或輸出上限即重設。
       </p>
       <PickGrant grants={grants} id={agent?.grant_id} />
       <div className="tcGrid">
@@ -489,7 +491,7 @@ export function ToolCenter(props: Props) {
     <div className="tc">
       <div className="tcScope">
         <span title={project + " / " + (session || "新對話")}>
-          {project} / {session || "新對話"} · 總經理
+          {project} / {session || "新對話"} · {props.speaker}
         </span>
         <code title={scope.session_id}>{short(scope.session_id)}</code>
         <button
@@ -526,7 +528,7 @@ export function ToolCenter(props: Props) {
         {feedback && <div role={feedback.error ? "alert" : "status"}>{feedback.text}</div>}
         {pending && <p>處理中…</p>}
         {tab !== 4 && grants.footer}
-        {tab === 0 && <Tools actions={actions} archived={archived} />}
+        {tab === 0 && <Tools speaker={props.speaker} actions={actions} archived={archived} />}
         {demo && (tab === 1 || tab === 2) ? (
           <Empty>需要連接桌面版 Arch Core。</Empty>
         ) : (

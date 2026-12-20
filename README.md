@@ -4,6 +4,10 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 > 已有 [v0.1.0 工程骨架](docs/v0.1.0/ENGINEERING.md)、背景 Core、經身分驗證的本機握手及受管 PostgreSQL 專案與對話儲存。[Arch Studio](docs/v0.1.0/STUDIO.md) 與原生 CLI 支援免費 Mock、計費模擬與 [Chat Completions 相容 HTTPS 端點](docs/v0.1.0/STUDIO.md)，可預留公司月預算、核對用量、按主機負載調度、取消及重播事件。參閱[建置步驟](CONTRIBUTING.md)。正式 Agent 執行引擎尚未完成。
 
+## v0.4.0 開發進度
+
+[Stage 18 組織與員工](docs/v0.4.0/ORGANIZATION.md)已接入 Core 與 Studio。Owner 可使用七種模板建立營運團隊，讓總經理依規則配置職務與模型，直接與員工對話，查閱調職、撤權和任務紀錄。獨立監察目前提供唯讀查核。**啟動新版前請備份**，資料庫將自動升級到 schema v2，舊版無法直接開啟。
+
 ## v0.3.0 開發進度
 
 [Stage 15 知識圖譜與記憶](docs/v0.3.0/MEMORY.md)已接入本機 Core。Owner 可透過 CLI 發布經驗、查詢證據關係、修訂與撤權，並指定本機模擬任務可讀的來源。預設使用 PostgreSQL 文字與圖譜查詢。Linux x86_64 可選用 pgvector 和獨立 ONNX Runtime Worker，Stage 15 以合成模型驗證。

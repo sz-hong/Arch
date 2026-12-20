@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 pub enum Visibility {
     #[default]
     Session,
+    Department,
     Project,
     Company,
 }
@@ -16,6 +17,7 @@ impl Visibility {
     pub fn name(self) -> &'static str {
         match self {
             Self::Session => "session",
+            Self::Department => "department",
             Self::Project => "project",
             Self::Company => "company",
         }

@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 18](../v0.4.0/ORGANIZATION.md) 本機 IPC 新增 org.snapshot、org.change、org.audit，並擴充 session.list 和部門記憶範圍。
+
 > [Stage 17](../v0.3.0/STUDIO.md) 新增 memory.list、memory.configure，並擴充搜尋篩選與 Worker 狀態。
 
 [手冊首頁](README.md) · [Runtime](RUNTIME.md) · [資料庫](DATABASE.md)

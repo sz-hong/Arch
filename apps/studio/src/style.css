@@ -1547,3 +1547,11 @@ dialog:has(.models) {
   color: var(--muted);
   margin: 10px 0;
 }
+@media (max-height: 660px) {
+  .sidebar {
+    overflow-y: auto;
+  }
+  .sidebar nav {
+    min-height: 100px;
+  }
+}

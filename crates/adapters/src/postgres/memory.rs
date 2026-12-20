@@ -9,8 +9,8 @@ use tokio_postgres::Transaction;
 
 pub(super) async fn authorize(tx: &Transaction<'_>, p: &str, s: &str) -> Result<(), Failure> {
     tx.query_opt(
-        "SELECT 1 FROM project p JOIN session s ON s.project_id=p.id
-        JOIN agent a ON a.id=s.agent_id AND a.company_id=p.company_id AND a.role='gm'
+        "SELECT 1 FROM project p JOIN live_session s ON s.project_id=p.id
+        JOIN agent a ON a.id=s.agent_id AND a.company_id=p.company_id
         WHERE p.id=$1 AND s.id=$2 AND p.archived_at IS NULL FOR SHARE OF p",
         &[&p, &s],
     )
@@ -23,6 +23,16 @@ pub(super) async fn publish(tx: &Transaction<'_>, doc: Publication) -> Result<Va
     doc.validate().map_err(Rejected)?;
     let (p, s, v) = (&doc.project_id, &doc.session_id, doc.visibility.name());
     authorize(tx, p, s).await?;
+    let staff: bool = tx
+        .query_one(
+            "SELECT department_id IS NOT NULL FROM live_session WHERE id=$1",
+            &[s],
+        )
+        .await?
+        .get(0);
+    if v != "session" && staff != (v == "department") {
+        return Err(Rejected("memory_denied"));
+    }
     if let Some(run) = &doc.run_id {
         tx.query_opt(
             "SELECT 1 FROM run r LEFT JOIN run_context c ON c.run_id=r.id

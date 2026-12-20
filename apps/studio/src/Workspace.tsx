@@ -276,7 +276,7 @@ const selectionReasons: Record<string, string> = {
   read_limit: "已達讀取上限",
 }
 
-function HistorySources({ project, run }: { project: string; run: Run }) {
+function HistorySources({ project, run, speaker }: { project: string; run: Run; speaker: string }) {
   const [source, setSource] = useState<{ id: string; text: string }>()
   const history = run.context?.history
   if (!history?.length) return null
@@ -310,7 +310,7 @@ function HistorySources({ project, run }: { project: string; run: Run }) {
     }
     let text
     try {
-      text = "Owner\n" + (await load("prompt")) + "\n\n總經理\n" + (await load("output"))
+      text = "Owner\n" + (await load("prompt")) + "\n\n" + speaker + "\n" + (await load("output"))
     } catch {
       text = "原文已變更或無法讀取。"
     }
@@ -338,7 +338,7 @@ function HistorySources({ project, run }: { project: string; run: Run }) {
   )
 }
 
-function Snapshot({ project, run }: { project: string; run: Run }) {
+function Snapshot({ project, run, speaker }: { project: string; run: Run; speaker: string }) {
   const [data, setData] = useState<{ role: string; content: string }[]>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -367,7 +367,7 @@ function Snapshot({ project, run }: { project: string; run: Run }) {
         輸入快照 <small>{number(run.input_bytes)} B</small>
       </h4>
       {run.context && <WindowBudget plan={run.context} />}
-      <HistorySources key={run.run_id} project={project} run={run} />
+      <HistorySources speaker={speaker} key={run.run_id} project={project} run={run} />
       {failed
         ? "快照無法讀取，請檢查來源授權。"
         : !run.input_bytes
@@ -385,7 +385,7 @@ function Snapshot({ project, run }: { project: string; run: Run }) {
                           : "本機能力說明"
                         : m.role === "user"
                           ? "Owner"
-                          : "總經理"}
+                          : speaker}
                   </strong>
                   <code>{m.role}</code>
                   <p>{m.content}</p>
@@ -446,12 +446,14 @@ function AgentSteps({ run }: { run: Run }) {
 }
 
 function Inspector({
+  speaker,
   snapshotRevision,
   run,
   project,
   events,
   close,
 }: {
+  speaker: string
   snapshotRevision: number
   run?: Run
   project: string
@@ -487,7 +489,7 @@ function Inspector({
         {!run ? (
           <p>送出訊息後可在這裡查看執行紀錄。</p>
         ) : tab === 1 ? (
-          <Snapshot key={run.run_id + ":" + snapshotRevision} project={project} run={run} />
+          <Snapshot speaker={speaker} key={run.run_id + ":" + snapshotRevision} project={project} run={run} />
         ) : tab === 2 ? (
           <section>
             <h4>
@@ -522,7 +524,7 @@ function Inspector({
                   </button>
                 </dd>
                 <dt>負責人</dt>
-                <dd>總經理</dd>
+                <dd>{speaker}</dd>
                 <dt>模型</dt>
                 <dd>
                   <Cpu />
@@ -595,6 +597,7 @@ function Inspector({
 }
 
 type Props = {
+  employee?: import("./client").Session["employee"]
   scope: Scope
   project: string
   sessionTitle: string
@@ -625,13 +628,20 @@ type Props = {
 }
 
 export function Workspace(props: Props) {
+  const speaker = props.employee?.name ?? "總經理"
   const { scope, project, draft, setDraft, control, offline, revision } = props
   const [runs, setRuns] = useState<Run[]>([])
   const [chosen, setChosen] = useState("")
   const [older, setOlder] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
-  const [limit, setLimit] = useState(2048)
+  const [limit, setLimit] = useState(
+    Math.min(
+      2048,
+      props.profiles.find((p) => p.profile_id === props.employee?.profile_id)?.limits.max_output_tokens ??
+        2048,
+    ),
+  )
   const [events, setEvents] = useState<Record<string, RunEvent[]>>({})
   const [copied, copy] = useState("")
   const [restart, setRestart] = useState(0)
@@ -742,7 +752,7 @@ export function Workspace(props: Props) {
     return () => cleanups.forEach((fn) => fn())
   }, [selected?.run_id, latest?.run_id, refresh, offline])
   const [memory, setMemory] = useState<string[]>([])
-  const [profile, setProfile] = useState("mock")
+  const [profile, setProfile] = useState(props.employee?.profile_id ?? "mock")
   const remote = props.profiles.find((p) => p.profile_id === profile && !p.disabled)
   const external = profile !== "mock" && profile !== "mock-metered"
   const [review, setReview] = useState("")
@@ -760,7 +770,7 @@ export function Workspace(props: Props) {
   const max = remote?.limits.max_output_tokens ?? 8192
   const options = Array.from(new Set([...[512, 1024, 2048, 4096, 8192].filter((n) => n <= max), max]))
   useEffect(() => {
-    if (external && !remote) {
+    if (external && !remote && !props.employee) {
       setAgent(undefined)
       setProfile("mock")
       setLimit(2048)
@@ -866,6 +876,7 @@ export function Workspace(props: Props) {
             <p>目前無法讀取記憶，請確認連線與專案狀態。</p>
           ) : (
             <MemoryCenter
+              employee={!!props.employee}
               scope={scope}
               project={project}
               session={props.sessionTitle}
@@ -879,6 +890,7 @@ export function Workspace(props: Props) {
       {props.center && props.center !== "memory" && (
         <Modal title="工具管理中心" close={props.closeCenter}>
           <ToolCenter
+            speaker={speaker}
             scope={scope}
             project={project}
             session={props.sessionTitle}
@@ -918,11 +930,7 @@ export function Workspace(props: Props) {
                   {estimate.preview.map((message, index) => (
                     <div key={index}>
                       <b>
-                        {message.role === "system"
-                          ? "系統指令"
-                          : message.role === "user"
-                            ? "Owner"
-                            : "總經理"}
+                        {message.role === "system" ? "系統指令" : message.role === "user" ? "Owner" : speaker}
                       </b>
                       <p>{message.content}</p>
                     </div>
@@ -978,7 +986,8 @@ export function Workspace(props: Props) {
                 <Logo />
                 <h2>{loading ? "讀取中…" : "想先討論什麼？"}</h2>
                 <p>
-                  {project} · 總經理 · {remote?.model ?? (profile === "mock" ? "Mock" : "計費模擬")}
+                  {project} · {speaker} ·{" "}
+                  {remote?.model ?? (external ? "模型已停用" : profile === "mock" ? "Mock" : "計費模擬")}
                 </p>
               </div>
             ) : (
@@ -1002,7 +1011,7 @@ export function Workspace(props: Props) {
                       <div className="gm">
                         <Logo />
                       </div>
-                      <strong>總經理</strong>
+                      <strong>{speaker}</strong>
                       <time>{time(r.created_at)}</time>
                       {r.state !== "completed" && (
                         <span className={"status " + r.state}>{labels[r.state]}</span>
@@ -1122,8 +1131,14 @@ export function Workspace(props: Props) {
               ref={textarea}
               value={draft}
               disabled={props.archived || sending}
-              placeholder={props.archived ? "專案已封存" : "傳送訊息給總經理…"}
-              aria-label="傳送訊息給總經理"
+              placeholder={
+                props.employee?.ended
+                  ? "派任已結束，僅供查閱"
+                  : props.archived
+                    ? "專案已封存"
+                    : "傳送訊息給" + speaker + "…"
+              }
+              aria-label={"傳送訊息給" + speaker}
               onChange={(e) => setDraft(e.target.value)}
               onCompositionStart={() => compose(true)}
               onCompositionEnd={() => compose(false)}
@@ -1140,7 +1155,7 @@ export function Workspace(props: Props) {
                 <select
                   aria-label={demo ? "模擬模式" : "模型設定"}
                   value={profile}
-                  disabled={sending || busy}
+                  disabled={!!props.employee || sending || busy}
                   onChange={(e) => {
                     const id = e.target.value
                     setAgent(undefined)
@@ -1152,6 +1167,7 @@ export function Workspace(props: Props) {
                       setLimit(Math.min(2048, max))
                   }}
                 >
+                  {external && !remote && <option value={profile}>模型已停用</option>}
                   <option value="mock">Mock</option>
                   <option value="mock-metered">計費模擬</option>
                   {props.profiles
@@ -1232,6 +1248,7 @@ export function Workspace(props: Props) {
       </main>
       {props.showInspector && (
         <Inspector
+          speaker={speaker}
           snapshotRevision={props.revision}
           run={selected}
           events={events[selected?.run_id ?? ""] ?? []}

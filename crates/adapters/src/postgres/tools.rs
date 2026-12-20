@@ -22,8 +22,8 @@ pub(super) async fn grant(tx: &Transaction<'_>, g: Grant) -> Result<Value, Failu
     let row = tx.query_opt(
         "INSERT INTO tool_grant(project_id,session_id,agent_id,capability,version,contract_hash,snapshot,snapshot_hash,expires_at,relative_path,file_sha256)
          SELECT p.id,s.id,a.id,$3,$4,$5,$6,$7,clock_timestamp()+$8::integer * interval '1 second',$9,$10
-         FROM project p JOIN session s ON p.id=s.project_id JOIN agent a ON a.id=s.agent_id
-         WHERE p.id=$1 AND s.id=$2 AND p.archived_at IS NULL AND a.role='gm' AND a.company_id=p.company_id
+         FROM project p JOIN live_session s ON p.id=s.project_id JOIN agent a ON a.id=s.agent_id
+         WHERE p.id=$1 AND s.id=$2 AND p.archived_at IS NULL AND a.company_id=p.company_id
          FOR SHARE OF p RETURNING tool_info(tool_grant)",
         &[&g.project_id,&g.session_id,&g.capability.name(),&g.version,&contract(g.capability),&g.snapshot,&digest,&g.ttl_seconds,&g.relative_path,&g.sha256],
     ).await?.ok_or(Rejected("not_found"))?;
@@ -68,9 +68,9 @@ pub(super) async fn list(
     let rows = tx
         .query(
             "SELECT tool_info(g)
-         FROM tool_grant g JOIN session s ON s.id=g.session_id AND s.agent_id=g.agent_id
+         FROM tool_grant g JOIN live_session s ON s.id=g.session_id AND s.agent_id=g.agent_id
          JOIN project p ON p.id=g.project_id JOIN agent a ON a.id=s.agent_id
-         WHERE g.project_id=$1 AND g.session_id=$2 AND p.archived_at IS NULL AND a.role='gm'
+         WHERE g.project_id=$1 AND g.session_id=$2 AND p.archived_at IS NULL
            AND a.company_id=p.company_id AND g.revoked_at IS NULL AND g.expires_at>clock_timestamp()
            AND g.version=$3 AND ((g.capability='workspace.read' AND g.contract_hash=$4)
              OR (g.capability='cost.quote' AND g.contract_hash=$5)
@@ -148,11 +148,11 @@ async fn grant_scope(
     let row = tx
         .query_opt(
             "SELECT g.agent_id,g.snapshot,g.snapshot_hash,c.paused,g.relative_path,g.file_sha256
-         FROM tool_grant g JOIN session s ON s.id=g.session_id AND s.agent_id=g.agent_id
+         FROM tool_grant g JOIN live_session s ON s.id=g.session_id AND s.agent_id=g.agent_id
          JOIN project p ON p.id=g.project_id JOIN company c ON c.id=p.company_id
          JOIN agent a ON a.id=g.agent_id AND a.company_id=c.id
          WHERE g.project_id=$1 AND g.session_id=$2 AND g.id=$3 AND g.capability=$4
-           AND g.version=$5 AND g.contract_hash=$6 AND a.role='gm' AND p.archived_at IS NULL
+           AND g.version=$5 AND g.contract_hash=$6 AND p.archived_at IS NULL
            AND g.revoked_at IS NULL AND g.expires_at>clock_timestamp() FOR SHARE OF c,p,g",
             &[
                 &project,

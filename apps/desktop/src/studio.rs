@@ -75,9 +75,12 @@ fn allowed(method: &str, params: &Value) -> bool {
             .is_some_and(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
     };
     let visibility = || {
-        params
-            .get("visibility")
-            .is_none_or(|v| matches!(v.as_str(), Some("session" | "project" | "company")))
+        params.get("visibility").is_none_or(|v| {
+            matches!(
+                v.as_str(),
+                Some("session" | "department" | "project" | "company")
+            )
+        })
     };
     match method {
         "profile.create" | "profile.list" | "profile.disable" | "profile.check"
@@ -87,6 +90,12 @@ fn allowed(method: &str, params: &Value) -> bool {
             true
         }
         "run.start" | "run.estimate" => run_allowed(params),
+        "org.snapshot" => params == &json!({}),
+        "org.audit" => {
+            params == &json!({})
+                || (params["before_seq"].is_u64() && params.as_object().unwrap().len() == 1)
+        }
+        "org.change" => organization_allowed(params),
         "memory.index_status" => only(&[]),
         "memory.reindex" => only(&["model_hash"]) && hash(),
         "memory.configure" => {
@@ -194,6 +203,80 @@ fn allowed(method: &str, params: &Value) -> bool {
             .is_some_and(|n| n <= 9_007_199_254_740_991),
         _ => false,
     }
+}
+
+fn organization_allowed(params: &Value) -> bool {
+    let p = &params["plan"];
+    let Some(plan) = p.as_object() else {
+        return false;
+    };
+    if !params["revision"].is_u64() || params.as_object().is_none_or(|a| a.len() != 2) {
+        return false;
+    }
+    let only = |keys: &[&str]| {
+        plan.keys()
+            .all(|k| k == "action" || keys.contains(&k.as_str()))
+    };
+    let person = uuid(&p["agent_id"]);
+    let confirmed = p["confirm_revoke"] == true;
+    let label = |s: &Value| s.as_str().is_some_and(|v| (1..=96).contains(&v.len()));
+    let job = &p["placement"];
+    let placement = uuid(&job["project_id"])
+        && job.as_object().is_some_and(|v| {
+            v.keys()
+                .all(|k| matches!(k.as_str(), "profile_id" | "project_id"))
+        })
+        && job
+            .get("profile_id")
+            .is_none_or(|v| uuid(v) || matches!(v.as_str(), Some("mock" | "mock-metered")));
+    match p["action"].as_str() {
+        Some("establish") => {
+            placement
+                && label(&p["name"])
+                && p["template"].is_string()
+                && p.get("parent_id").is_none_or(uuid)
+                && only(&["name", "template", "parent_id", "placement"])
+        }
+        Some("hire") => {
+            placement
+                && label(&p["name"])
+                && uuid(&p["department_id"])
+                && only(&["name", "department_id", "placement"])
+        }
+        Some("assign") => placement && person && only(&["agent_id", "placement"]),
+        Some("transfer") => {
+            placement
+                && person
+                && confirmed
+                && uuid(&p["department_id"])
+                && only(&["agent_id", "department_id", "confirm_revoke", "placement"])
+        }
+        Some("release") => uuid(&p["session_id"]) && only(&["session_id"]),
+        Some("archive") => {
+            person
+                && confirmed
+                && label(&p["handover"])
+                && only(&["agent_id", "confirm_revoke", "handover"])
+        }
+        _ => false,
+    }
+}
+
+#[test]
+fn restrict_staff_changes() {
+    let id = "12345678-1234-1234-1234-123456789abc";
+    let mut request =
+        json!({"revision":1,"plan":{"action":"archive","agent_id":id,"handover":"完成"}});
+    assert!(!allowed("org.change", &request));
+    request["plan"]["confirm_revoke"] = json!(true);
+    assert!(allowed("org.change", &request));
+    request["plan"]["actor"] = json!("owner");
+    assert!(!allowed("org.change", &request));
+    assert!(!allowed("org.audit", &json!({"employee":id})));
+    assert!(allowed(
+        "org.change",
+        &json!({"revision":0,"plan":{"action":"establish","template":"research","name":"A","placement":{"project_id":id}}})
+    ));
 }
 
 fn envelope(id: &str, method: &str, params: Value) -> Value {

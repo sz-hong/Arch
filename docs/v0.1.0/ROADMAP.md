@@ -34,6 +34,12 @@
 | [16 BGE-M3](../v0.3.0/BGE-M3.md) | 固定模型、量化比較、索引進度與補建、繁中檢索驗收 | Linux x86_64 已以 INT8、FP16 和合成繁中語料驗證切換與回復 |
 | [17 Studio 知識與記憶](../v0.3.0/STUDIO.md) | 知識清單、證據圖譜、版本與引用、模型切換及索引監控 | Linux Core、Chromium 測試橋接和 Rust 命令限制已驗證，原生視窗待驗 |
 
+## v0.4 工作拆解
+
+| 階段 | 目標 | 狀態 |
+| --- | --- | --- |
+| [18 組織與員工](../v0.4.0/ORGANIZATION.md) | 模板、職務、專案派任、調職撤權、直聊與獨立監察紀錄 | Linux Core、PostgreSQL v1 至 v2 結構升級、Chromium 測試橋接與 Rust 命令限制已驗證。人事由 Owner 發起，總經理按規則配置 |
+
 ## 外部整合順序提案
 
 [混合通訊協議](INTEGRATIONS.md)先以本機 IPC 驗證 Core 契約，再加入本機 CLI 與受限的 MCP Server。外部身分、撤權、限流及費用隔離通過驗收後，再提供 HTTPS API、事件串流、SDK 與遠端 MCP。各項確切版號待定。

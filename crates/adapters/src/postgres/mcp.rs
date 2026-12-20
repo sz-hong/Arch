@@ -22,10 +22,10 @@ pub(super) async fn register(tx: &Transaction<'_>, r: Registration) -> Result<Va
         "WITH added AS (
           INSERT INTO mcp_binding(grant_id,channel,interface_hash)
           SELECT g.id,$4,$5 FROM tool_grant g JOIN project p ON p.id=g.project_id
-          JOIN session s ON s.project_id=p.id AND s.id=g.session_id AND s.agent_id=g.agent_id
+          JOIN live_session s ON s.project_id=p.id AND s.id=g.session_id AND s.agent_id=g.agent_id
           JOIN agent a ON a.id=g.agent_id AND a.company_id=p.company_id
           WHERE g.project_id=$1 AND g.session_id=$2 AND g.id=$3 AND g.capability='cost.quote'
-            AND g.version=$6 AND g.contract_hash=$7 AND p.archived_at IS NULL AND a.role='gm'
+            AND g.version=$6 AND g.contract_hash=$7 AND p.archived_at IS NULL
             AND g.revoked_at IS NULL AND g.expires_at>clock_timestamp() FOR SHARE OF p,g
           RETURNING *)
          SELECT tool_info(g)||jsonb_build_object('mcp_id',m.id,'channel',m.channel,'interface_sha256',m.interface_hash)

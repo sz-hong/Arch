@@ -8,6 +8,7 @@ export interface Project {
   archived: boolean
 }
 export interface Session extends Scope {
+  employee?: { name: string; title: string; profile_id: string; ended: boolean }
   title: string | null
 }
 export type Resource = "cpu_percent" | "ram_mib" | "gpu_percent"

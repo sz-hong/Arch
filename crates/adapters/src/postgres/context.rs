@@ -94,7 +94,23 @@ pub(super) async fn build(
             envelope.to_string().len() - 2
         }),
     };
-    let system = if remote {
+    let job = tx
+        .query_opt(
+            "SELECT x.title,d.template FROM assignment x JOIN department d ON d.id=x.department_id
+        WHERE x.session_id=$1 AND x.project_id=$2 AND x.ended_at IS NULL",
+            &[&session, &project],
+        )
+        .await?;
+    let instruction;
+    let system = if let Some(row) = job {
+        let template = arch_runtime::organization::template(row.get(1)).map_err(Rejected)?;
+        instruction = format!(
+            "Arch · {}。{} 請以使用者的語言回覆。",
+            row.get::<_, &str>(0),
+            template.focus
+        );
+        instruction.as_str()
+    } else if remote {
         "You are Arch, the general manager. Reply in the user’s language."
     } else {
         "Arch GM (mock)"

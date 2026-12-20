@@ -16,9 +16,9 @@ CREATE OR REPLACE VIEW active_mcp AS
            tool_info(g) || jsonb_build_object('mcp_id',m.id,'channel',m.channel,
                'interface_sha256',m.interface_hash) AS info
     FROM mcp_binding m JOIN tool_grant g ON g.id=m.grant_id
-    JOIN session s ON s.id=g.session_id AND s.project_id=g.project_id AND s.agent_id=g.agent_id
+    JOIN live_session s ON s.id=g.session_id AND s.project_id=g.project_id AND s.agent_id=g.agent_id
     JOIN project p ON p.id=g.project_id JOIN company c ON c.id=p.company_id
     JOIN agent a ON a.id=g.agent_id AND a.company_id=c.id
     WHERE m.revoked_at IS NULL AND g.revoked_at IS NULL AND g.expires_at>clock_timestamp()
-      AND g.capability='cost.quote' AND p.archived_at IS NULL AND a.role='gm' AND c.paused=0;
+      AND g.capability='cost.quote' AND p.archived_at IS NULL AND c.paused=0;
 GRANT SELECT ON active_mcp TO arch_app;

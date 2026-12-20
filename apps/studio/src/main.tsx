@@ -11,6 +11,7 @@ import {
   FlaskConical,
   FolderPlus,
   Gauge,
+  Network,
   Layers,
   Library,
   MessageSquare,
@@ -43,6 +44,7 @@ import {
   type Page,
 } from "./client"
 import { Logo, Modal, Workspace } from "./Workspace"
+import { Organization } from "./Organization"
 import { Resources } from "./Resources"
 import { Models } from "./Models"
 import "./style.css"
@@ -69,7 +71,19 @@ const errors: Record<string, string> = {
   not_found: "找不到項目，請重新整理。",
   budget_exceeded: "預算不足。上限須涵蓋已用與預留金額。",
 }
+function defaultSession(sessions: Session[] = []) {
+  return (
+    (sessions.find((s) => !s.employee) ?? sessions.find((s) => !s.employee?.ended) ?? sessions[0])
+      ?.session_id ?? ""
+  )
+}
+function sessionLabel(s: Pick<Session, "title" | "employee">) {
+  return s.employee
+    ? (s.employee.ended ? "已結束 · " : "") + s.employee.name + " · " + s.employee.title
+    : s.title || "新對話"
+}
 const titles = {
+  organization: "組織與員工",
   memory: "知識與記憶",
   tools: "工具管理中心",
   agent: "多步執行",
@@ -188,7 +202,7 @@ function App() {
   function choose(id: string, sessionId?: string) {
     collapse(false)
     selectProject(id)
-    selectSession(sessionId ?? sessions[id]?.[0]?.session_id ?? "")
+    selectSession(sessionId ?? defaultSession(sessions[id]))
     if (innerWidth <= 800) toggleSide(false)
     if (innerWidth <= 1100) toggleInspect(false)
     show(undefined)
@@ -211,7 +225,7 @@ function App() {
       setProjects(list)
       setSessions(map)
       selectProject(id)
-      selectSession(map[id]?.find((s) => s.session_id === sid)?.session_id ?? map[id]?.[0]?.session_id ?? "")
+      selectSession(map[id]?.find((s) => s.session_id === sid)?.session_id ?? defaultSession(map[id]))
       setControl(state)
       connected(v)
       disconnect(false)
@@ -427,7 +441,7 @@ function App() {
                           onClick={() => choose(id, s.session_id)}
                         >
                           <MessageSquare />
-                          <span>{s.title || "新對話"}</span>
+                          <span>{sessionLabel(s)}</span>
                         </button>
                       ))}
                     </div>
@@ -441,19 +455,23 @@ function App() {
               <Gauge />
               經費與資源{control?.pending_count ? <small>{control.pending_count} 待對帳</small> : null}
             </button>
+            <button disabled={offline || demo} onClick={() => open("organization")}>
+              <Network />
+              組織與員工
+            </button>
             <button onClick={() => open("models")} disabled={offline}>
               <Cpu />
               模型設定
             </button>
             <button
-              disabled={offline || !session || !!project?.archived || demo}
+              disabled={offline || !session || session.employee?.ended || !!project?.archived || demo}
               title={demo ? "請連接桌面版 Core 管理記憶" : "知識與記憶"}
               onClick={() => open("memory")}
             >
               <Library />
               知識與記憶
             </button>
-            <button disabled={offline || !session} onClick={() => open("tools")}>
+            <button disabled={offline || !session || session.employee?.ended} onClick={() => open("tools")}>
               <Wrench />
               工具管理中心
             </button>
@@ -488,7 +506,7 @@ function App() {
           <span>{projectName}</span>
         </button>
         <ChevronRight />
-        <strong>{session?.title || "新對話"}</strong>
+        <strong>{session ? sessionLabel(session) : "新對話"}</strong>
         <button className="mode" onClick={settings}>
           {demo ? <FlaskConical /> : <Terminal />}
           {demo ? "離線示範" : enabled ? "派送啟用" : "派送暫停"}
@@ -514,14 +532,15 @@ function App() {
           key={key}
           scope={{ project_id: pid, session_id: sid }}
           project={projectName}
-          sessionTitle={session.title ?? ""}
+          employee={session.employee}
+          sessionTitle={session.employee ? sessionLabel(session) : (session.title ?? "")}
           center={modal === "memory" || modal === "tools" || modal === "agent" ? modal : undefined}
           openCenter={() => open("agent")}
           closeCenter={() => {
             show(undefined)
             refresh((n) => n + 1)
           }}
-          archived={!!project?.archived}
+          archived={!!project?.archived || !!session.employee?.ended}
           showInspector={inspect}
           close={() => toggleInspect(false)}
           open={openInspector}
@@ -575,6 +594,21 @@ function App() {
       {modal && modal !== "memory" && modal !== "tools" && modal !== "agent" && (
         <Modal key={modal} title={titles[modal]} close={() => show(undefined)}>
           {error && <p className="error">{error}</p>}
+          {modal === "organization" && (
+            <Organization
+              projects={projects.filter((p) => !p.archived)}
+              current={pid}
+              profiles={profiles.filter((p) => !p.disabled)}
+              sync={async () => {
+                const next: Record<string, Session[]> = {}
+                for (const p of projects)
+                  next[p.project_id] = await pages<Session>("session.list", { project_id: p.project_id })
+                setSessions(next)
+                refresh((n) => n + 1)
+              }}
+              choose={choose}
+            />
+          )}
           {modal === "models" && (
             <Models
               profiles={profiles}
@@ -639,7 +673,9 @@ function App() {
                 {projects.flatMap((p) =>
                   [{ session_id: "", title: p.name }, ...(sessions[p.project_id] ?? [])]
                     .filter((s) =>
-                      (p.name + (s.title || "新對話")).toLowerCase().includes(query.toLowerCase()),
+                      (p.name + sessionLabel(s) + (s.title ?? ""))
+                        .toLowerCase()
+                        .includes(query.toLowerCase()),
                     )
                     .map((s) => (
                       <button
@@ -647,7 +683,7 @@ function App() {
                         onClick={() => choose(p.project_id, s.session_id || undefined)}
                       >
                         {s.session_id ? <MessageSquare /> : <Box />}
-                        <span>{s.title || "新對話"}</span>
+                        <span>{sessionLabel(s)}</span>
                         {s.session_id && <small>{p.name}</small>}
                       </button>
                     )),

@@ -120,7 +120,7 @@ function Options({ value, busy, apply }: { value: Coverage; busy: boolean; apply
   )
 }
 
-export function MemoryIndex({ scope }: { scope: Scope }) {
+export function MemoryIndex({ scope, employee }: { scope: Scope; employee: boolean }) {
   const [value, show] = useState<Coverage>()
   const [busy, lock] = useState(false)
   const [message, notice] = useState("")
@@ -234,7 +234,9 @@ export function MemoryIndex({ scope }: { scope: Scope }) {
               <small>程序退出或無法量測時，記憶體用量顯示為「—」。</small>
             </section>
           </div>
-          {worker ? (
+          {employee ? (
+            <p>如需變更公司向量模型，請從總經理對話開啟知識與記憶。</p>
+          ) : worker ? (
             <Options
               key={value.model_hash + ":" + worker.idle_seconds}
               value={value}
