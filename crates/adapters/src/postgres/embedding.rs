@@ -1,6 +1,6 @@
 //! A single bounded mailbox, a single CPU session. Never wait for a model
 //! while holding the PostgreSQL client. A cold start may outlive a search.
-use super::{Store, budget, memory, sha256};
+use super::{Failure, Store, budget, memory, sha256};
 use arch_runtime::memory::Search;
 use serde::Deserialize;
 use serde_json::json;
@@ -93,6 +93,74 @@ impl Store {
                 send
             });
         }
+    }
+
+    // A coverage snapshot, not a health check. Never loads the model and
+    // never includes invisible, archived, superseded or revoked sources.
+    pub(super) async fn index_status(
+        &self,
+        tx: &tokio_postgres::Transaction<'_>,
+        p: &str,
+        s: &str,
+    ) -> Result<serde_json::Value, Failure> {
+        memory::authorize(tx, p, s).await?;
+        let hash = Config::read().map(|cfg| cfg.hash);
+        let (total, indexed): (i64, i64) = if self.vector_enabled {
+            let row = tx
+                .query_one(
+                    "SELECT count(*), count(e.source_id) FROM memory_visible($1,$2) m
+                 LEFT JOIN memory_embedding e ON e.source_id=m.id AND e.model_hash=$3",
+                    &[&p, &s, &hash],
+                )
+                .await?;
+            (row.get(0), row.get(1))
+        } else {
+            let row = tx
+                .query_one("SELECT count(*) FROM memory_visible($1,$2)", &[&p, &s])
+                .await?;
+            (row.get(0), 0)
+        };
+        let state = if hash.is_none() {
+            "unconfigured"
+        } else if !self.vector_enabled {
+            "vector_unavailable"
+        } else if total == indexed {
+            "current"
+        } else if self.paused()
+            || budget::Limits::get(tx)
+                .await?
+                .gate(self.pressure())
+                .is_some()
+        {
+            "busy"
+        } else {
+            "pending"
+        };
+        Ok(json!({"model_hash": hash, "state":state, "total":total,
+                  "indexed":indexed,"missing":total-indexed}))
+    }
+
+    pub(super) fn reserve_index(
+        &self,
+        project: String,
+        session: String,
+    ) -> Result<(mpsc::OwnedPermit<Job>, Job), Failure> {
+        let sender = self
+            .embeddings
+            .get()
+            .ok_or(Failure::Rejected("vector_unavailable"))?;
+        let permit = sender
+            .clone()
+            .try_reserve_owned()
+            .map_err(|_| Failure::Rejected("busy"))?;
+        Ok((
+            permit,
+            Job {
+                project,
+                session,
+                query: None,
+            },
+        ))
     }
 
     pub(super) fn enqueue(&self, project: String, session: String) {

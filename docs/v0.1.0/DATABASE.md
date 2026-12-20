@@ -4,7 +4,7 @@
 
 > v0.2 開發進度請見 [Stage 08 原生工具契約與驗收](../v0.2.0/TOOLS.md)、[Stage 12 上下文與回查](../v0.2.0/CONTEXT.md)及 [Stage 13 多步執行](../v0.2.0/AGENT.md)。此頁保留首版基線與後續設計。
 
-> [Stage 15](../v0.3.0/MEMORY.md) 記憶來源與證據關係沿用 PostgreSQL。向量表由選配的 pgvector 提供。
+> [Stage 15](../v0.3.0/MEMORY.md) 記憶來源與證據關係沿用 PostgreSQL。向量表由選配的 pgvector 提供。[Stage 16](../v0.3.0/BGE-M3.md) 沿用來源與模型指紋的聯合主鍵，換版時保留舊索引。
 
 ## 已確認的儲存架構
 

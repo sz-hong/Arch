@@ -30,7 +30,8 @@
 
 | 階段 | 目標 | 狀態 |
 | --- | --- | --- |
-| [15 知識圖譜與記憶](../v0.3.0/MEMORY.md) | 版本與證據、範圍隔離、有界檢索、本機向量與上下文引用 | Linux Core 與 PostgreSQL 已驗證。pgvector 與 ONNX Runtime 以合成模型驗證，真實 BGE-M3 與 Studio 待驗 |
+| [15 知識圖譜與記憶](../v0.3.0/MEMORY.md) | 版本與證據、範圍隔離、有界檢索、本機向量與上下文引用 | Linux Core 與 PostgreSQL 已驗證。pgvector 與 ONNX Runtime 以合成模型驗證，Studio 待接入 |
+| [16 BGE-M3](../v0.3.0/BGE-M3.md) | 固定模型、量化比較、索引進度與補建、繁中檢索驗收 | Linux x86_64 已以 INT8、FP16 和合成繁中語料驗證切換與回復 |
 
 ## 外部整合順序提案
 

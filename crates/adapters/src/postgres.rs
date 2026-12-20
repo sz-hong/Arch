@@ -199,6 +199,10 @@ impl Store {
         let tx = client.transaction().await?;
         let Some(kind) = op.event() else {
             let result = match op {
+                Operation::IndexStatus {
+                    project_id,
+                    session_id,
+                } => self.index_status(&tx, &project_id, &session_id).await?,
                 Operation::GetMemory {
                     project_id,
                     session_id,
@@ -389,7 +393,31 @@ impl Store {
             return Ok(receipt);
         }
         let pause = matches!(op, Operation::Pause { .. });
+        let mut reindex = None;
         let result = match op {
+            Operation::Reindex {
+                project_id,
+                session_id,
+                model_hash,
+            } => {
+                let status = self.index_status(&tx, &project_id, &session_id).await?;
+                if model_hash.len() != 64 || !model_hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Err(Failure::Rejected("invalid_request"));
+                }
+                if status["model_hash"] != model_hash {
+                    return Err(Failure::Rejected("model_mismatch"));
+                }
+                match status["state"].as_str() {
+                    Some("current") => (),
+                    Some("pending") => {
+                        reindex = Some(self.reserve_index(project_id.clone(), session_id.clone())?);
+                    }
+                    Some("busy") => return Err(Failure::Rejected("busy")),
+                    _ => return Err(Failure::Rejected("vector_unavailable")),
+                }
+                json!({"project_id":project_id, "session_id":session_id,
+                       "model_hash":model_hash, "queued":reindex.is_some()})
+            }
             Operation::Publish(doc) => memory::publish(&tx, doc).await?,
             Operation::RevokeMemory {
                 project_id,
@@ -586,6 +614,10 @@ impl Store {
         tx.commit().await?;
         if stop > 0 {
             self.stop_tool.send_replace(());
+        }
+        // Publish the reserved work only after its audit and receipt commit.
+        if let Some((permit, job)) = reindex {
+            permit.send(job);
         }
         if kind == "memory.published" {
             self.enqueue(

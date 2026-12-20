@@ -42,6 +42,17 @@ pub enum Operation {
         session_id: String,
         source_id: String,
     },
+    #[serde(rename = "memory.index_status")]
+    IndexStatus {
+        project_id: String,
+        session_id: String,
+    },
+    #[serde(rename = "memory.reindex")]
+    Reindex {
+        project_id: String,
+        session_id: String,
+        model_hash: String,
+    },
     #[serde(rename = "memory.search")]
     Search(memory::Search),
     #[serde(rename = "mcp.register")]
@@ -255,6 +266,7 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::Reindex { .. } => Some("memory.reindex_requested"),
             Self::Publish(_) => Some("memory.published"),
             Self::RevokeMemory { .. } => Some("memory.revoked"),
             Self::McpRegister(_) => Some("tool.mcp.registered"),

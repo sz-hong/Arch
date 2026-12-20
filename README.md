@@ -6,7 +6,9 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 ## v0.3.0 開發進度
 
-[Stage 15 知識圖譜與記憶](docs/v0.3.0/MEMORY.md)已接入本機 Core。Owner 可透過 CLI 發布經驗、查詢證據關係、修訂與撤權，並指定本機模擬任務可讀的來源。預設使用 PostgreSQL 文字與圖譜查詢。Linux x86_64 可選用 pgvector 和獨立 ONNX Runtime Worker，目前以合成模型驗證。
+[Stage 15 知識圖譜與記憶](docs/v0.3.0/MEMORY.md)已接入本機 Core。Owner 可透過 CLI 發布經驗、查詢證據關係、修訂與撤權，並指定本機模擬任務可讀的來源。預設使用 PostgreSQL 文字與圖譜查詢。Linux x86_64 可選用 pgvector 和獨立 ONNX Runtime Worker，Stage 15 以合成模型驗證。
+
+[Stage 16 本機 BGE-M3 與繁中檢索驗收](docs/v0.3.0/BGE-M3.md)已實測 INT8 與 FP16。CLI 可查索引進度、補建當前版本缺少的向量。兩種精度在十題繁中改寫中都於前三筆命中九題，INT8 的 Worker 尖峰 RSS 約少 64%。
 
 ## v0.2.0 開發進度
 

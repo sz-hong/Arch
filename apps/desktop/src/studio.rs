@@ -175,6 +175,8 @@ pub async fn studio_detach(streams: State<'_, Streams>, id: String) -> Reply<()>
 #[test]
 fn restrict_studio_commands() {
     for method in [
+        "memory.index_status",
+        "memory.reindex",
         "memory.publish",
         "memory.search",
         "memory.get",

@@ -182,3 +182,7 @@ Linux 使用 02 到 06 的測試環境與 Chromium，執行 `python3 -B scripts/
 ## 15 知識圖譜與記憶
 
 依 02 準備 Linux 非 root 的 PostgreSQL 測試環境，執行 `cargo build --locked -p arch-core` 和 `python3 -B scripts/check_memory.py`。Linux x86_64 另可依[本機向量驗收步驟](docs/v0.3.0/MEMORY.md)安裝同版本 PostgreSQL 的 pgvector、libseccomp2 與 Python 套件，執行 `python3 -B scripts/check_embeddings.py`。測試會自建合成 ONNX，不下載權重或呼叫模型服務。
+
+## 16 BGE-M3 與索引切換
+
+執行 `python3 -B scripts/check_bge_m3.py` 離線檢查安裝、拒絕覆寫與損壞檔案。Stage 15 的兩支測試也會驗證索引範圍、重送與版本檢查。真實權重由開發者選配，依[安裝與驗收說明](docs/v0.3.0/BGE-M3.md)執行 `scripts/measure_bge_m3.py`。CI 只使用合成模型。

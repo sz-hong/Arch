@@ -112,6 +112,10 @@ def scenario(home, request, cli, restart):
     assert not ids(search("audit-test-922"))
     assert ids(search("e102")) == [old]
     assert search("E102")["semantic"] == "unconfigured"
+    assert request("status", "memory.index_status", **a) == dict(
+        state="unconfigured", total=1, indexed=0, missing=1, model_hash=None
+    )
+    assert request("status", "memory.index_status", **b)["total"] == 0
     assert not ids(search("%' | !&"))
     project = publish("project-level", "專案內共用", visibility="project")
     company = publish("company", "全公司核准的通用方法", visibility="company", confirm_company_share=True)

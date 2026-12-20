@@ -6,6 +6,8 @@
 
 目前由一位本機 Owner 管理總經理的多個專案與對話。記憶命令只開放給原生 CLI。Studio 管理介面、部門與員工派任、自動摘要、信心評分及自動帶入記憶尚未實作。
 
+[Stage 16](BGE-M3.md) 已驗證兩種真實 BGE-M3 匯出，並加入索引進度、補建和切換流程。以下保留 Stage 15 的初始驗收範圍。
+
 ## 用一筆經驗驗證流程
 
 依開發指南建置並以一般帳號啟動 `target/debug/arch-core --serve`。在另一個終端機將下列每行 JSON 分別交給一次 `target/debug/arch-core --request` 的標準輸入。以 `project.create` 和 `session.create` 回傳的 ID 代入 P 和 S，再以第一筆發布回傳的 `source_id` 代入 M。每次新寫入需使用新的請求 ID。文字與圖譜查詢不依賴模型設定。

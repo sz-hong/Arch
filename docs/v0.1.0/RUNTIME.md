@@ -4,7 +4,7 @@
 
 > v0.2 開發進度請見 [Stage 08 原生工具契約與驗收](../v0.2.0/TOOLS.md)、[Stage 12 上下文與回查](../v0.2.0/CONTEXT.md)及 [Stage 13 多步執行](../v0.2.0/AGENT.md)。此頁保留首版基線與後續設計。
 
-> [Stage 15](../v0.3.0/MEMORY.md) Core 可按需管理本機 Embedding Worker，並在執行與回查時重新驗證記憶來源。
+> [Stage 15](../v0.3.0/MEMORY.md) Core 可按需管理本機 Embedding Worker，並在執行與回查時重新驗證記憶來源。[Stage 16](../v0.3.0/BGE-M3.md) 支援按模型指紋補建當前可見來源。
 
 ## 已確認的執行架構
 

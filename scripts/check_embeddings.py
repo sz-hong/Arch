@@ -85,9 +85,34 @@ def scenario(home, folder, pid, request, cli, restart):
     request("more", "memory.publish", **a, text="other document")
     request("secret", "memory.publish", **b, text="latency confidential")
     assert search()["semantic"] == "busy" and not workers()
+    fingerprint = os.environ["ARCH_BGE_M3_SHA256"]
+
+    def status():
+        return request("index", "memory.index_status", **a)
+
+    assert status() == dict(total=2, indexed=0, missing=2, model_hash=fingerprint, state="busy")
+    request("held", "memory.reindex", "busy", **a, model_hash=fingerprint)
+    request(
+        "foreign",
+        "memory.index_status",
+        "memory_denied",
+        project_id=b["project_id"],
+        session_id=a["session_id"],
+    )
     request("go", "limits.set", period=period, limit_usd_micro=0, max_active=1)
     local = search(semantic=False)
     assert local["semantic"] == "disabled" and not local["items"] and not workers()
+    request("stale", "memory.reindex", "model_mismatch", **a, model_hash="0" * 64)
+    assert status()["state"] == "pending" and not workers()
+    queued = request("queue", "memory.reindex", **a, model_hash=fingerprint)
+    assert queued["queued"]
+    for _ in range(150):
+        if status()["state"] == "current":
+            break
+        time.sleep(0.05)
+    assert status()["indexed"] == 2
+    assert request("queue", "memory.reindex", **a, model_hash=fingerprint) == queued
+    assert not request("done", "memory.reindex", **a, model_hash=fingerprint)["queued"]
     items = ready()
     assert [(i["source_id"], i["reasons"]) for i in items] == [(source, ["semantic"])]
     first = workers()
@@ -120,6 +145,7 @@ def scenario(home, folder, pid, request, cli, restart):
     assert not workers()
     assert ready() and workers().isdisjoint(first)
     request("remove", "memory.revoke", **a, source_id=source)
+    assert status()["total"] == status()["indexed"] == 1
     assert not ready()
     with (folder / "tokenizer.json").open("ab") as f:
         f.write(b" ")
@@ -143,6 +169,7 @@ def scenario(home, folder, pid, request, cli, restart):
         db.execute("CREATE TABLE memory_embedding(embedding vector(3))")
     restart(clean=True)
     result = search("other")
+    assert status()["state"] == "vector_unavailable"
     assert result["semantic"] == "vector_unavailable" and result["items"][0]["text"] == "other document"
     print("Synthetic ONNX, pgvector, isolation, gating, idle exit, revocation and fallback OK")
 

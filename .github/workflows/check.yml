@@ -49,6 +49,7 @@ jobs:
           python -B scripts/check_mcp.py
           python -B scripts/check_context.py
           python -B scripts/check_memory.py
+          python -B scripts/check_bge_m3.py
           sudo apt-get install -y postgresql-16-pgvector libseccomp2
           python -m pip install 'onnx>=1.16,<2' 'onnxruntime>=1.20,<2' 'tokenizers>=0.21,<0.24'
           python -B scripts/check_embeddings.py
