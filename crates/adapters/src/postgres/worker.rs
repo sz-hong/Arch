@@ -57,11 +57,16 @@ impl RunStore for Store {
     async fn claim(&self) -> Result<Option<Job>, Error> {
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
+        let changed = super::planning::advance(&tx).await?;
         if budget::Limits::get(&tx)
             .await?
             .gate(self.pressure())
             .is_some()
         {
+            tx.commit().await?;
+            if changed {
+                self.changed.send_replace(());
+            }
             return Ok(None);
         }
         let blocked = self.mismatch || budget::overrun(&tx).await?;
@@ -82,6 +87,9 @@ impl RunStore for Store {
              ORDER BY e.seq LIMIT 1 FOR UPDATE OF r",&[&blocked]).await?;
         let Some(row) = row else {
             tx.commit().await?;
+            if changed {
+                self.changed.send_replace(());
+            }
             return Ok(None);
         };
         let job = Job {

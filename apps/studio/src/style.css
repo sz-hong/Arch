@@ -1547,7 +1547,7 @@ dialog:has(.models) {
   color: var(--muted);
   margin: 10px 0;
 }
-@media (max-height: 660px) {
+@media (max-height: 730px) {
   .sidebar {
     overflow-y: auto;
   }

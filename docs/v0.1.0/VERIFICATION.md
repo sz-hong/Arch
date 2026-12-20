@@ -1,5 +1,7 @@
 # Verification Engine 成果驗證設計提案
 
+> [Stage 19](../v0.5.0/PLANNING.md) 已實作 Mock 回顯核對、成果雜湊、遠端交付前人工核對及 Owner 結案。自動驗證產品品質仍待實作。
+
 [Harness](HARNESS.md) · [計畫與相依](PLANNING.md) · [工具隔離](TOOLS.md) · [Owner 決策](../decisions.md)
 
 ## 已確認的驗證與組織決策

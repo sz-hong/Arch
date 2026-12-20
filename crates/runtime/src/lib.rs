@@ -4,6 +4,7 @@ pub mod context;
 pub mod mcp;
 pub mod memory;
 pub mod organization;
+pub mod planning;
 pub mod profile;
 pub mod resources;
 pub mod scheduler;
@@ -29,6 +30,28 @@ fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D:
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "plan.preview")]
+    PreviewPlan(planning::Goal),
+    #[serde(rename = "plan.create")]
+    CreatePlan {
+        request: planning::Goal,
+        preview_hash: String,
+    },
+    #[serde(rename = "plan.list")]
+    Plans {
+        project_id: String,
+        cursor: Option<String>,
+    },
+    #[serde(rename = "plan.get")]
+    GetPlan(planning::Reference),
+    #[serde(rename = "plan.quote")]
+    QuotePlan {
+        project_id: String,
+        plan_id: String,
+        node: String,
+    },
+    #[serde(rename = "plan.decide")]
+    DecidePlan(planning::Decision),
     #[serde(rename = "org.snapshot")]
     Organization {},
     #[serde(rename = "org.change")]
@@ -288,6 +311,8 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::CreatePlan { .. } => Some("plan.created"),
+            Self::DecidePlan(_) => Some("plan.decided"),
             Self::Organize(_) => Some("org.changed"),
             Self::ConfigureMemory { .. } => Some("memory.configured"),
             Self::Reindex { .. } => Some("memory.reindex_requested"),

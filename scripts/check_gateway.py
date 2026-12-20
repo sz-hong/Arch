@@ -316,7 +316,10 @@ def exercise():
         endpoint = f"https://127.0.0.1:{server.server_port}/v1/chat/completions"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            if "--agent" in sys.argv:
+            if "--planning" in sys.argv:
+                import check_planning
+                check(home, lambda *args: check_planning.remote(*args, endpoint, bind))
+            elif "--agent" in sys.argv:
                 from functools import partial
                 check(home, partial(check_agent.scenario, home, endpoint, bind,
                                     connect_studio if "--studio" in sys.argv else None))

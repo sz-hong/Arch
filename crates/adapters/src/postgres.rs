@@ -13,6 +13,7 @@ mod mcp;
 mod memory;
 mod metrics;
 mod organization;
+mod planning;
 mod profiles;
 mod remote;
 mod runs;
@@ -100,7 +101,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1 | 2) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=3) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -129,6 +130,9 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("organization.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("planning.sql"))
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("mcp.sql"))
@@ -203,6 +207,16 @@ impl Store {
         let tx = client.transaction().await?;
         let Some(kind) = op.event() else {
             let result = match op {
+                Operation::PreviewPlan(goal) => planning::preview(&tx, &goal).await?,
+                Operation::Plans { project_id, cursor } => {
+                    planning::list(&tx, &project_id, cursor).await?
+                }
+                Operation::GetPlan(reference) => planning::get(&tx, &reference).await?,
+                Operation::QuotePlan {
+                    project_id,
+                    plan_id,
+                    node,
+                } => planning::quote(&tx, &project_id, &plan_id, &node).await?,
                 Operation::Organization {} => organization::snapshot(&tx).await?,
                 Operation::Oversight { before_seq } => organization::audit(&tx, before_seq).await?,
                 Operation::ListMemory {
@@ -408,6 +422,13 @@ impl Store {
         let mut reindex = None;
         let mut settings = None;
         let result = match op {
+            Operation::CreatePlan {
+                request,
+                preview_hash,
+            } => planning::create(&tx, request, &preview_hash).await?,
+            Operation::DecidePlan(decision) => {
+                planning::decide(&tx, decision, self.mismatch).await?
+            }
             Operation::Organize(directive) => organization::change(&tx, directive).await?,
             Operation::ConfigureMemory {
                 project_id,
@@ -570,6 +591,9 @@ impl Store {
                 json!({"project_id":row.get::<_,String>(0),"name":name})
             }
             Operation::ProjectArchive { project_id } => {
+                if tx.query_opt("SELECT 1 FROM work_plan WHERE project_id=$1 AND state IN ('active','review') LIMIT 1",&[&project_id]).await?.is_some(){
+                    return Err(Failure::Rejected("plan_active"))
+                }
                 let changed = tx
                     .execute(
                         "UPDATE project SET archived_at=now() WHERE id=$1 AND archived_at IS NULL",

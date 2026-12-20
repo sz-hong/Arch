@@ -6,7 +6,7 @@ use tokio_postgres::Transaction;
 
 const DENIED: Failure = Rejected("organization_denied");
 
-async fn revision(tx: &Transaction<'_>) -> Result<i64, Failure> {
+pub(super) async fn revision(tx: &Transaction<'_>) -> Result<i64, Failure> {
     Ok(tx
         .query_one(
             "SELECT coalesce(max(seq),0) FROM event WHERE kind IN ('org.changed','project.archived')",
@@ -36,7 +36,10 @@ pub(super) async fn audit(tx: &Transaction<'_>, before: Option<i64>) -> Result<V
     let rows = tx
         .query(
             "SELECT e.seq,jsonb_build_object('seq',e.seq,'kind',e.kind,'at',e.at,'actor',e.actor,
-          'run_id',r.id,'agent_id',s.agent_id,'project_id',s.project_id,'session_id',s.id,
+          'run_id',r.id,'agent_id',s.agent_id,'project_id',coalesce(s.project_id,e.payload_json->>'project_id',e.payload_json#>>'{result,project_id}'),'session_id',s.id,
+          'plan_id',coalesce(e.payload_json->>'plan_id',e.payload_json#>>'{result,plan_id}'),
+          'step',coalesce(e.payload_json->>'key',e.payload_json#>>'{result,node}'),
+          'decision_kind',CASE WHEN e.kind='plan.decided' THEN e.payload_json#>>'{result,kind}' END,
           'decision',CASE WHEN e.kind='org.changed' THEN e.payload_json->'result' END)
          FROM event e LEFT JOIN run r ON r.id=coalesce(e.run_id,e.payload_json#>>'{result,run_id}')
          LEFT JOIN session s ON s.id=coalesce(r.session_id,e.payload_json->>'session_id',
@@ -132,6 +135,9 @@ async fn withdraw(
           AND ($2::text IS NULL OR x.session_id=$2) AND (
             EXISTS(SELECT FROM run r JOIN usage u ON u.run_id=r.id WHERE r.session_id=x.session_id
                    AND (r.state IN ('queued','running','cancelling') OR u.status='pending'))
+            OR EXISTS(SELECT FROM work_node n JOIN work_plan p ON p.id=n.plan_id
+              WHERE p.state IN ('active','review') AND (n.session_id=x.session_id
+                OR (n.lead_id=x.agent_id AND n.project_id=x.project_id AND x.ended_at IS NULL)))
             OR EXISTS(SELECT FROM tool_pending t WHERE t.record->>'session_id'=x.session_id)))",
             &[&agent, &session],
         )

@@ -44,6 +44,9 @@ type Decision = Employee & {
   withdrawn?: number
 }
 type Entry = {
+  plan_id: string | null
+  step: string | null
+  decision_kind: string | null
   seq: number
   at: string
   kind: string
@@ -131,6 +134,9 @@ function Audit({ data }: { data: Snapshot }) {
               專案: e.project_id,
               對話: e.session_id,
               任務: e.run_id,
+              計畫: e.plan_id,
+              節點: e.step,
+              決策: e.decision_kind,
               模型: d?.profile_id,
               配置依據:
                 d?.model_source &&

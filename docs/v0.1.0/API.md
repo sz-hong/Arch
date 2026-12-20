@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 19](../v0.5.0/PLANNING.md) 新增 plan.preview、plan.create、plan.list、plan.get、plan.quote 和 plan.decide，供本機 Owner 規劃、核准及驗收。
+
 > [Stage 18](../v0.4.0/ORGANIZATION.md) 本機 IPC 新增 org.snapshot、org.change、org.audit，並擴充 session.list 和部門記憶範圍。
 
 > [Stage 17](../v0.3.0/STUDIO.md) 新增 memory.list、memory.configure，並擴充搜尋篩選與 Worker 狀態。

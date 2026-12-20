@@ -10,6 +10,7 @@ import {
   Cpu,
   FlaskConical,
   FolderPlus,
+  Workflow,
   Gauge,
   Network,
   Layers,
@@ -44,12 +45,14 @@ import {
   type Page,
 } from "./client"
 import { Logo, Modal, Workspace } from "./Workspace"
+import { Planning } from "./Planning"
 import { Organization } from "./Organization"
 import { Resources } from "./Resources"
 import { Models } from "./Models"
 import "./style.css"
 
 const errors: Record<string, string> = {
+  plan_active: "專案仍有進行中的計畫，請先完成驗收或取消。",
   memory_denied: "記憶已撤銷或被取代，請移除引用並重新選擇。",
   tool_denied: "授權已失效，請回到工具管理中心重新設定。",
   token_limit: "總 Token 上限不足，請重新設定。",
@@ -83,6 +86,7 @@ function sessionLabel(s: Pick<Session, "title" | "employee">) {
     : s.title || "新對話"
 }
 const titles = {
+  planning: "任務規劃",
   organization: "組織與員工",
   memory: "知識與記憶",
   tools: "工具管理中心",
@@ -169,6 +173,7 @@ function App() {
     if (
       ![
         "busy",
+        "plan_active",
         "memory_denied",
         "tool_denied",
         "token_limit",
@@ -455,6 +460,10 @@ function App() {
               <Gauge />
               經費與資源{control?.pending_count ? <small>{control.pending_count} 待對帳</small> : null}
             </button>
+            <button disabled={offline || demo || !project} onClick={() => open("planning")}>
+              <Workflow />
+              任務規劃
+            </button>
             <button disabled={offline || demo} onClick={() => open("organization")}>
               <Network />
               組織與員工
@@ -594,6 +603,18 @@ function App() {
       {modal && modal !== "memory" && modal !== "tools" && modal !== "agent" && (
         <Modal key={modal} title={titles[modal]} close={() => show(undefined)}>
           {error && <p className="error">{error}</p>}
+          {modal === "planning" && project && control && (
+            <Planning
+              key={pid}
+              project={project}
+              control={control}
+              sync={async () => {
+                const items = await pages<Session>("session.list", { project_id: pid })
+                setSessions((old) => ({ ...old, [pid]: items }))
+                refresh((n) => n + 1)
+              }}
+            />
+          )}
           {modal === "organization" && (
             <Organization
               projects={projects.filter((p) => !p.archived)}

@@ -90,6 +90,8 @@ fn allowed(method: &str, params: &Value) -> bool {
             true
         }
         "run.start" | "run.estimate" => run_allowed(params),
+        "plan.preview" | "plan.create" | "plan.list" | "plan.get" | "plan.quote"
+        | "plan.decide" => plan_allowed(method, params),
         "org.snapshot" => params == &json!({}),
         "org.audit" => {
             params == &json!({})
@@ -203,6 +205,64 @@ fn allowed(method: &str, params: &Value) -> bool {
             .is_some_and(|n| n <= 9_007_199_254_740_991),
         _ => false,
     }
+}
+
+fn plan_allowed(method: &str, p: &Value) -> bool {
+    let count = |v: &Value, n| v.as_object().is_some_and(|o| o.len() == n);
+    let label = |v: &Value, max| v.as_str().is_some_and(|s| (1..=max).contains(&s.len()));
+    let hash = |v: &Value| {
+        v.as_str()
+            .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+    };
+    let goal = |v: &Value| count(v, 2) && uuid(&v["project_id"]) && label(&v["goal"], 1024);
+    let node = |v: &Value| {
+        matches!(
+            v.as_str(),
+            Some("market" | "research" | "product" | "engineering" | "marketing" | "qa")
+        )
+    };
+    let reference = uuid(&p["project_id"]) && uuid(&p["plan_id"]);
+    match method {
+        "plan.preview" => goal(p),
+        "plan.create" => count(p, 2) && goal(&p["request"]) && hash(&p["preview_hash"]),
+        "plan.list" => uuid(&p["project_id"]) && (count(p, 1) || count(p, 2) && uuid(&p["cursor"])),
+        "plan.get" => reference && count(p, 2),
+        "plan.quote" => reference && count(p, 3) && node(&p["node"]),
+        "plan.decide" if reference && count(p, 4) && p["revision"].is_u64() => {
+            let a = &p["action"];
+            match a["kind"].as_str() {
+                Some("accept" | "cancel") => count(a, 1),
+                Some("authorize") => count(a, 3) && node(&a["node"]) && hash(&a["approval"]),
+                Some("verify") => count(a, 2) && node(&a["node"]),
+                Some("rework") => {
+                    count(a, 4)
+                        && node(&a["node"])
+                        && label(&a["reason"], 512)
+                        && a["replace"].is_boolean()
+                }
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}
+
+#[test]
+fn restrict_plan_actions() {
+    let id = "12345678-1234-1234-1234-123456789abc";
+    let mut p = json!({"project_id":id,"plan_id":id,"revision":1,"action":{"kind":"accept"}});
+    assert!(allowed("plan.decide", &p));
+    p["action"]["role"] = json!("owner");
+    assert!(!allowed("plan.decide", &p));
+    p["action"] = json!({"kind":"authorize","node":"qa","approval":"yes"});
+    assert!(!allowed("plan.decide", &p));
+    p["action"]["approval"] = json!("a".repeat(64));
+    assert!(allowed("plan.decide", &p));
+    assert!(!allowed(
+        "plan.create",
+        &json!({"project_id":id,"goal":"x"})
+    ));
+    assert!(!allowed("plan.assign", &p));
 }
 
 fn organization_allowed(params: &Value) -> bool {

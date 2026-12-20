@@ -194,3 +194,25 @@ Linux 使用 02 到 06 的測試環境與 Chromium，執行 `python3 -B scripts/
 ## 18 組織與員工
 
 依 17 準備 Linux 測試環境。建置 Core 和 Studio 後執行 `python3 -B scripts/check_organization.py` 及 `python3 -B scripts/check_organization_studio.py`。後者可指定既有目錄 ARCH_ORG_SHOTS 保存截圖。若有從 Stage 17 原始碼獨立建置的可信任執行檔，執行 `python3 -B scripts/check_organization_upgrade.py /path/to/stage17/arch-core` 測試結構升級及拒絕降版。所有測試使用一次性公司。另執行儲存、工具、Skill、MCP、記憶與模型外送回歸測試。參閱[操作與權限說明](docs/v0.4.0/ORGANIZATION.md)。
+
+## 19 任務規劃與驗收
+
+沿用 Stage 18 的非 root Linux 測試環境，另需 Stage 06 的本機 HTTPS、D-Bus 與暫時金鑰庫。使用一次性公司和合成憑證。先建置並驗證 Core 和 Studio。
+
+```sh
+cargo build --locked -p arch-core
+pnpm build
+python3 -B scripts/check_planning.py
+python3 -B scripts/check_gateway.py --planning
+python3 -B scripts/check_context.py
+python3 -B scripts/check_planning_studio.py
+```
+
+指定 ARCH_PLAN_SHOTS 為截圖目錄可保存分工與驗收畫面。若有從先前版本原始碼獨立建置的可信任 Core，分別執行以下測試，確認舊公司保留原有資料、可預覽計畫，且舊程式拒絕開啟 v3。
+
+```sh
+python3 -B scripts/check_organization_upgrade.py /path/to/stage17/arch-core
+python3 -B scripts/check_organization_upgrade.py /path/to/stage18/arch-core --stage18
+```
+
+另執行 Stage 18 組織、儲存、執行佇列和預算回歸測試。詳見[任務規劃與限制](docs/v0.5.0/PLANNING.md)。
