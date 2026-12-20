@@ -29,7 +29,7 @@ pub(crate) fn sha256(bytes: &[u8]) -> String {
 }
 
 pub struct Store {
-    embeddings: std::sync::OnceLock<tokio::sync::mpsc::Sender<embedding::Job>>,
+    embeddings: std::sync::OnceLock<embedding::Manager>,
     vector_enabled: bool,
     client: Mutex<Client>,
     root: std::path::PathBuf,
@@ -199,6 +199,12 @@ impl Store {
         let tx = client.transaction().await?;
         let Some(kind) = op.event() else {
             let result = match op {
+                Operation::ListMemory {
+                    project_id,
+                    session_id,
+                    visibility,
+                    cursor,
+                } => memory::list(&tx, &project_id, &session_id, visibility, cursor).await?,
                 Operation::IndexStatus {
                     project_id,
                     session_id,
@@ -394,7 +400,26 @@ impl Store {
         }
         let pause = matches!(op, Operation::Pause { .. });
         let mut reindex = None;
+        let mut settings = None;
         let result = match op {
+            Operation::ConfigureMemory {
+                project_id,
+                session_id,
+                model_hash,
+                idle_seconds,
+                confirm_company,
+            } => {
+                memory::authorize(&tx, &project_id, &session_id).await?;
+                if !confirm_company {
+                    return Err(Failure::Rejected("memory_denied"));
+                }
+                let manager = self
+                    .embeddings
+                    .get()
+                    .ok_or(Failure::Rejected("vector_unavailable"))?;
+                settings = Some(manager.prepare(&model_hash, idle_seconds)?);
+                json!({"project_id":project_id,"session_id":session_id,"model_hash":model_hash,"idle_seconds":idle_seconds})
+            }
             Operation::Reindex {
                 project_id,
                 session_id,
@@ -616,6 +641,9 @@ impl Store {
             self.stop_tool.send_replace(());
         }
         // Publish the reserved work only after its audit and receipt commit.
+        if let Some(update) = settings {
+            update.apply();
+        }
         if let Some((permit, job)) = reindex {
             permit.send(job);
         }

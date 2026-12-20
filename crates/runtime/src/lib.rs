@@ -28,6 +28,21 @@ fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D:
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "memory.list")]
+    ListMemory {
+        project_id: String,
+        session_id: String,
+        visibility: Option<memory::Visibility>,
+        cursor: Option<String>,
+    },
+    #[serde(rename = "memory.configure")]
+    ConfigureMemory {
+        project_id: String,
+        session_id: String,
+        model_hash: String,
+        idle_seconds: u64,
+        confirm_company: bool,
+    },
     #[serde(rename = "memory.publish")]
     Publish(memory::Publication),
     #[serde(rename = "memory.revoke")]
@@ -266,6 +281,7 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::ConfigureMemory { .. } => Some("memory.configured"),
             Self::Reindex { .. } => Some("memory.reindex_requested"),
             Self::Publish(_) => Some("memory.published"),
             Self::RevokeMemory { .. } => Some("memory.revoked"),

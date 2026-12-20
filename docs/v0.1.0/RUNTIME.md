@@ -1,5 +1,7 @@
 # Agent 執行與故障恢復
 
+> [Stage 17](../v0.3.0/STUDIO.md) 支援在 Core 執行期間切換已登錄的模型，停用時清除舊的排隊工作。
+
 [手冊首頁](README.md) · [命令與事件](API.md) · [交易](DATABASE.md)
 
 > v0.2 開發進度請見 [Stage 08 原生工具契約與驗收](../v0.2.0/TOOLS.md)、[Stage 12 上下文與回查](../v0.2.0/CONTEXT.md)及 [Stage 13 多步執行](../v0.2.0/AGENT.md)。此頁保留首版基線與後續設計。

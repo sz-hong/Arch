@@ -2,7 +2,7 @@
 //! every read, including each endpoint on each graph hop.
 use super::{Failure, Store, embedding, sha256};
 use Failure::Rejected;
-use arch_runtime::memory::{Publication, Search, terms};
+use arch_runtime::memory::{Publication, Search, Visibility, terms};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet};
 use tokio_postgres::Transaction;
@@ -102,6 +102,7 @@ pub(super) async fn get(
     let row = tx
         .query_opt(
             "SELECT m.body,m.sha256,jsonb_build_object('source_id',m.id,'version',m.version,
+        'can_manage',m.session_id=$2 AND m.project_id=$1,'can_link',m.project_id=$1,
         'visibility',m.visibility,'run_id',m.run_id,'published_at',m.published_at,
         'supersedes',(SELECT id FROM memory_visible($1,$2,true) WHERE id=m.supersedes),
         'superseded',EXISTS(SELECT FROM memory_source next WHERE next.supersedes=m.id))
@@ -119,6 +120,48 @@ pub(super) async fn get(
     data["text"] = json!(body);
     data["sha256"] = json!(hash);
     Ok(data)
+}
+
+// The cursor must itself be visible and match the current filter. Never
+// resolve positions against a private, archived or superseded source.
+pub(super) async fn list(
+    tx: &Transaction<'_>,
+    p: &str,
+    s: &str,
+    visibility: Option<Visibility>,
+    cursor: Option<String>,
+) -> Result<Value, Failure> {
+    authorize(tx, p, s).await?;
+    let filter = visibility.map(Visibility::name);
+    let rows = tx
+        .query(
+            "SELECT m.id FROM memory_visible($1,$2) m
+       WHERE ($3::text IS NULL OR m.visibility=$3)
+       AND ($4::text IS NULL OR (m.published_at,m.id) < (
+         SELECT published_at,id FROM memory_visible($1,$2)
+         WHERE id=$4 AND ($3 IS NULL OR visibility=$3)))
+       ORDER BY m.published_at DESC,m.id DESC LIMIT 21",
+            &[&p, &s, &filter, &cursor],
+        )
+        .await?;
+    let mut items = Vec::new();
+    let mut ids = Vec::new();
+    for row in rows.iter().take(20) {
+        let id: &str = row.get(0);
+        items.push(get(tx, p, s, id, false).await?);
+        ids.push(id);
+    }
+    let next = if rows.len() > 20 {
+        ids.last().copied()
+    } else {
+        None
+    };
+    tx.query_one(
+        "SELECT append_event('memory.listed',$1)",
+        &[&json!({"project_id":p,"session_id":s,"sources":ids})],
+    )
+    .await?;
+    Ok(json!({"items":items,"next_cursor":next}))
 }
 
 pub(super) async fn attachments(
@@ -171,9 +214,16 @@ async fn vector_candidates(
         .query(
             "SELECT m.id FROM memory_visible($1,$2) m
          JOIN memory_embedding e ON e.source_id=m.id AND e.model_hash=$3
-         WHERE (e.embedding <=> $4::text::vector)<0.6
+         WHERE (e.embedding <=> $4::text::vector)<0.6 AND ($6::text IS NULL OR m.visibility=$6)
          ORDER BY e.embedding <=> $4::text::vector,m.id LIMIT $5",
-            &[p, s, &hash, &vector, &(CANDIDATES + 1)],
+            &[
+                p,
+                s,
+                &hash,
+                &vector,
+                &(CANDIDATES + 1),
+                &q.visibility.map(Visibility::name),
+            ],
         )
         .await?;
     let pending = tx.query_one(
@@ -199,10 +249,18 @@ async fn retrieve(
         .query(
             "WITH query AS (SELECT to_tsquery('simple',nullif($4,'')) AS terms)
         SELECT m.id FROM memory_visible($1,$2) m,query q
-        WHERE m.keywords @@ q.terms OR strpos(lower(m.body),lower($3))>0 OR m.id=$3
+        WHERE (m.keywords @@ q.terms OR strpos(lower(m.body),lower($3))>0 OR m.id=$3)
+        AND ($6::text IS NULL OR m.visibility=$6)
         ORDER BY (m.id=$3) DESC,(strpos(lower(m.body),lower($3))>0) DESC,
         ts_rank(m.keywords,q.terms) DESC,m.published_at DESC,m.id LIMIT $5",
-            &[p, s, &q.query.trim(), &expression, &bound],
+            &[
+                p,
+                s,
+                &q.query.trim(),
+                &expression,
+                &bound,
+                &q.visibility.map(Visibility::name),
+            ],
         )
         .await?;
     merge(&mut ranks, lexical, "lexical", &mut partial);
@@ -293,6 +351,10 @@ impl Store {
             self.semantic(&q).await
         };
         let mut client = self.client.lock().await;
+        let semantic = match semantic {
+            Ok((hash, _)) if self.active_model().as_ref() != Some(&hash) => Err("model_changed"),
+            other => other,
+        };
         let mut tx = client.transaction().await?;
         tx.batch_execute("SET LOCAL statement_timeout='500ms'")
             .await?;

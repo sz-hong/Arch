@@ -1,3 +1,4 @@
+import { MemoryCenter } from "./MemoryCenter"
 import { ToolCenter } from "./ToolCenter"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
@@ -89,6 +90,7 @@ const labels = {
   interrupted: "已中斷",
 }
 const errors: Record<string, string> = {
+  memory_denied: "記憶已撤銷或被取代，請移除引用並重新選擇。",
   tool_denied: "工具未獲授權，或授權已失效。",
   invalid_tool_call: "模型的工具要求不符合契約，已停止執行。",
   loop_detected: "偵測到重複的工具要求，已停止執行。",
@@ -378,7 +380,9 @@ function Snapshot({ project, run }: { project: string; run: Run }) {
                     {m.role === "system"
                       ? "系統指令"
                       : i <= (run.context?.attachments.length ?? 0)
-                        ? "本機能力說明"
+                        ? run.context?.attachments[i - 1]?.kind === "memory"
+                          ? "本機記憶"
+                          : "本機能力說明"
                         : m.role === "user"
                           ? "Owner"
                           : "總經理"}
@@ -442,11 +446,13 @@ function AgentSteps({ run }: { run: Run }) {
 }
 
 function Inspector({
+  snapshotRevision,
   run,
   project,
   events,
   close,
 }: {
+  snapshotRevision: number
   run?: Run
   project: string
   events: RunEvent[]
@@ -481,7 +487,7 @@ function Inspector({
         {!run ? (
           <p>送出訊息後可在這裡查看執行紀錄。</p>
         ) : tab === 1 ? (
-          <Snapshot key={run.run_id} project={project} run={run} />
+          <Snapshot key={run.run_id + ":" + snapshotRevision} project={project} run={run} />
         ) : tab === 2 ? (
           <section>
             <h4>
@@ -592,7 +598,7 @@ type Props = {
   scope: Scope
   project: string
   sessionTitle: string
-  center?: "tools" | "agent"
+  center?: "tools" | "agent" | "memory"
   openCenter: () => void
   closeCenter: () => void
   archived: boolean
@@ -611,6 +617,7 @@ type Props = {
     approval?: string,
     omitHistory?: boolean,
     agent?: AgentPlan,
+    memory?: string[],
   ) => Promise<boolean>
   offline: boolean
   failure: (e: unknown) => void
@@ -734,6 +741,7 @@ export function Workspace(props: Props) {
     })
     return () => cleanups.forEach((fn) => fn())
   }, [selected?.run_id, latest?.run_id, refresh, offline])
+  const [memory, setMemory] = useState<string[]>([])
   const [profile, setProfile] = useState("mock")
   const remote = props.profiles.find((p) => p.profile_id === profile && !p.disabled)
   const external = profile !== "mock" && profile !== "mock-metered"
@@ -773,7 +781,7 @@ export function Workspace(props: Props) {
         profile_id: profile,
         prompt: draft,
         max_output_tokens: limit,
-        ...(external ? runContext(omitHistory, agent) : {}),
+        ...runContext(external && omitHistory, external ? agent : undefined, external ? undefined : memory),
       })
     : ""
   useEffect(() => {
@@ -836,9 +844,11 @@ export function Workspace(props: Props) {
           estimate?.approval,
           external && omitHistory,
           external ? agent : undefined,
+          !external && memory.length ? memory : undefined,
         )
       ) {
         setAgent(undefined)
+        setMemory([])
         stick.current = true
         setChosen("")
         setRestart((n) => n + 1)
@@ -850,7 +860,23 @@ export function Workspace(props: Props) {
   }
   return (
     <>
-      {props.center && (
+      {props.center === "memory" && (
+        <Modal title="知識與記憶" close={props.closeCenter}>
+          {offline || props.archived ? (
+            <p>目前無法讀取記憶，請確認連線與專案狀態。</p>
+          ) : (
+            <MemoryCenter
+              scope={scope}
+              project={project}
+              session={props.sessionTitle}
+              attached={memory}
+              change={setMemory}
+              local={!external && !sending}
+            />
+          )}
+        </Modal>
+      )}
+      {props.center && props.center !== "memory" && (
         <Modal title="工具管理中心" close={props.closeCenter}>
           <ToolCenter
             scope={scope}
@@ -1075,6 +1101,22 @@ export function Workspace(props: Props) {
               )}
             </div>
           )}
+          {!!memory.length && !external && (
+            <div className="memoryChips">
+              僅供本機使用
+              {memory.map((id) => (
+                <button
+                  disabled={sending}
+                  key={id}
+                  title={"移除引用 " + id}
+                  onClick={() => setMemory(memory.filter((v) => v !== id))}
+                >
+                  {id.slice(0, 8)}
+                  <X />
+                </button>
+              ))}
+            </div>
+          )}
           <div className="composer">
             <textarea
               ref={textarea}
@@ -1102,6 +1144,7 @@ export function Workspace(props: Props) {
                   onChange={(e) => {
                     const id = e.target.value
                     setAgent(undefined)
+                    setMemory([])
                     setProfile(id)
                     const max =
                       props.profiles.find((x) => x.profile_id === id)?.limits.max_output_tokens ?? 8192
@@ -1189,6 +1232,7 @@ export function Workspace(props: Props) {
       </main>
       {props.showInspector && (
         <Inspector
+          snapshotRevision={props.revision}
           run={selected}
           events={events[selected?.run_id ?? ""] ?? []}
           project={scope.project_id}

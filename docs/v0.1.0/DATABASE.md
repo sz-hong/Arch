@@ -1,5 +1,7 @@
 # 單機資料與交易
 
+> [Stage 17](../v0.3.0/STUDIO.md) 以原有記憶表查詢清單與分頁，設定事件寫入既有稽核表。
+
 [手冊首頁](README.md) · [可在空白 PostgreSQL 執行的草案](schema.sql) · [狀態機](RUNTIME.md)
 
 > v0.2 開發進度請見 [Stage 08 原生工具契約與驗收](../v0.2.0/TOOLS.md)、[Stage 12 上下文與回查](../v0.2.0/CONTEXT.md)及 [Stage 13 多步執行](../v0.2.0/AGENT.md)。此頁保留首版基線與後續設計。

@@ -97,6 +97,7 @@ pub struct Search {
     pub project_id: String,
     pub session_id: String,
     pub query: String,
+    pub visibility: Option<Visibility>,
     pub hops: Option<u8>,
     pub limit: Option<u8>,
     pub semantic: Option<bool>,

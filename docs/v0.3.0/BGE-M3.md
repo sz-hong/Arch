@@ -33,7 +33,7 @@ python -B scripts/bge_m3.py verify int8 "$models/int8"
 
 ## 查進度、補建與切換
 
-兩個方法限原生 Owner IPC，均要求有效的專案與對話。替換 P、S，將每行分別送入一次 `target/debug/arch-core --request`。第二行示範 INT8，請使用第一行回傳的當前 `model_hash`。
+[Stage 17](STUDIO.md) 另提供 Studio 操作和預設模型間的即時切換。以下兩個方法使用原生 Owner IPC，均要求有效的專案與對話。替換 P、S，將每行分別送入一次 `target/debug/arch-core --request`。第二行示範 INT8，請使用第一行回傳的當前 `model_hash`。
 
 ```jsonl
 {"v":1,"id":"coverage","method":"memory.index_status","params":{"project_id":"P","session_id":"S"}}
@@ -44,7 +44,7 @@ python -B scripts/bge_m3.py verify int8 "$models/int8"
 - `pending` 有缺少的向量，`busy` 表示暫停或資源門檻阻擋。`unconfigured` 表示設定不完整或平台不支援，`vector_unavailable` 表示向量表無法啟用。
 - `memory.reindex` 只補缺少的向量。指紋不同回覆 `model_mismatch`，資源不足或信箱已滿回覆 `busy`。成功會寫入收據與 `memory.reindex_requested` 事件。已齊全回覆 `queued=false`。回覆 `queued=true` 表示已排入背景處理，須再次查進度確認完成。
 - 相同請求 ID 重送只會取得原收據。中斷或 Worker 失敗後，重新查進度，必要時以新 ID 補建。後續發布及語意查詢也會觸發補建。查詢等待超過 1.2 秒時先回傳文字與圖譜結果，`semantic=warming`，可稍後重查。
-- 切換版本須先安裝到另一個目錄，核對指紋，帶新設定重啟 Core。逐一對需要的對話補建。新索引建立期間，搜尋只會使用新指紋下的向量。切回原設定重啟即可重用原索引。舊向量仍占用磁碟並受原權限保護，尚無自動清除與無停機切換。
+- 首次登錄另一個版本時須安裝到另一個目錄，核對指紋，帶新設定重啟 Core。逐一對需要的對話補建。新索引建立期間，搜尋只會使用新指紋下的向量。切回原設定重啟即可重用原索引。舊向量仍占用磁碟並受原權限保護，尚無自動清除。
 
 ## 驗收與觀察
 

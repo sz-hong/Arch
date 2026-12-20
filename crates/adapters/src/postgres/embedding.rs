@@ -14,7 +14,7 @@ use std::{
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
-    sync::{mpsc, oneshot},
+    sync::{mpsc, oneshot, watch},
     time::{Instant, timeout},
 };
 
@@ -23,10 +23,14 @@ type Result<T, E = &'static str> = std::result::Result<T, E>;
 const OFFLINE: &str = "worker_unavailable";
 
 pub(super) struct Job {
+    // A settings change creates a new Arc even on A -> off -> A. Queued
+    // plaintext from a previous worker must not run after re-enabling it.
+    generation: Arc<Config>,
     project: String,
     session: String,
     query: Option<(String, oneshot::Sender<ResultSet>)>,
 }
+#[derive(Clone)]
 struct Config {
     python: PathBuf,
     directory: PathBuf,
@@ -35,9 +39,12 @@ struct Config {
 }
 impl Config {
     fn read() -> Option<Self> {
+        Self::profile("ARCH_BGE_M3")
+    }
+    fn profile(prefix: &str) -> Option<Self> {
         let python = PathBuf::from(env::var_os("ARCH_EMBED_PYTHON")?);
-        let directory = PathBuf::from(env::var_os("ARCH_BGE_M3_DIR")?);
-        let hash = env::var("ARCH_BGE_M3_SHA256").ok()?;
+        let directory = PathBuf::from(env::var_os(format!("{prefix}_DIR"))?);
+        let hash = env::var(format!("{prefix}_SHA256")).ok()?;
         let idle = env::var("ARCH_EMBED_IDLE_SECONDS")
             .ok()
             .and_then(|s| s.parse::<u64>().ok())
@@ -81,7 +88,76 @@ pub(super) async fn initialize(
     Ok(true)
 }
 
+// Only Core supplies executable and model paths. A WebView can select a
+// pinned fingerprint, never a filesystem path or a process command.
+#[derive(Clone)]
+struct Settings {
+    model: Option<Arc<Config>>,
+    idle: Duration,
+}
+pub(super) struct Manager {
+    profiles: Vec<Config>,
+    settings: watch::Sender<Settings>,
+    state: watch::Sender<(&'static str, Option<u32>)>,
+    queue: mpsc::Sender<Job>,
+}
+pub(super) struct Update<'a>(&'a Manager, Settings);
+impl Update<'_> {
+    pub(super) fn apply(self) {
+        self.0.settings.send_replace(self.1);
+    }
+}
+impl Manager {
+    pub(super) fn prepare(&self, hash: &str, seconds: u64) -> Result<Update<'_>, Failure> {
+        if !(1..=600).contains(&seconds) {
+            return Err(Failure::Rejected("invalid_request"));
+        }
+        let model = if hash == "off" {
+            None
+        } else {
+            Some(
+                self.profiles
+                    .iter()
+                    .find(|c| c.hash == hash)
+                    .cloned()
+                    .ok_or(Failure::Rejected("model_mismatch"))?,
+            )
+        };
+        Ok(Update(
+            self,
+            Settings {
+                model: model.map(Arc::new),
+                idle: Duration::from_secs(seconds),
+            },
+        ))
+    }
+    fn status(&self) -> serde_json::Value {
+        let (state, pid) = *self.state.borrow();
+        let status = pid.and_then(|id| std::fs::read_to_string(format!("/proc/{id}/status")).ok());
+        let kib = |field: &str| {
+            status.as_ref()?.lines().find_map(|line| {
+                line.strip_prefix(field)?
+                    .split_whitespace()
+                    .next()?
+                    .parse::<u64>()
+                    .ok()
+            })
+        };
+        let profiles: Vec<_> = self.profiles.iter().map(|c| &c.hash).collect();
+        json!({"state":state, "rss_kib":kib("VmRSS:"),"peak_kib":kib("VmHWM:"),
+            "profiles":profiles, "idle_seconds":self.settings.borrow().idle.as_secs()})
+    }
+}
+
 impl Store {
+    fn generation(&self) -> Option<Arc<Config>> {
+        self.embeddings.get()?.settings.borrow().model.clone()
+    }
+
+    pub(super) fn active_model(&self) -> Option<String> {
+        self.generation().map(|cfg| cfg.hash.clone())
+    }
+
     pub fn start_embeddings(self: &Arc<Self>) {
         if !self.vector_enabled {
             return;
@@ -89,8 +165,29 @@ impl Store {
         if let Some(config) = Config::read() {
             self.embeddings.get_or_init(|| {
                 let (send, receive) = mpsc::channel(8);
-                tokio::spawn(supervise(Arc::downgrade(self), config, receive));
-                send
+                let mut profiles = vec![config.clone()];
+                if let Some(alt) = Config::profile("ARCH_BGE_M3_ALT")
+                    && alt.hash != config.hash
+                {
+                    profiles.push(alt);
+                }
+                let (settings, change) = watch::channel(Settings {
+                    idle: config.idle,
+                    model: Some(Arc::new(config)),
+                });
+                let (state, _) = watch::channel(("stopped", None));
+                tokio::spawn(supervise(
+                    Arc::downgrade(self),
+                    change,
+                    state.clone(),
+                    receive,
+                ));
+                Manager {
+                    profiles,
+                    settings,
+                    state,
+                    queue: send,
+                }
             });
         }
     }
@@ -104,7 +201,11 @@ impl Store {
         s: &str,
     ) -> Result<serde_json::Value, Failure> {
         memory::authorize(tx, p, s).await?;
-        let hash = Config::read().map(|cfg| cfg.hash);
+        let hash = if self.vector_enabled {
+            self.active_model()
+        } else {
+            Config::read().map(|cfg| cfg.hash)
+        };
         let (total, indexed): (i64, i64) = if self.vector_enabled {
             let row = tx
                 .query_one(
@@ -120,7 +221,9 @@ impl Store {
                 .await?;
             (row.get(0), 0)
         };
-        let state = if hash.is_none() {
+        let state = if hash.is_none() && self.vector_enabled {
+            "disabled"
+        } else if hash.is_none() {
             "unconfigured"
         } else if !self.vector_enabled {
             "vector_unavailable"
@@ -136,8 +239,12 @@ impl Store {
         } else {
             "pending"
         };
-        Ok(json!({"model_hash": hash, "state":state, "total":total,
-                  "indexed":indexed,"missing":total-indexed}))
+        let mut result = json!({"model_hash": hash, "state":state, "total":total,
+                  "indexed":indexed,"missing":total-indexed});
+        if let Some(manager) = self.embeddings.get() {
+            result["worker"] = manager.status();
+        }
+        Ok(result)
     }
 
     pub(super) fn reserve_index(
@@ -150,12 +257,16 @@ impl Store {
             .get()
             .ok_or(Failure::Rejected("vector_unavailable"))?;
         let permit = sender
+            .queue
             .clone()
             .try_reserve_owned()
             .map_err(|_| Failure::Rejected("busy"))?;
         Ok((
             permit,
             Job {
+                generation: self
+                    .generation()
+                    .ok_or(Failure::Rejected("vector_unavailable"))?,
                 project,
                 session,
                 query: None,
@@ -164,9 +275,12 @@ impl Store {
     }
 
     pub(super) fn enqueue(&self, project: String, session: String) {
-        if let Some(sender) = self.embeddings.get() {
+        if let Some(sender) = self.embeddings.get()
+            && let Some(generation) = self.generation()
+        {
             // The missing (source,model) row is also the durable backlog.
-            let _ = sender.try_send(Job {
+            let _ = sender.queue.try_send(Job {
+                generation,
                 project,
                 session,
                 query: None,
@@ -184,7 +298,9 @@ impl Store {
         };
         let (reply, wait) = oneshot::channel();
         sender
+            .queue
             .try_send(Job {
+                generation: sender.settings.borrow().model.clone().ok_or("disabled")?,
                 project: q.project_id.clone(),
                 session: q.session_id.clone(),
                 query: Some((q.query.clone(), reply)),
@@ -350,53 +466,112 @@ impl Job {
     }
 }
 
-async fn supervise(store: Weak<Store>, cfg: Config, mut queue: mpsc::Receiver<Job>) {
-    let mut worker: Option<Worker> = None;
+async fn supervise(
+    store: Weak<Store>,
+    mut settings: watch::Receiver<Settings>,
+    state: watch::Sender<(&'static str, Option<u32>)>,
+    mut queue: mpsc::Receiver<Job>,
+) {
+    loop {
+        let current = {
+            let settings = settings.borrow_and_update();
+            if settings.model.is_none() {
+                // Drain before releasing the read guard, so no work from a
+                // newly enabled generation can be discarded.
+                while let Ok(job) = queue.try_recv() {
+                    if let Some((_, reply)) = job.query {
+                        let _ = reply.send(Err("disabled"));
+                    }
+                }
+            }
+            settings.clone()
+        };
+        let Some(cfg) = current.model else {
+            state.send_replace(("disabled", None));
+            if settings.changed().await.is_err() {
+                break;
+            }
+            continue;
+        };
+        state.send_replace(("stopped", None));
+        let mut worker: Option<Worker> = None;
+        // Cancel the old generation on a committed settings change, including
+        // startup or a running inference. Reap it before starting the next.
+        let changed = tokio::select! {
+            biased;
+            change=settings.changed() => change.is_ok(),
+            ()=serve(&store,&cfg,current.idle,&state,&mut queue,&mut worker) => false,
+        };
+        if let Some(old) = worker.take() {
+            state.send_replace(("stopping", old.child.id()));
+            old.stop().await;
+        }
+        if !changed {
+            break;
+        }
+    }
+}
+
+async fn serve(
+    store: &Weak<Store>,
+    cfg: &Config,
+    idle: Duration,
+    state: &watch::Sender<(&'static str, Option<u32>)>,
+    queue: &mut mpsc::Receiver<Job>,
+    worker: &mut Option<Worker>,
+) {
     let mut retry = Instant::now();
     loop {
-        let job = match timeout(cfg.idle, queue.recv()).await {
+        let job = match timeout(idle, queue.recv()).await {
             Ok(Some(job)) => job,
             Ok(None) => break,
             Err(_) => {
                 if let Some(old) = worker.take() {
-                    old.stop().await
+                    old.stop().await;
+                    state.send_replace(("stopped", None));
                 }
                 continue;
             }
         };
         let Some(store) = store.upgrade() else { break };
         let result = async {
+            if !std::ptr::eq(job.generation.as_ref(), cfg) {
+                return Err("model_changed");
+            }
             job.ready(&store).await?;
             if Instant::now() < retry {
                 return Err(OFFLINE);
             }
             if worker.is_none() {
-                worker = Some(
-                    timeout(Duration::from_secs(90), Worker::start(&cfg))
+                state.send_replace(("starting", None));
+                *worker = Some(
+                    timeout(Duration::from_secs(90), Worker::start(cfg))
                         .await
                         .map_err(|_| OFFLINE)?
                         .map_err(|_| OFFLINE)?,
                 );
             }
-            timeout(
+            let active = worker.as_mut().unwrap();
+            state.send_replace(("computing", active.child.id()));
+            let result = timeout(
                 Duration::from_secs(30),
-                job.compute(&store, worker.as_mut().unwrap(), &cfg.hash),
+                job.compute(&store, active, &cfg.hash),
             )
             .await
-            .unwrap_or(Err(OFFLINE))
+            .unwrap_or(Err(OFFLINE));
+            state.send_replace(("idle", active.child.id()));
+            result
         }
         .await;
         if matches!(result, Err(OFFLINE)) && Instant::now() >= retry {
             if let Some(old) = worker.take() {
                 old.stop().await
             }
+            state.send_replace(("failed", None));
             retry = Instant::now() + Duration::from_secs(5);
         }
         if let Some((_, reply)) = job.query {
             let _ = reply.send(result);
         }
-    }
-    if let Some(old) = worker {
-        old.stop().await
     }
 }

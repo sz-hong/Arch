@@ -12,6 +12,7 @@ import {
   FolderPlus,
   Gauge,
   Layers,
+  Library,
   MessageSquare,
   Moon,
   PanelLeft,
@@ -47,6 +48,7 @@ import { Models } from "./Models"
 import "./style.css"
 
 const errors: Record<string, string> = {
+  memory_denied: "記憶已撤銷或被取代，請移除引用並重新選擇。",
   tool_denied: "授權已失效，請回到工具管理中心重新設定。",
   token_limit: "總 Token 上限不足，請重新設定。",
   sensitive_input: "輸入可能包含憑證，請移除後再試。",
@@ -68,6 +70,7 @@ const errors: Record<string, string> = {
   budget_exceeded: "預算不足。上限須涵蓋已用與預留金額。",
 }
 const titles = {
+  memory: "知識與記憶",
   tools: "工具管理中心",
   agent: "多步執行",
   models: "模型設定",
@@ -138,6 +141,7 @@ function App() {
         profile: string
         approval?: string
         omitHistory: boolean
+        memory?: string[]
         agent?: AgentPlan
       }
     >(),
@@ -151,6 +155,7 @@ function App() {
     if (
       ![
         "busy",
+        "memory_denied",
         "tool_denied",
         "token_limit",
         "invalid_endpoint",
@@ -283,6 +288,7 @@ function App() {
     approval?: string,
     omitHistory = false,
     agent?: AgentPlan,
+    memory?: string[],
   ) {
     const old = pending.current.get(key)
     const req =
@@ -291,9 +297,10 @@ function App() {
       old.limit === limit &&
       old.profile === profile &&
       old.omitHistory === omitHistory &&
+      JSON.stringify(old.memory) === JSON.stringify(memory) &&
       JSON.stringify(old.agent) === JSON.stringify(agent)
         ? old
-        : { id: uid(), prompt, limit, profile, approval, omitHistory, agent }
+        : { id: uid(), prompt, limit, profile, approval, omitHistory, agent, memory }
     pending.current.set(key, req)
     try {
       await call(
@@ -305,7 +312,7 @@ function App() {
           prompt,
           max_output_tokens: limit,
           approval: req.approval,
-          ...runContext(req.omitHistory, req.agent),
+          ...runContext(req.omitHistory, req.agent, req.memory),
         },
         req.id,
       )
@@ -324,6 +331,7 @@ function App() {
       const code = e instanceof Error ? e.message : String(e)
       if (
         [
+          "memory_denied",
           "tool_denied",
           "token_limit",
           "sensitive_input",
@@ -437,6 +445,14 @@ function App() {
               <Cpu />
               模型設定
             </button>
+            <button
+              disabled={offline || !session || !!project?.archived || demo}
+              title={demo ? "請連接桌面版 Core 管理記憶" : "知識與記憶"}
+              onClick={() => open("memory")}
+            >
+              <Library />
+              知識與記憶
+            </button>
             <button disabled={offline || !session} onClick={() => open("tools")}>
               <Wrench />
               工具管理中心
@@ -499,7 +515,7 @@ function App() {
           scope={{ project_id: pid, session_id: sid }}
           project={projectName}
           sessionTitle={session.title ?? ""}
-          center={modal === "tools" || modal === "agent" ? modal : undefined}
+          center={modal === "memory" || modal === "tools" || modal === "agent" ? modal : undefined}
           openCenter={() => open("agent")}
           closeCenter={() => {
             show(undefined)
@@ -556,7 +572,7 @@ function App() {
           </button>
         </div>
       )}
-      {modal && modal !== "tools" && modal !== "agent" && (
+      {modal && modal !== "memory" && modal !== "tools" && modal !== "agent" && (
         <Modal key={modal} title={titles[modal]} close={() => show(undefined)}>
           {error && <p className="error">{error}</p>}
           {modal === "models" && (

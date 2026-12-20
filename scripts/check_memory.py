@@ -225,6 +225,21 @@ def scenario(home, request, cli, restart):
     assert ids(search("E102")) == [new] and not search("E102")["edges"]
     request("revoke-new", "memory.revoke", **a, source_id=new)
     assert not ids(search("E102"))
+    for i in range(22):
+        publish("page" + str(i), "分頁資料" + str(i))
+    first = request("first", "memory.list", **a, visibility="session")
+    assert len(first["items"]) == 20 and first["next_cursor"]
+    second = request("second", "memory.list", **a, visibility="session", cursor=first["next_cursor"])
+    assert second["items"] and not set(ids(first)).intersection(ids(second))
+    assert not ids(request("cross", "memory.list", **b, cursor=first["next_cursor"]))
+    visible = request("visible", "memory.list", **b)
+    assert (
+        ids(visible) == [company]
+        and not visible["items"][0]["can_manage"]
+        and not visible["items"][0]["can_link"]
+    )
+    assert not ids(search("全公司", visibility="session"))
+    assert ids(search("全公司", visibility="company")) == [company]
     restart(clean=True)
     assert fetch(old)["superseded"] and not ids(search("E102"))
     assert ids(search(company, b)) == [company]
@@ -240,7 +255,13 @@ def scenario(home, request, cli, restart):
         password=(home / "data/Arch/database.key").read_text(),
     ) as db:
         kinds = {row[0] for row in db.execute("SELECT DISTINCT kind FROM event WHERE kind LIKE 'memory.%'")}
-        assert kinds == {"memory.published", "memory.read", "memory.searched", "memory.revoked"}
+        assert kinds == {
+            "memory.listed",
+            "memory.published",
+            "memory.read",
+            "memory.searched",
+            "memory.revoked",
+        }
         assert not db.execute("SELECT FROM event WHERE payload_json::text LIKE '%audit-test-922%'").fetchone()
         for table in ("event", "receipt"):
             assert not db.execute(

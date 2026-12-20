@@ -1,5 +1,7 @@
 # Studio 首版畫面與互動
 
+> [Stage 17](../v0.3.0/STUDIO.md) 已接入知識與記憶管理中心。
+
 [手冊首頁](README.md) · [品牌與視覺](../UI_DESIGN.md) · [完整工作台](../workbench.md) · [API](API.md)
 
 > v0.2 工具管理與多步執行請見 [Stage 14 操作手冊](../v0.2.0/STUDIO.md)。

@@ -186,3 +186,7 @@ Linux 使用 02 到 06 的測試環境與 Chromium，執行 `python3 -B scripts/
 ## 16 BGE-M3 與索引切換
 
 執行 `python3 -B scripts/check_bge_m3.py` 離線檢查安裝、拒絕覆寫與損壞檔案。Stage 15 的兩支測試也會驗證索引範圍、重送與版本檢查。真實權重由開發者選配，依[安裝與驗收說明](docs/v0.3.0/BGE-M3.md)執行 `scripts/measure_bge_m3.py`。CI 只使用合成模型。
+
+## 17 Studio 知識與記憶
+
+在 Linux x86_64 非 root 帳號準備 06 的瀏覽器測試環境及 15 的合成模型環境，另需 Python pexpect。先執行 `cargo build --locked -p arch-core`、`pnpm build` 和 `cargo test --locked -p arch-desktop`。以相同 Python 環境依次執行 `python3 -B scripts/check_memory.py`、`python3 -B scripts/check_embeddings.py` 和 `python3 -B scripts/check_memory_studio.py`。選填 ARCH_MEMORY_SHOTS 目錄可保留測試截圖。參閱[操作與驗收](docs/v0.3.0/STUDIO.md)。

@@ -82,7 +82,8 @@ export interface AgentPlan {
   max_cost_usd_micro: number
   timeout_seconds: number
 }
-export function runContext(omitHistory: boolean, agent?: AgentPlan) {
+export function runContext(omitHistory: boolean, agent?: AgentPlan, memory?: string[]) {
+  if (memory?.length) return { context: { memory_ids: memory } }
   if (!omitHistory && !agent) return {}
   return { context: { ...(omitHistory ? { history_turns: 0 } : {}), ...(agent ? { agent } : {}) } }
 }

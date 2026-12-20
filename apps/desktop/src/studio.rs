@@ -29,6 +29,13 @@ fn run_allowed(params: &Value) -> bool {
     let Some(fields) = context.as_object() else {
         return false;
     };
+    if let Some(ids) = fields.get("memory_ids") {
+        return !remote
+            && fields.len() == 1
+            && ids
+                .as_array()
+                .is_some_and(|a| (1..=4).contains(&a.len()) && a.iter().all(uuid));
+    }
     fields
         .keys()
         .all(|k| matches!(k.as_str(), "history_turns" | "agent"))
@@ -56,6 +63,22 @@ fn allowed(method: &str, params: &Value) -> bool {
     }
     let scope = uuid(&params["project_id"]) && uuid(&params["session_id"]);
     let grant = scope && uuid(&params["grant_id"]);
+    let only = |keys: &[&str]| {
+        scope
+            && params.as_object().unwrap().keys().all(|k| {
+                matches!(k.as_str(), "project_id" | "session_id") || keys.contains(&k.as_str())
+            })
+    };
+    let hash = || {
+        params["model_hash"]
+            .as_str()
+            .is_some_and(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+    };
+    let visibility = || {
+        params
+            .get("visibility")
+            .is_none_or(|v| matches!(v.as_str(), Some("session" | "project" | "company")))
+    };
     match method {
         "profile.create" | "profile.list" | "profile.disable" | "profile.check"
         | "project.list" | "project.create" | "project.archive" | "session.list"
@@ -64,6 +87,55 @@ fn allowed(method: &str, params: &Value) -> bool {
             true
         }
         "run.start" | "run.estimate" => run_allowed(params),
+        "memory.index_status" => only(&[]),
+        "memory.reindex" => only(&["model_hash"]) && hash(),
+        "memory.configure" => {
+            only(&["model_hash", "idle_seconds", "confirm_company"])
+                && (hash() || params["model_hash"] == "off")
+                && params["confirm_company"] == true
+                && params["idle_seconds"]
+                    .as_u64()
+                    .is_some_and(|s| (1..=600).contains(&s))
+        }
+        "memory.list" => {
+            only(&["cursor", "visibility"]) && visibility() && params.get("cursor").is_none_or(uuid)
+        }
+        "memory.get" | "memory.revoke" => only(&["source_id"]) && uuid(&params["source_id"]),
+        "memory.search" => {
+            only(&["query", "semantic", "hops", "limit", "visibility"])
+                && visibility()
+                && params["query"]
+                    .as_str()
+                    .is_some_and(|q| (1..=256).contains(&q.len()))
+        }
+        "memory.publish" => {
+            only(&[
+                "text",
+                "visibility",
+                "confirm_company_share",
+                "run_id",
+                "supersedes",
+                "links",
+            ]) && visibility()
+                && (params["visibility"] == "company") == (params["confirm_company_share"] == true)
+                && params["text"]
+                    .as_str()
+                    .is_some_and(|v| (1..=1024).contains(&v.len()))
+                && params.get("run_id").is_none_or(uuid)
+                && params.get("supersedes").is_none_or(uuid)
+                && params.get("links").is_none_or(|v| {
+                    v.as_array().is_some_and(|a| {
+                        a.len() <= 8
+                            && a.iter().all(|l| {
+                                uuid(&l["target_id"])
+                                    && matches!(
+                                        l["relation"].as_str(),
+                                        Some("related" | "supports" | "contradicts")
+                                    )
+                            })
+                    })
+                })
+        }
         "tool.list" | "tool.history" | "skill.list" | "mcp.list" => scope,
         "tool.grant" => {
             scope
@@ -175,6 +247,8 @@ pub async fn studio_detach(streams: State<'_, Streams>, id: String) -> Reply<()>
 #[test]
 fn restrict_studio_commands() {
     for method in [
+        "memory.configure",
+        "memory.list",
         "memory.index_status",
         "memory.reindex",
         "memory.publish",
@@ -274,4 +348,21 @@ fn studio_owner_scope_and_probes() {
     run["context"]["agent"]["allow_quote_result"] = json!(true);
     run["context"]["mcp_client_id"] = json!(id);
     assert!(!allowed("run.estimate", &run));
+}
+
+#[test]
+fn restrict_memory_controls() {
+    let id = "134f7b69-b772-4b26-b818-afdd04152149";
+    let mut cfg = json!({"project_id":id,"session_id":id,"model_hash":"off","idle_seconds":60,"confirm_company":true});
+    assert!(allowed("memory.configure", &cfg));
+    cfg["python"] = json!("/tmp/not-allowed");
+    assert!(!allowed("memory.configure", &cfg));
+    let mut doc = json!({"project_id":id,"session_id":id,"visibility":"company","text":"test"});
+    assert!(!allowed("memory.publish", &doc));
+    doc["confirm_company_share"] = json!(true);
+    assert!(allowed("memory.publish", &doc));
+    let mut local = json!({"profile_id":"mock","context":{"memory_ids":[id]}});
+    assert!(allowed("run.start", &local));
+    local["profile_id"] = json!(id);
+    assert!(!allowed("run.start", &local));
 }
