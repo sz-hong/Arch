@@ -50,6 +50,8 @@ class Provider(http.server.BaseHTTPRequestHandler):
             self.wfile.write(("data: " + chunk + "\r\n\r\n").encode())
 
         content = KEY if name == "echo" else "茶🍵"
+        if "--performance" in sys.argv and name=="suggest":
+            content = "[proposal:skill] 請研發部驗證計價規則"
         if "--research" in sys.argv:
             content = "補貨"
         if "--product" in sys.argv:
@@ -328,6 +330,10 @@ def exercise():
         endpoint = f"https://127.0.0.1:{server.server_port}/v1/chat/completions"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
+            if "--performance" in sys.argv:
+                import check_performance
+                check(home, lambda *args: check_performance.remote(*args, endpoint, bind, calls, connect_studio))
+                return
             if "--research" in sys.argv:
                 import check_research
                 check(home, lambda *args: check_research.remote(*args, endpoint, bind, calls))

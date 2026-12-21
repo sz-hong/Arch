@@ -106,6 +106,8 @@ fn allowed(method: &str, params: &Value) -> bool {
         | "appeal.list" | "appeal.resolve" => collaboration_allowed(method, params),
         "plan.preview" | "plan.create" | "plan.list" | "plan.get" | "plan.quote"
         | "plan.decide" => plan_allowed(method, params),
+        "performance.get" | "performance.list" | "performance.graph" | "performance.review"
+        | "performance.refer" => performance_allowed(method, params),
         "training.use" => {
             params.as_object().is_some_and(|o| o.len() == 2)
                 && params["grant"].is_u64()
@@ -229,6 +231,56 @@ fn allowed(method: &str, params: &Value) -> bool {
             .is_some_and(|n| n <= 9_007_199_254_740_991),
         _ => false,
     }
+}
+
+fn performance_allowed(method: &str, p: &Value) -> bool {
+    if !uuid(&p["project_id"]) {
+        return false;
+    }
+    let n = p.as_object().map_or(0, |o| o.len());
+    let session = uuid(&p["session_id"]);
+    let write = session
+        && uuid(&p["run_id"])
+        && p["reason"]
+            .as_str()
+            .is_some_and(|s| (1..=512).contains(&s.len()));
+    match method {
+        "performance.list" => n == 1 || (n == 2 && uuid(&p["after"])),
+        "performance.get" => session && (n == 2 || (n == 3 && p["before"].is_u64())),
+        "performance.graph" => {
+            (n == 2 || (n == 3 && session)) && p["query"].as_str().is_some_and(|s| s.len() <= 128)
+        }
+        "performance.review" => {
+            write
+                && n == 7
+                && p["revision"].is_u64()
+                && matches!(p["verdict"].as_str(), Some("pass" | "return" | "unknown"))
+                && p["causes"]
+                    .as_array()
+                    .is_some_and(|a| a.len() <= 7 && a.iter().all(Value::is_string))
+        }
+        "performance.refer" => write && n == 5 && uuid(&p["research_session"]),
+        _ => false,
+    }
+}
+
+#[test]
+fn no_performance_mutation_shortcuts() {
+    let id = "01234567-89ab-cdef-0123-456789abcdef";
+    let mut d = json!({"project_id":id,"session_id":id,"run_id":id,"research_session":id,"reason":"review"});
+    assert!(allowed("performance.refer", &d));
+    d["apply"] = json!(true);
+    assert!(!allowed("performance.refer", &d));
+    assert!(!allowed("performance.branch", &d));
+    assert!(!allowed("performance.review", &d));
+    assert!(!allowed(
+        "performance.graph",
+        &json!({"project_id":id,"query":"test","raw":true})
+    ));
+    assert!(allowed(
+        "performance.review",
+        &json!({"project_id":id,"session_id":id,"run_id":id,"reason":"ok","verdict":"pass","revision":0,"causes":[]})
+    ));
 }
 
 fn training_allowed(method: &str, p: &Value) -> bool {

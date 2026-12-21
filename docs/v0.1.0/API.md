@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 26](../v0.9.0/PERFORMANCE.md) 新增本機 Owner 方法 performance.list、performance.get、performance.graph、performance.review、performance.refer。複核及轉交只追加證據，不改權限。
+
 > [Stage 25](../v0.8.0/TRAINING.md) Owner 以 training.list 查看部門與考核，training.change 發布、撤回、授權、撤銷或重考，training.use 按指定派任與個人授權執行。
 
 > [Stage 24](../v0.8.0/RESEARCH.md) 本機 Owner 以 research.list 查詢專案改善案，research.change 核准、擱置、停用或重驗，research.use 在原派任和核准版本內執行。

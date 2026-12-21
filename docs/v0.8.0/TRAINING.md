@@ -2,7 +2,7 @@
 
 [研發與採用](RESEARCH.md) · [培養設計](../training.md) · [監察中心](../v0.7.0/OVERSIGHT.md) · [安全界線](../../SECURITY.md) · [測試](../../CONTRIBUTING.md)
 
-**升級前先停妥 Core，一起備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。** 啟動交易將 schema v1 至 v8 升至 v9。已採用的能力維持原範圍，初始沒有任何部門課程或成員授權。舊 Core 拒絕開啟 v9，回退須還原升級前的備份。
+**升級前先停妥 Core，一起備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。** Stage 25 的 schema 為 v9。[Stage 26](../v0.9.0/PERFORMANCE.md) 會將 schema v1 至 v9 升至 v10。已採用的能力維持原範圍，初始沒有任何部門課程或成員授權。舊 Core 拒絕開啟 v9，回退須還原升級前的備份。
 
 ## 把市場研究部的報價換算交給行銷部
 

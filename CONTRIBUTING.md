@@ -300,3 +300,19 @@ python3 -B scripts/check_training_studio.py
 ```
 
 可將 ARCH_TRAINING_SHOTS 設為既有目錄保存考核與使用畫面。另以可信任的 Stage 24 Core 執行 `python3 -B scripts/check_organization_upgrade.py /path/to/stage24/arch-core --stage24`。確認舊版採用的能力保留、沒有自動發布或授權，升級與全新安裝後皆拒絕舊 Core。另跑研發、監察、組織、產品預覽與隔離測試。詳見[部門培訓手冊](docs/v0.8.0/TRAINING.md)。
+
+## Stage 26 員工能力與履歷
+
+沿用 Stage 25 的非 root Linux x86_64、PostgreSQL、libseccomp 和 Chromium 環境。HTTPS 測試使用暫存金鑰圈與本機合成端點。不要提供正式憑證。
+
+```sh
+cargo build --locked -p arch-core
+pnpm build
+python3 -B scripts/check_performance.py
+python3 -B scripts/check_gateway.py --performance
+python3 -B scripts/check_gateway.py --performance --studio
+python3 -B scripts/check_planning.py
+python3 -B scripts/check_gateway.py --planning
+```
+
+ARCH_PERFORMANCE_SHOTS 指向既有目錄可保存畫面。用可信任的 Stage 25 Core 執行 `python3 -B scripts/check_organization_upgrade.py /path/to/stage25/arch-core --stage25`，核對 v9 升級、歷史派任、舊版摘要缺值、考核保存及降版保護。另跑上下文、記憶、培訓、組織及監察回歸。詳見[操作手冊](docs/v0.9.0/PERFORMANCE.md)。

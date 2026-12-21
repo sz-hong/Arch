@@ -74,6 +74,10 @@ def scenario(request, cli, restart):
     request("third", "plan.decide", "rework_limit", **reference, revision=final["revision"], action=qa)
     accepted = request("accept", "plan.decide", **reference, revision=final["revision"], action=dict(kind="accept"))
     assert accepted["manifest"]["qa"]["attempt"] == 3
+    qa_member = next(x for x in final["nodes"] if x["key"] == "qa")
+    stats = request("trace", "performance.get", project_id=a, session_id=qa_member["session_id"])["mock"]
+    assert stats["attempts"] == 3 and stats["units"] == 1 and stats["repeats"] == 2
+    assert stats["decided"] == 0
     assert request("list", "plan.list", project_id=a)["items"][0]["state"] == "accepted"
     audit = request("audit", "org.audit")["items"]
     assert any(e["plan_id"] == reference["plan_id"] and e["decision_kind"] == "accept" for e in audit)
@@ -145,6 +149,8 @@ def remote(request, cli, restart, endpoint, bind):
     done = wait(request, ref, lambda p: p["state"] == "review")
     assert "茶🍵" in done["nodes"][2]["attempts"][0]["output"]
     assert request("s", "system.status")["budget"]["spent"] == 21
+    stats = request("verified", "performance.get", project_id=p, session_id=review["nodes"][0]["session_id"])["real"]
+    assert stats["accepted"] == 1 and stats["unit_cost"] == 21
     print("Plan consent, real local TLS dispatch, review and scoped handoff OK")
 
 

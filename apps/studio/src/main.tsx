@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import {
   Archive,
+  ChartNoAxesCombined,
   Box,
   Check,
   ChevronDown,
@@ -51,6 +52,7 @@ import { Logo, Modal, Workspace } from "./Workspace"
 import { CodeWorkspace, type Draft } from "./CodeWorkspace"
 import { Collaboration } from "./Collaboration"
 import { Planning } from "./Planning"
+import { Performance } from "./Performance"
 import { Research } from "./Research"
 import { Oversight } from "./Oversight"
 import { Organization } from "./Organization"
@@ -103,6 +105,7 @@ const titles = {
   agent: "多步執行",
   models: "模型設定",
   research: "研發與能力資產",
+  performance: "員工能力與履歷",
   oversight: "監察與決策",
   resources: "經費與資源",
   new: "新增專案",
@@ -480,6 +483,10 @@ function App() {
               <span>監察與決策</span>
               {control?.oversight_open ? <small>{control.oversight_open} 待處理</small> : null}
             </button>
+            <button disabled={offline || demo || !project} onClick={() => open("performance")}>
+              <ChartNoAxesCombined />
+              員工能力與履歷
+            </button>
             <button disabled={offline || demo || !project} onClick={() => open("research")}>
               <FlaskConical />
               研發與能力資產
@@ -635,6 +642,9 @@ function App() {
       {modal && modal !== "memory" && modal !== "tools" && modal !== "agent" && (
         <Modal key={modal} title={titles[modal]} close={() => show(undefined)}>
           {error && <p className="error">{error}</p>}
+          {modal === "performance" && project && (
+            <Performance project={project} projects={projects} />
+          )}
           {modal === "research" && project && control && (
             <Research project={project} projects={projects} control={control} />
           )}

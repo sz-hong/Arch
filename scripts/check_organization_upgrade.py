@@ -1,4 +1,4 @@
-"""Upgrade a disposable Stage 17 through 24 company and verify old binaries refuse the new schema."""
+"""Upgrade a disposable Stage 17 through 25 company and verify old binaries refuse the new schema."""
 import os
 from pathlib import Path
 import subprocess
@@ -7,8 +7,9 @@ import tempfile
 
 import check_storage
 
-HAS_WORKSPACE = any(x in sys.argv for x in ("--stage21", "--stage22", "--stage23", "--stage24"))
-HAS_RESEARCH = "--stage24" in sys.argv
+HAS_WORKSPACE = any(x in sys.argv for x in ("--stage21", "--stage22", "--stage23", "--stage24", "--stage25"))
+HAS_TRAINING = "--stage25" in sys.argv
+HAS_RESEARCH = "--stage24" in sys.argv or HAS_TRAINING
 HAS_POLICY = "--stage23" in sys.argv or HAS_RESEARCH
 HAS_MEETING = "--stage20" in sys.argv or HAS_WORKSPACE
 
@@ -48,6 +49,14 @@ def before(request, cli, restart):
     if HAS_RESEARCH:
         from check_research import until, decide
         decide(request, "adopt", until(request, pid, "verified", "Algorithm"))
+    if HAS_TRAINING:
+        from check_training import roster
+        study = until(request, pid, "adopt", "Algorithm")
+        dept = office["department_id"]
+        q = dict(project_id=pid, study_id=study["id"])
+        request("teach", "training.change", **q, revision=study["revision"], course=0,
+                department_id=dept, action="publish", reason="合成課程")
+        roster(request, q, dept, "分析師", "passed")
     return gm, scope, memory["source_id"], staff, plan
 
 
@@ -64,7 +73,15 @@ def verify(request, cli, restart):
         study = until(request, scope["project_id"], "adopt" if HAS_RESEARCH else "verified", "Algorithm")
         if HAS_RESEARCH:
             q = dict(project_id=scope["project_id"], study_id=study["id"])
-            assert not request("empty", "training.list", **q)["history"]
+            if HAS_TRAINING:
+                history = request("old-profile", "performance.get", **scope)
+                assert history["mock"]["attempts"]==3
+                assert not history["history"][0]["system_hash"]
+                learner = request("learner", "performance.get", project_id=scope["project_id"],
+                                  session_id=staff["session_id"])
+                assert any(a["action"]=="passed" for a in learner["assets"])
+            else:
+                assert not request("empty", "training.list", **q)["history"]
             assert request("local", "research.use", **q, revision=study["revision"],
                            session_id=scope["session_id"], input="批次加總 1 12")["output"] == "13"
         assert study["metrics"]["attempts"] == 3
@@ -99,8 +116,8 @@ def verify(request, cli, restart):
 
 
 if __name__ == "__main__":
-    if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--stage18"], ["--stage19"], ["--stage20"], ["--stage21"], ["--stage22"], ["--stage23"], ["--stage24"]):
-        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18, --stage19, --stage20, --stage21, --stage22, --stage23 or --stage24]")
+    if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--stage18"], ["--stage19"], ["--stage20"], ["--stage21"], ["--stage22"], ["--stage23"], ["--stage24"], ["--stage25"]):
+        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18, --stage19, --stage20, --stage21, --stage22, --stage23, --stage24 or --stage25]")
     with tempfile.TemporaryDirectory(prefix="arch18-up-") as root:
         new = check_storage.CORE
         old = Path(sys.argv[1]).resolve(strict=True)

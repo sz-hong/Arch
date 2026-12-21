@@ -1,5 +1,7 @@
 # 單機資料與交易
 
+> [Stage 26](../v0.9.0/PERFORMANCE.md) 啟動交易將 schema v1 至 v9 升至 v10。請先停妥 Core 並備份。[履歷資料表與檢視](../../crates/adapters/src/performance.sql)從原始工作和帳本重建統計，保存複核與研發收件。
+
 > [Stage 25](../v0.8.0/TRAINING.md) 啟動時將 schema v1 至 v8 升至 v9。請先停止 Core 並備份。[培訓資料表](../../crates/adapters/src/training.sql)保留發布與個人裁決、考核及使用收據，失效時追加撤銷紀錄。
 
 > [Stage 24](../v0.8.0/RESEARCH.md) 啟動交易將 schema v1 至 v7 升至 v8。請先備份。[研發資料表](../../crates/adapters/src/research.sql)保存事件進度、樣本、研究、驗證及使用證據。

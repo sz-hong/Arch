@@ -16,6 +16,7 @@ mod memory;
 mod metrics;
 mod organization;
 mod oversight;
+mod performance;
 mod planning;
 mod product;
 mod profiles;
@@ -109,7 +110,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=9) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=10) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -174,6 +175,9 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("memory.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("performance.sql"))
             .await
             .map_err(io::Error::other)?;
         let vector_enabled = embedding::initialize(&tx).await.map_err(io::Error::other)?;
@@ -243,6 +247,14 @@ impl Store {
         if let Operation::UseTraining { task, grant } = &op {
             return self.use_asset(id, &op, task, Some(*grant)).await;
         }
+        if let Operation::CapabilityGraph {
+            project_id,
+            session_id,
+            query,
+        } = op
+        {
+            return performance::graph(self, &project_id, session_id, &query).await;
+        }
         if let Operation::Search(q) = op {
             return self.search(q).await;
         }
@@ -250,6 +262,10 @@ impl Store {
         let tx = client.transaction().await?;
         let Some(kind) = op.event() else {
             let result = match op {
+                Operation::Staff { project_id, after } => {
+                    performance::list(&tx, &project_id, after).await?
+                }
+                Operation::Performance(q) => performance::get(&tx, q).await?,
                 Operation::Training(q) => research::training::list(&tx, q).await?,
                 Operation::Research(q) => research::list(&tx, q).await?,
                 Operation::Decisions(q) => oversight::feed(&tx, q).await?,
@@ -496,6 +512,8 @@ impl Store {
         let mut reindex = None;
         let mut settings = None;
         let result = match op {
+            Operation::Evaluate(d) => performance::review(&tx, d).await?,
+            Operation::Refer(d) => performance::refer(&tx, d).await?,
             Operation::Coach(d) => research::training::decide(&tx, d).await?,
             Operation::ReviewResearch(d) => research::decide(&tx, d).await?,
             Operation::Intervene(d) => oversight::change(&tx, d).await?,

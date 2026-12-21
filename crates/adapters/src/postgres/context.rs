@@ -212,7 +212,7 @@ pub(super) async fn build(
         "window_tokens":window,"output_tokens":output,"margin_tokens":budget.margin,"framing_tokens":budget.framing,
         "required_units":required,"before_units":before,"input_units":used,"remaining_tokens":window-output-budget.margin-budget.framing-used,
         "local_only":policy.local_only||policy.attached(),"attachments":refs,
-        "input_sha256":sha256(text.as_bytes()),"history":history,"kept":kept,"folded":folded,
+        "system_sha256":sha256(system.as_bytes()),"input_sha256":sha256(text.as_bytes()),"history":history,"kept":kept,"folded":folded,
         "omitted":history.len()-kept,"more_history":rows.len()>count});
     Ok(Plan {
         text,

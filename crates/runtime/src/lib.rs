@@ -6,6 +6,7 @@ pub mod mcp;
 pub mod memory;
 pub mod organization;
 pub mod oversight;
+pub mod performance;
 pub mod planning;
 pub mod product;
 pub mod profile;
@@ -36,6 +37,23 @@ fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D:
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "performance.list")]
+    Staff {
+        project_id: String,
+        after: Option<String>,
+    },
+    #[serde(rename = "performance.get")]
+    Performance(performance::Query),
+    #[serde(rename = "performance.graph")]
+    CapabilityGraph {
+        project_id: String,
+        session_id: Option<String>,
+        query: String,
+    },
+    #[serde(rename = "performance.review")]
+    Evaluate(performance::Review),
+    #[serde(rename = "performance.refer")]
+    Refer(performance::Referral),
     #[serde(rename = "training.list")]
     Training(training::Query),
     #[serde(rename = "training.change")]
@@ -406,6 +424,8 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::Evaluate(_) => Some("performance.reviewed"),
+            Self::Refer(_) => Some("performance.referred"),
             Self::Coach(_) => Some("training.changed"),
             Self::UseTraining { .. } => Some("training.used"),
             Self::ReviewResearch(_) => Some("research.changed"),

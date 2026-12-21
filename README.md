@@ -4,13 +4,17 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 > 已有 [v0.1.0 工程骨架](docs/v0.1.0/ENGINEERING.md)、背景 Core、經身分驗證的本機握手及受管 PostgreSQL 專案與對話儲存。[Arch Studio](docs/v0.1.0/STUDIO.md) 與原生 CLI 支援免費 Mock、計費模擬與 [Chat Completions 相容 HTTPS 端點](docs/v0.1.0/STUDIO.md)，可預留公司月預算、核對用量、按主機負載調度、取消及重播事件。參閱[建置步驟](CONTRIBUTING.md)。正式 Agent 執行引擎尚未完成。
 
+## v0.9.0 開發進度
+
+[Stage 26 員工能力與履歷](docs/v0.9.0/PERFORMANCE.md)新增按派任區分的[能力總覽](docs/v0.9.0/images/profile.png)、工作複核、配置與資產證據、能力關係查詢和再培養建議。員工只能提出配置改善建議，Owner 可[轉交研發](docs/v0.9.0/images/proposal.png)。實驗分支尚未開放。
+
+**升級前先停妥 Core 並一起備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。** 本版將 schema v1 至 v9 升至 v10，回退須還原升級前的備份。
+
 ## v0.8.0 開發進度
 
 [Stage 24 研發部自主改善](docs/v0.8.0/RESEARCH.md)從已結算工作辨識重複輸入格式，有同案研發與獨立 QA 派任時自動進行[隔離驗證](docs/v0.8.0/images/trial.png)。Owner 可在「研發與能力資產」比較費用與測試證據、核准[本機執行](docs/v0.8.0/images/asset.png)、停用及重測。首版限庫存、加總與兩種報價格式。一般 Skill 建議待人工評估。
 
 [Stage 25 成員培養與能力傳承](docs/v0.8.0/TRAINING.md)讓 Owner 將已採用的版本發布到同案部門。新舊成員自動排入[隔離考核](docs/v0.8.0/images/training.png)，通過後逐人核准[本機使用](docs/v0.8.0/images/handover.png)。考核只驗證本機能力重現，未評估模型熟練度。
-
-**升級前先停妥 Core 並備份公司資料。** 本版會將 schema v1 至 v8 升至 v9。回退須還原升級前的備份。使用工作區後請一併備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。
 
 ## v0.7.0 開發進度
 
