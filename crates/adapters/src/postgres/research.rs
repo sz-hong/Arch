@@ -1,6 +1,7 @@
 //! Evidence comes only from settled, dispatched direct work. An idle slot
 //! can run a bounded synthetic trial. Only the Owner can release a version.
 mod recipes;
+pub(super) mod training;
 use super::{Failure, Store, budget, sha256};
 use crate::sandbox;
 use Failure::Rejected;
@@ -243,8 +244,16 @@ impl Store {
     pub(super) async fn research_idle(&self) -> Result<(), Error> {
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
-        let Some(row)=tx.query_opt("SELECT id,project_id,session_id,profile_id,family,revision,author_session,author,qa_session,qa
-            FROM rd_pending ORDER BY seq LIMIT 1",&[]).await? else{return Ok(())};
+        let row=tx.query_opt("SELECT id,project_id,session_id,profile_id,family,revision,author_session,author,qa_session,qa
+            FROM rd_pending ORDER BY seq LIMIT 1",&[]).await?;
+        let exam = if row.is_none() {
+            training::pending(&tx).await?
+        } else {
+            None
+        };
+        if row.is_none() && exam.is_none() {
+            return Ok(());
+        }
         if !self.research_slot_available(&tx).await? {
             return Ok(());
         }
@@ -253,6 +262,13 @@ impl Store {
         let Ok(_slot) = self.product_slot.try_lock() else {
             return Ok(());
         };
+        if let Some(exam) = exam {
+            let stop = self.stop_product.subscribe();
+            tx.commit().await?;
+            drop(client);
+            return training::assess(self, exam, stop).await;
+        }
+        let Some(row) = row else { return Ok(()) };
         let id: &str = row.get(0);
         let family: &str = row.get(4);
         let revision: i64 = row.get(5);
@@ -314,12 +330,13 @@ impl Store {
         id: &str,
         op: &Operation,
         d: &Invocation,
+        grant: Option<i64>,
     ) -> Result<Value, Failure> {
         let input = recipes::parse(&d.input).ok_or(Rejected("outside_contract"))?;
         let hash = sha256(&serde_json::to_vec(op).map_err(|_| INVALID)?);
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
-        validate(&tx, d, input.entry).await?;
+        validate(&tx, d, input.entry, grant).await?;
         if self.paused() {
             return Err(Rejected("paused"));
         }
@@ -355,7 +372,7 @@ impl Store {
         if stop.has_changed().unwrap_or(true) || self.paused() {
             return Err(Rejected("worker_interrupted"));
         }
-        validate(&tx, d, input.entry).await?;
+        validate(&tx, d, input.entry, grant).await?;
         if values[0] != input.expected {
             return Err(Rejected("invalid_result"));
         }
@@ -363,6 +380,9 @@ impl Store {
             "revision":d.revision,"sha256":recipes::digest(input.entry),"elapsed_ms":elapsed,
             "result_hash":sha256(input.expected.as_bytes()),"cost_usd_micro":0,"tokens":0,
             "capability":recipes::contract(input.entry)["kind"]});
+        if let Some(grant) = grant {
+            data["grant_id"] = json!(grant);
+        }
         if tx
             .execute(
                 "INSERT INTO receipt VALUES($1,$2,$3,now()) ON CONFLICT DO NOTHING",
@@ -373,12 +393,22 @@ impl Store {
         {
             return Err(Rejected("id_conflict"));
         }
-        tx.execute(
-            "INSERT INTO rd_use VALUES($1,$2,$3)",
-            &[&id, &d.revision, &elapsed],
-        )
-        .await?;
-        tx.query_one("SELECT append_event('research.used',$1)", &[&data])
+        let event = if let Some(grant) = grant {
+            tx.execute(
+                "INSERT INTO training_use VALUES($1,$2,$3)",
+                &[&id, &grant, &elapsed],
+            )
+            .await?;
+            "training.used"
+        } else {
+            tx.execute(
+                "INSERT INTO rd_use VALUES($1,$2,$3)",
+                &[&id, &d.revision, &elapsed],
+            )
+            .await?;
+            "research.used"
+        };
+        tx.query_one("SELECT append_event($1,$2)", &[&event, &data])
             .await?;
         tx.commit().await?;
         self.changed.send_replace(());
@@ -387,7 +417,30 @@ impl Store {
     }
 }
 
-async fn validate(tx: &Transaction<'_>, d: &Invocation, entry: &str) -> Result<(), Failure> {
+async fn validate(
+    tx: &Transaction<'_>,
+    d: &Invocation,
+    entry: &str,
+    grant: Option<i64>,
+) -> Result<(), Failure> {
+    if let Some(grant) = grant {
+        tx.query_opt(
+            "SELECT FROM training_roster WHERE study_id=$1 AND project_id=$2 AND session_id=$3
+               AND revision=$4 AND family=$5 AND digest=$6 AND state='grant' AND progress=$7",
+            &[
+                &d.study_id,
+                &d.project_id,
+                &d.session_id,
+                &d.revision,
+                &entry,
+                &recipes::digest(entry),
+                &grant,
+            ],
+        )
+        .await?
+        .ok_or(Rejected("training_denied"))?;
+        return Ok(());
+    }
     tx.query_opt(
         "SELECT FROM rd_current WHERE id=$1 AND project_id=$2 AND session_id=$3
         AND revision=$4 AND state='adopt' AND available AND family=$5 AND report->>'sha256'=$6",

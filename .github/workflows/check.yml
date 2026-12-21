@@ -71,6 +71,8 @@ jobs:
           python -B scripts/check_research.py
           python -B scripts/check_research_studio.py
           python -B scripts/check_gateway.py --research
+          python -B scripts/check_training.py
+          python -B scripts/check_training_studio.py
           python -m pip install 'onnx>=1.16,<2' 'onnxruntime>=1.20,<2' 'tokenizers>=0.21,<0.24'
           python -B scripts/check_embeddings.py
           python -B scripts/check_memory_studio.py

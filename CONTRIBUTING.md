@@ -286,4 +286,17 @@ python3 -B scripts/check_gateway.py --research
 python3 -B scripts/check_research_studio.py
 ```
 
-設定 ARCH_RESEARCH_SHOTS 為既有目錄可保存驗證與採用畫面。若有可信任的 Stage 23 Core，使用 `python3 -B scripts/check_organization_upgrade.py /path/to/stage23/arch-core --stage23`，驗證 v7 升至 v8 後的歷史工作、監察設定、公司資料及降版保護。另跑排程、帳本、組織、監察、沙箱和 Studio 回歸。詳見[研發操作手冊](docs/v0.8.0/RESEARCH.md)。
+設定 ARCH_RESEARCH_SHOTS 為既有目錄可保存驗證與採用畫面。若有可信任的 Stage 23 Core，使用 `python3 -B scripts/check_organization_upgrade.py /path/to/stage23/arch-core --stage23`，驗證 v7 升至目前版本後的歷史工作、監察設定、公司資料及降版保護。另跑排程、帳本、組織、監察、沙箱和 Studio 回歸。詳見[研發操作手冊](docs/v0.8.0/RESEARCH.md)。
+
+## Stage 25 成員培養與能力傳承
+
+沿用 Stage 24 的非 root Linux x86_64 環境、受管 PostgreSQL 和 Chromium 測試橋接。只使用合成公司，不需供應商金鑰。
+
+```sh
+cargo build --locked -p arch-core
+pnpm build
+python3 -B scripts/check_training.py
+python3 -B scripts/check_training_studio.py
+```
+
+可將 ARCH_TRAINING_SHOTS 設為既有目錄保存考核與使用畫面。另以可信任的 Stage 24 Core 執行 `python3 -B scripts/check_organization_upgrade.py /path/to/stage24/arch-core --stage24`。確認舊版採用的能力保留、沒有自動發布或授權，升級與全新安裝後皆拒絕舊 Core。另跑研發、監察、組織、產品預覽與隔離測試。詳見[部門培訓手冊](docs/v0.8.0/TRAINING.md)。

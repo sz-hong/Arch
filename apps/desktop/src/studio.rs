@@ -106,6 +106,12 @@ fn allowed(method: &str, params: &Value) -> bool {
         | "appeal.list" | "appeal.resolve" => collaboration_allowed(method, params),
         "plan.preview" | "plan.create" | "plan.list" | "plan.get" | "plan.quote"
         | "plan.decide" => plan_allowed(method, params),
+        "training.use" => {
+            params.as_object().is_some_and(|o| o.len() == 2)
+                && params["grant"].is_u64()
+                && research_allowed("research.use", &params["task"])
+        }
+        "training.list" | "training.change" => training_allowed(method, params),
         "research.list" | "research.change" | "research.use" => research_allowed(method, params),
         "oversight.list" | "oversight.get" | "oversight.change" => {
             oversight_allowed(method, params)
@@ -223,6 +229,45 @@ fn allowed(method: &str, params: &Value) -> bool {
             .is_some_and(|n| n <= 9_007_199_254_740_991),
         _ => false,
     }
+}
+
+fn training_allowed(method: &str, p: &Value) -> bool {
+    let n = p.as_object().map_or(0, |m| m.len());
+    if !uuid(&p["project_id"]) || !uuid(&p["study_id"]) {
+        return false;
+    }
+    if method == "training.list" {
+        return n == 2;
+    }
+    uuid(&p["department_id"])
+        && p["revision"].is_u64()
+        && p["course"].is_u64()
+        && p["reason"]
+            .as_str()
+            .is_some_and(|s| (1..=512).contains(&s.len()))
+        && match p["action"].as_str() {
+            Some("publish" | "withdraw") => n == 7,
+            Some("grant" | "revoke" | "retry") => {
+                n == 9 && uuid(&p["session_id"]) && p["progress"].is_u64()
+            }
+            _ => false,
+        }
+}
+
+#[test]
+fn training_requires_a_specific_assessment() {
+    let id = "01234567-89ab-cdef-0123-456789abcdef";
+    let mut d = json!({"project_id":id,"study_id":id,"department_id":id,"course":5,"revision":3,"action":"grant","reason":"review"});
+    assert!(!allowed("training.change", &d));
+    d["session_id"] = json!(id);
+    d["progress"] = json!(2);
+    assert!(allowed("training.change", &d));
+    d["passed"] = json!(true);
+    assert!(!allowed("training.change", &d));
+    let task =
+        json!({"project_id":id,"session_id":id,"study_id":id,"revision":3,"input":"庫存檢查 1 3"});
+    assert!(allowed("training.use", &json!({"task":task,"grant":6})));
+    assert!(!allowed("training.use", &json!({"task":task})));
 }
 
 fn research_allowed(method: &str, p: &Value) -> bool {

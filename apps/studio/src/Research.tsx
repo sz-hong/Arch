@@ -11,6 +11,7 @@ import {
   XCircle,
 } from "lucide-react"
 import { call, bytes, money, type Control, type Project } from "./client"
+import { Training } from "./Training"
 import "./research.css"
 
 type Stats = {
@@ -50,11 +51,11 @@ type State = keyof typeof labels
 const decisions = {
   adopt: ["採用此版本", "限本專案的原始對話使用，只能手動執行。原本的模型派送設定保持不變。"],
   dismiss: ["擱置研究", "保留歷史指標與證據，後續同類輸入不會重開研究。"],
-  retire: ["停用能力", "立即撤回使用權。要再次採用，必須重新驗證並核准。"],
+  retire: ["停用能力", "立即撤回來源及部門成員的使用權。要再次採用，必須重新驗證並核准。"],
   retry: ["重新驗證", "交由同案研發及 QA 再次執行隔離測試。完成後須另行核准。"],
 }
 type Action = keyof typeof decisions
-type Study = {
+export type Study = {
   id: string
   session_id: string
   project_id: string
@@ -82,6 +83,8 @@ type Feed = {
   team: { archived: boolean; research: number; qa: number }
 }
 const errors: Record<string, string> = {
+  training_denied: "目前派任、課程或考核不符合授權條件，請重新整理。",
+  training_stale: "課程、成績或來源版本已更新，請重新整理研究。",
   research_denied: "權限或派任已變更，請核對來源對話及研發與 QA 的有效身分。",
   research_stale: "此版本已變動，請重新整理再確認。",
   paused: "公司已暫停派送。",
@@ -207,11 +210,12 @@ export function Research({
   const [error, report] = useState("")
   const [decision, ask] = useState<Action>()
   const [reason, write] = useState("")
+  const [training, teach] = useState(false)
   const [input, type] = useState("")
   const [output, show] = useState("")
   const study = feed?.items.find((r) => r.id === selected)
   const proof = study?.report
-  async function perform(fn: () => Promise<void>) {
+  async function perform(fn: () => Promise<unknown>) {
     lock(true)
     report("")
     try {
@@ -223,6 +227,7 @@ export function Research({
     }
   }
   function focus(item?: Study) {
+    teach(false)
     select(item?.id ?? "")
     ask(undefined)
     write("")
@@ -376,7 +381,31 @@ export function Research({
                 {study.department ?? "總經理"} · {study.employee} · {study.model} · 對話{" "}
                 {study.session_id.slice(0, 8)}
               </p>
-              {decision ? (
+              {proof && !decision && (
+                <div className="rdLine rdTabs">
+                  <button
+                    aria-pressed={!training}
+                    onClick={() => {
+                      teach(false)
+                      report("")
+                    }}
+                  >
+                    研發與驗證
+                  </button>
+                  <button
+                    aria-pressed={training}
+                    onClick={() => {
+                      teach(true)
+                      report("")
+                    }}
+                  >
+                    部門培訓
+                  </button>
+                </div>
+              )}
+              {training ? (
+                <Training study={study} control={control} perform={perform} />
+              ) : decision ? (
                 <form
                   className="rdCard"
                   onSubmit={(e) => {

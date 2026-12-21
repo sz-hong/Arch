@@ -2,7 +2,7 @@
 
 [自主優化原則](../autonomy.md) · [能力資產設計](../capabilities.md) · [監察中心](../v0.7.0/OVERSIGHT.md) · [安全邊界](../../SECURITY.md) · [測試步驟](../../CONTRIBUTING.md)
 
-**升級前先停妥 Core，同時備份 PostgreSQL 與 Arch 資料目錄中的 studio 目錄。** 啟動交易會將 schema v1 至 v7 升至 v8。舊版拒絕開啟 v8，回退須還原升級前的備份。
+**升級前先停妥 Core，同時備份 PostgreSQL 與 Arch 資料目錄中的 studio 目錄。** Stage 24 的 schema 為 v8。[Stage 25](TRAINING.md) 會將 schema v1 至 v8 升至 v9。舊版拒絕開啟 v9，回退須還原升級前的備份。
 
 ## 試做市場部報價換算
 
@@ -37,7 +37,7 @@
 | Workflow | `比較報價 USD 1200 110` | 同幣別年繳總價與月付金額，先按完整年期比較，再分別顯示月均 |
 | Skill 建議 | `彙整活動 101` | 文字固定、數字改變且至少四個字母或漢字，僅提示人工評估，無法採用或安裝 |
 
-前四項為隨 Core 交付的[固定實作](../../crates/adapters/src/postgres/research/recipes.py)。輸入限單行、256 UTF-8 bytes 以內，數值限 1 至 9 位非負整數。不能傳入程式碼、路徑、匯率或額外計價條件。能力類型描述工作方法，執行時共用受限 Python Worker。尚無任意自然語言分群、模型生成程式、Skill 自動安裝、跨部門發布或無提示的對話改道。
+前四項為隨 Core 交付的[固定實作](../../crates/adapters/src/postgres/research/recipes.py)。輸入限單行、256 UTF-8 bytes 以內，數值限 1 至 9 位非負整數。不能傳入程式碼、路徑、匯率或額外計價條件。能力類型描述工作方法，執行時共用受限 Python Worker。尚無任意自然語言分群、模型生成程式、Skill 自動安裝或無提示的對話改道。採用後可另走[部門培訓](TRAINING.md)發布至同案其他部門。
 
 ## 如何管理風險和成本
 

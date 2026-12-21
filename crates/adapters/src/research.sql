@@ -85,7 +85,7 @@ GRANT SELECT ON rd_current,rd_team,rd_metrics TO arch_app;
 CREATE OR REPLACE FUNCTION rd_event(k text, data jsonb) RETURNS void
 LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
     INSERT INTO event(kind,actor,payload_json,at)
-    SELECT $1,'core',$2,now() WHERE $1 IN ('research.opened','research.checked','research.revoked');
+    SELECT $1,'core',$2,now() WHERE $1 IN ('research.opened','research.checked','research.revoked','training.assessed');
 $$;
 REVOKE ALL ON FUNCTION rd_event(text,jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION rd_event(text,jsonb) TO arch_app;

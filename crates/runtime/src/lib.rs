@@ -14,6 +14,7 @@ pub mod resources;
 pub mod scheduler;
 pub mod skills;
 pub mod tools;
+pub mod training;
 pub mod workspace;
 pub use arch_domain::{MAX_MONEY, ServiceState, quote};
 
@@ -35,6 +36,15 @@ fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D:
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "training.list")]
+    Training(training::Query),
+    #[serde(rename = "training.change")]
+    Coach(training::Decision),
+    #[serde(rename = "training.use")]
+    UseTraining {
+        task: research::Invocation,
+        grant: i64,
+    },
     #[serde(rename = "research.list")]
     Research(research::Query),
     #[serde(rename = "research.change")]
@@ -396,6 +406,8 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::Coach(_) => Some("training.changed"),
+            Self::UseTraining { .. } => Some("training.used"),
             Self::ReviewResearch(_) => Some("research.changed"),
             Self::UseAsset(_) => Some("research.used"),
             Self::Intervene(_) => Some("oversight.changed"),

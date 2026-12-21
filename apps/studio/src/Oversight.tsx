@@ -31,6 +31,7 @@ const scopes = [
 ] as const
 const risks: Record<string, string> = {
   research: "研發驗證失敗",
+  training: "部門考核失敗",
   interference: "干預監察",
   authority: "模型越權",
   emergency: "自動凍結",
@@ -43,6 +44,10 @@ const risks: Record<string, string> = {
   appeal: "申訴",
 }
 const names: Record<string, string> = {
+  "training.changed": "部門培訓決策",
+  "training.assessed": "成員重現考核",
+  "training.used": "使用傳承能力",
+  "training.revoked": "自動撤回培訓授權",
   "research.opened": "發現重複工作",
   "research.checked": "研發隔離驗證",
   "research.changed": "能力採用決策",

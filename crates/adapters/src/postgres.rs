@@ -109,7 +109,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=8) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=9) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -168,6 +168,9 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("research.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("training.sql"))
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("memory.sql"))
@@ -235,7 +238,10 @@ impl Store {
             return self.product(id, op).await;
         }
         if let Operation::UseAsset(d) = &op {
-            return self.use_asset(id, &op, d).await;
+            return self.use_asset(id, &op, d, None).await;
+        }
+        if let Operation::UseTraining { task, grant } = &op {
+            return self.use_asset(id, &op, task, Some(*grant)).await;
         }
         if let Operation::Search(q) = op {
             return self.search(q).await;
@@ -244,6 +250,7 @@ impl Store {
         let tx = client.transaction().await?;
         let Some(kind) = op.event() else {
             let result = match op {
+                Operation::Training(q) => research::training::list(&tx, q).await?,
                 Operation::Research(q) => research::list(&tx, q).await?,
                 Operation::Decisions(q) => oversight::feed(&tx, q).await?,
                 Operation::Evidence { seq } => oversight::detail(&tx, seq).await?,
@@ -489,6 +496,7 @@ impl Store {
         let mut reindex = None;
         let mut settings = None;
         let result = match op {
+            Operation::Coach(d) => research::training::decide(&tx, d).await?,
             Operation::ReviewResearch(d) => research::decide(&tx, d).await?,
             Operation::Intervene(d) => oversight::change(&tx, d).await?,
             Operation::SaveFile(save) => workspace::save(&tx, &self.root, save).await?,

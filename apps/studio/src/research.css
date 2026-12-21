@@ -343,3 +343,71 @@ dialog:has(.rd) {
     min-height: 100px;
   }
 }
+.rdTabs {
+  border-bottom: 1px solid var(--line);
+  margin: 8px 0 14px;
+}
+.rdTabs button {
+  padding: 9px 12px;
+  color: var(--sub);
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+.rdTabs button[aria-pressed="true"] {
+  color: var(--violet);
+  border-color: var(--violet);
+}
+.rdTraining select {
+  max-width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.rdTraining > .rdActions button:last-child,
+.rdRosterTitle small {
+  margin-left: auto;
+}
+.rdLesson {
+  background: var(--hint);
+}
+.rdLesson svg,
+.rdLesson code {
+  color: var(--violet);
+}
+.rdLesson p,
+.rdTraining .rdCard .rdActions {
+  margin: 9px 0 0;
+}
+.rdRoster {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+  gap: 8px;
+  max-height: 150px;
+  overflow: auto;
+  margin-top: 10px;
+}
+.rdRoster button {
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  min-width: 0;
+  white-space: normal;
+  text-align: left;
+}
+.rdRoster button[aria-pressed="true"] {
+  background: var(--tag);
+  border-color: var(--violet);
+}
+.rdTraining .rdCard {
+  margin: 10px 0;
+  padding: 11px 14px;
+}
+.rdTraining .rdTests {
+  padding: 8px 0;
+}
+.rdPractice {
+  padding: 9px;
+  margin: 8px 0;
+  border-radius: 8px;
+}
