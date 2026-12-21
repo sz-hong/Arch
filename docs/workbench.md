@@ -1,5 +1,7 @@
 # Arch 工作台
 
+> [Stage 21 已實作範圍](v0.6.0/WORKSPACE.md)涵蓋 Linux 受管 Git 副本、編輯器與選區結對開發。終端機、除錯與執行預覽仍在規劃中。
+
 ## 已確認的方向
 
 採用[Arch 自有品牌](UI_DESIGN.md)，結合 Cursor、Windsurf 的 AI 協作方式與 Linear 的資訊層次。使用者可從圖形介面自行新增 Skill、連接 MCP Server，日常仍可只跟總經理對話。以下版面與操作流程為設計提案。

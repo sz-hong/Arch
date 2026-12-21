@@ -324,7 +324,10 @@ def exercise():
         endpoint = f"https://127.0.0.1:{server.server_port}/v1/chat/completions"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            if "--collaboration" in sys.argv:
+            if "--workspace" in sys.argv:
+                import check_workspace
+                check(home, lambda *args: check_workspace.remote(*args, endpoint, bind, received))
+            elif "--collaboration" in sys.argv:
                 import check_collaboration
                 check(home, lambda *args: check_collaboration.remote(*args, endpoint, bind))
             elif "--planning" in sys.argv:

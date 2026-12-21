@@ -1,4 +1,4 @@
-"""Upgrade a disposable Stage 17 through 19 company and verify old binaries refuse the new schema."""
+"""Upgrade a disposable Stage 17 through 20 company and verify old binaries refuse the new schema."""
 import os
 from pathlib import Path
 import subprocess
@@ -22,10 +22,14 @@ def before(request, cli, restart):
                         plan=dict(action="hire", name="分析師", department_id=office["department_id"],
                                   placement=dict(project_id=pid)))
     plan = None
-    if "--stage19" in sys.argv:
+    if "--stage19" in sys.argv or "--stage20" in sys.argv:
         goal = dict(project_id=pid, goal="訂閱定價")
         draft = request("draft", "plan.preview", **goal)
         plan = request("stage19", "plan.create", request=goal, preview_hash=draft["preview_hash"])
+    if "--stage20" in sys.argv:
+        current = request("prior", "plan.get", project_id=pid, plan_id=plan["plan_id"])
+        request("room", "collab.open", project_id=pid, kind="meeting", agenda="原有會議",
+                members=[m["session_id"] for m in current["nodes"][:2]], minutes=15)
     return gm, scope, memory["source_id"], staff, plan
 
 
@@ -50,15 +54,19 @@ def verify(request, cli, restart):
         request("new", "org.change", revision=company["revision"],
                 plan=dict(action="establish", name="研發主管", template="research",
                           placement=dict(project_id=scope["project_id"])))
+    pid = scope["project_id"]
+    assert request("ws", "workspace.status", project_id=pid)["head"] == ""
+    version = request("save", "workspace.save", project_id=pid, head="", path="demo.txt", content="升級完成")
     restart(clean=True)
+    assert request("ws", "workspace.status", project_id=pid)["head"] == version["oid"]
     assert request("read", "memory.get", **scope, source_id=source)["text"] == "既有知識"
     assert request("org", "org.snapshot")["oversight"] == company["oversight"]
-    assert len(request("list", "collab.list", project_id=scope["project_id"])["items"]) == int(bool(plan))
+    assert len(request("list", "collab.list", project_id=scope["project_id"])["items"]) == int(bool(plan)) + int("--stage20" in sys.argv)
 
 
 if __name__ == "__main__":
-    if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--stage18"], ["--stage19"]):
-        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18 or --stage19]")
+    if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--stage18"], ["--stage19"], ["--stage20"]):
+        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18, --stage19 or --stage20]")
     with tempfile.TemporaryDirectory(prefix="arch18-up-") as root:
         new = check_storage.CORE
         old = Path(sys.argv[1]).resolve(strict=True)

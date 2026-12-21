@@ -37,6 +37,7 @@ pub(super) async fn audit(tx: &Transaction<'_>, before: Option<i64>) -> Result<V
         .query(
             "SELECT e.seq,jsonb_build_object('seq',e.seq,'kind',e.kind,'at',e.at,'actor',e.actor,
           'run_id',r.id,'agent_id',s.agent_id,'project_id',coalesce(s.project_id,e.payload_json->>'project_id',e.payload_json#>>'{result,project_id}'),'session_id',s.id,
+          'oid',e.payload_json#>>'{result,oid}',
           'room_id',e.payload_json#>>'{result,room_id}',
           'outcome',e.payload_json#>>'{result,outcome}',
           'plan_id',coalesce(e.payload_json->>'plan_id',e.payload_json#>>'{result,plan_id}'),

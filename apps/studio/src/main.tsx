@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   Command,
+  Code2,
   Cpu,
   FlaskConical,
   FolderPlus,
@@ -46,6 +47,7 @@ import {
   type Page,
 } from "./client"
 import { Logo, Modal, Workspace } from "./Workspace"
+import { CodeWorkspace, type Draft } from "./CodeWorkspace"
 import { Collaboration } from "./Collaboration"
 import { Planning } from "./Planning"
 import { Organization } from "./Organization"
@@ -88,6 +90,7 @@ function sessionLabel(s: Pick<Session, "title" | "employee">) {
     : s.title || "新對話"
 }
 const titles = {
+  code: "開發工作區",
   collab: "協作與會議",
   planning: "任務規劃",
   organization: "組織與員工",
@@ -128,6 +131,7 @@ function Probe() {
   )
 }
 function App() {
+  const codeDrafts = useRef(new Map<string, Draft>())
   const [light, theme] = useState(localStorage.getItem("arch-theme") === "light")
   const [side, toggleSide] = useState(innerWidth > 800)
   const [inspect, toggleInspect] = useState(innerWidth > 1100)
@@ -463,6 +467,10 @@ function App() {
               <Gauge />
               經費與資源{control?.pending_count ? <small>{control.pending_count} 待對帳</small> : null}
             </button>
+            <button disabled={offline || demo || !project} onClick={() => open("code")}>
+              <Code2 />
+              開發工作區
+            </button>
             <button disabled={offline || demo || !project} onClick={() => open("collab")}>
               <MessagesSquare />
               協作與會議
@@ -610,6 +618,9 @@ function App() {
       {modal && modal !== "memory" && modal !== "tools" && modal !== "agent" && (
         <Modal key={modal} title={titles[modal]} close={() => show(undefined)}>
           {error && <p className="error">{error}</p>}
+          {modal === "code" && project && control && (
+            <CodeWorkspace key={pid} project={project} sessions={sessions[pid] ?? []} control={control} drafts={codeDrafts.current} />
+          )}
           {modal === "collab" && project && control && (
             <Collaboration key={pid} project={project} projects={projects} control={control} />
           )}

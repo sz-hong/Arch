@@ -1,0 +1,381 @@
+dialog:has(.cw) {
+  width: min(1270px, 97vw);
+  max-height: 96dvh;
+}
+dialog:has(.cw) .dialogBody {
+  padding: 0;
+}
+dialog:has(.cw) .dialogBody > header {
+  padding: 12px 20px;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+.cw {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  color: var(--body);
+  background: var(--panel);
+}
+.cwTop,
+.cwTop span,
+.cwRow,
+.cwRow b,
+.cwActions,
+.cwMerge,
+.cwTabs,
+.cwNotice,
+.cwTask > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cwTop {
+  padding: 10px 16px;
+  gap: 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--side);
+}
+.cwTop b {
+  color: var(--text);
+}
+.cwTop button {
+  margin-left: auto;
+}
+.cwTop span {
+  color: var(--sub);
+  font-size: 12px;
+}
+.cwTop span:last-of-type {
+  font-family: monospace;
+  color: var(--violet);
+}
+.cwGrid {
+  display: grid;
+  grid-template-columns: 212px minmax(0, 1fr) 284px;
+  height: min(73dvh, 710px);
+}
+.cwGrid > * {
+  min-width: 0;
+  min-height: 0;
+}
+.cwRow {
+  min-height: 49px;
+  padding: 8px 14px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.cwRow b {
+  color: var(--text);
+}
+.cwRow svg {
+  color: var(--violet);
+  width: 16px;
+}
+.cwRow .primary svg {
+  color: #fff;
+}
+.cwExplore,
+.cwTeam {
+  background: var(--side);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.cwExplore {
+  border-right: 1px solid var(--line);
+}
+.cwTeam {
+  border-left: 1px solid var(--line);
+}
+.cwFiles,
+.cwLog {
+  padding: 9px;
+}
+.cwFiles {
+  border-bottom: 1px solid var(--line);
+  min-height: 95px;
+}
+.cwExplore button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  color: var(--sub);
+  padding: 8px;
+  white-space: normal;
+}
+.cwExplore .cwRow button {
+  width: auto;
+  padding: 4px;
+}
+.cwExplore button svg {
+  width: 15px;
+  color: var(--sub);
+}
+.cwExplore button[aria-pressed="true"],
+.cwTabs button[aria-pressed="true"] {
+  background: var(--tag);
+  color: var(--violet);
+}
+.cwExplore button[aria-pressed="true"] svg {
+  color: var(--violet);
+}
+.cwFiles i {
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--warm);
+}
+.cwLog small,
+.cwTask small {
+  display: block;
+}
+.cwLog small {
+  margin-top: 2px;
+}
+.cwLog code {
+  font-size: 12px;
+}
+.cwMain {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.cwMain > .cwRow {
+  background: var(--panel);
+}
+.cwMain .cwRow:last-child {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  min-height: 36px;
+}
+.cwMain .cwRow b {
+  flex: 1;
+}
+.cwMain .primary {
+  padding: 5px 10px;
+}
+.cwBlank {
+  max-width: 435px;
+  margin: auto;
+  padding: 20px;
+  line-height: 1.8;
+}
+.cwBlank h2 {
+  font-size: 22px;
+  margin: 6px 0;
+}
+.cwBlank > svg {
+  width: 34px;
+  height: 34px;
+  color: var(--violet);
+}
+.cwBlank p {
+  margin: 4px 0 20px;
+}
+.cwBlank input[hidden] {
+  display: none;
+}
+.cwEditor {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.cwEditor pre,
+.cwEditor textarea,
+.cwDiff {
+  font:
+    13px/1.85 "JetBrains Mono",
+    "SFMono-Regular",
+    Consolas,
+    monospace;
+  tab-size: 2;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 18px 10px;
+  white-space: pre;
+  overflow: auto;
+  scrollbar-width: thin;
+  min-height: 0;
+  resize: none;
+}
+.cwEditor pre {
+  color: var(--muted);
+  overflow: hidden;
+  text-align: right;
+  padding-left: 15px;
+  user-select: none;
+  min-width: 44px;
+}
+.cwEditor textarea {
+  outline: none;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  caret-color: var(--violet);
+  color: var(--text);
+}
+.cwEditor textarea:focus {
+  outline: 1px solid var(--tag);
+  outline-offset: -1px;
+}
+.cwEditor textarea::selection {
+  background: color-mix(in srgb, var(--button) 52%, transparent);
+}
+.cwTeam p,
+.cw > p {
+  padding: 12px 16px;
+  margin: 0;
+  line-height: 1.7;
+}
+.cw p.error {
+  color: var(--error);
+}
+.cw p.cwNotice {
+  color: var(--mint);
+}
+.cwForm,
+.cwTask {
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  border-bottom: 1px solid var(--line);
+}
+.cwForm select,
+.cwForm textarea {
+  background: var(--panel);
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.cwForm textarea {
+  margin: 6px 0 0;
+  resize: vertical;
+  min-height: 100px;
+  font-family: monospace;
+}
+.cwForm pre,
+.cwMerge pre {
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow: auto;
+  padding: 8px;
+  background: var(--bg);
+  border-radius: 7px;
+  margin: 0;
+}
+.cwForm > button {
+  background: var(--tag);
+  color: var(--violet);
+}
+.cwTask {
+  gap: 6px;
+}
+.cwTask[data-current="true"] {
+  background: var(--hint);
+  box-shadow: inset 3px 0 var(--violet);
+}
+.cwTask > div:first-child {
+  justify-content: space-between;
+}
+.cwTask > div:first-child small {
+  color: var(--mint);
+}
+.cwTask button:last-child {
+  color: var(--violet);
+}
+.cwActions {
+  justify-content: flex-end;
+}
+.cwTabs {
+  padding: 9px 12px;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.cwDiff {
+  padding-inline: 0;
+  flex: 1;
+}
+.cwDiff span {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding: 0 16px;
+  white-space: pre;
+}
+.cwDiff .plus {
+  color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 11%, transparent);
+}
+.cwDiff .minus {
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 11%, transparent);
+}
+.cwDiff .range {
+  background: var(--hint);
+  color: var(--violet);
+}
+.cwMerge {
+  background: var(--panel);
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+}
+.cwMerge p {
+  margin: 0;
+  flex: 1 1 200px;
+}
+.cwMerge details {
+  width: 100%;
+}
+@media (max-width: 1080px) {
+  .cwGrid {
+    grid-template-columns: 170px minmax(0, 1fr) 236px;
+  }
+  .cwTop {
+    gap: 8px;
+  }
+}
+@media (max-width: 850px) {
+  .cwGrid {
+    display: block;
+    height: auto;
+  }
+  .cwExplore,
+  .cwTeam {
+    max-height: 42dvh;
+  }
+  .cwExplore {
+    max-height: 155px;
+  }
+  .cwLog,
+  .cwFiles {
+    display: flex;
+    overflow: auto;
+    min-height: 0;
+  }
+  .cwExplore button {
+    flex: none;
+    width: auto;
+  }
+  .cwMain {
+    min-height: 380px;
+  }
+  .cwEditor,
+  .cwDiff {
+    flex: none;
+    height: 44dvh;
+  }
+  .cwMerge {
+    flex-wrap: wrap;
+  }
+  .cwRow {
+    padding: 7px 9px;
+  }
+}

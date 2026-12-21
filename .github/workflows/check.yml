@@ -57,6 +57,9 @@ jobs:
           python -B scripts/check_collaboration.py
           python -B scripts/check_gateway.py --collaboration
           python -B scripts/check_collaboration_studio.py
+          python -B scripts/check_workspace.py
+          python -B scripts/check_gateway.py --workspace
+          python -B scripts/check_workspace_studio.py
           python -B scripts/check_bge_m3.py
           sudo apt-get install -y postgresql-16-pgvector libseccomp2
           python -m pip install 'onnx>=1.16,<2' 'onnxruntime>=1.20,<2' 'tokenizers>=0.21,<0.24'

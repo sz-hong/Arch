@@ -2,7 +2,7 @@
 
 [組織與派任](../v0.4.0/ORGANIZATION.md) · [任務規劃](PLANNING.md) · [通訊設計](../communication.md) · [監察原則](../oversight.md) · [測試步驟](../../CONTRIBUTING.md)
 
-**啟動新版前請停妥 Core 並備份公司資料。** 首次啟動會在交易內將 schema v1、v2 或 v3 升到 v4。回退時停用新版，在獨立環境還原升級前的備份。舊版 Core 會拒絕開啟 v4，請勿直接調低版本號。
+**升級前請停妥 Core 並備份公司資料。** 現行版本請看 [Stage 21 升級說明](../v0.6.0/WORKSPACE.md)。Stage 20 首次啟動會在交易內將 schema v1、v2 或 v3 升到 v4。回退時停用新版，在獨立環境還原升級前的備份。舊版 Core 會拒絕開啟 v4，請勿直接調低版本號。
 
 ## 從一場退款上線評估開始
 

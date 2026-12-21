@@ -10,6 +10,7 @@ mod budget;
 mod collaboration;
 mod context;
 mod embedding;
+mod git;
 mod mcp;
 mod memory;
 mod metrics;
@@ -21,6 +22,7 @@ mod runs;
 mod skills;
 mod tools;
 mod worker;
+mod workspace;
 use tokio::sync::Mutex;
 use tokio_postgres::{Client, Config, NoTls, Transaction};
 
@@ -102,7 +104,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=4) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=5) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -137,6 +139,9 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("collaboration.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("workspace.sql"))
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("mcp.sql"))
@@ -211,6 +216,16 @@ impl Store {
         let tx = client.transaction().await?;
         let Some(kind) = op.event() else {
             let result = match op {
+                Operation::Workspace { project_id } => {
+                    workspace::status(&tx, &self.root, &project_id).await?
+                }
+                Operation::ReadFile {
+                    project_id,
+                    head,
+                    path,
+                } => workspace::read(&tx, &self.root, &project_id, &head, &path).await?,
+                Operation::QuoteEdit(edit) => workspace::quote(&tx, &self.root, &edit).await?,
+                Operation::ReviewEdit(task) => workspace::review(&tx, &self.root, &task).await?,
                 Operation::Rooms { project_id, cursor } => {
                     collaboration::list(&tx, &project_id, cursor, false).await?
                 }
@@ -437,6 +452,13 @@ impl Store {
         let mut reindex = None;
         let mut settings = None;
         let result = match op {
+            Operation::SaveFile(save) => workspace::save(&tx, &self.root, save).await?,
+            Operation::StartEdit { request, approval } => {
+                workspace::start(&tx, &self.root, request, &approval, self.mismatch).await?
+            }
+            Operation::StageEdit(task) => workspace::stage(&tx, &self.root, &task).await?,
+            Operation::IntegrateEdit(edit) => workspace::integrate(&tx, &self.root, edit).await?,
+            Operation::RejectEdit(task) => workspace::reject(&tx, &task).await?,
             Operation::OpenRoom(room) => collaboration::open(&tx, room).await?,
             Operation::SendTurn { request, approval } => {
                 collaboration::send(&tx, &request, &approval, self.mismatch).await?
@@ -837,6 +859,7 @@ async fn read(tx: &Transaction<'_>, op: Operation) -> Result<Value, Failure> {
               'ended',x.ended_at IS NOT NULL) FROM assignment x JOIN employee e USING(agent_id) WHERE x.session_id=s.id),
              'title',(SELECT left(prompt,40) FROM run r WHERE r.session_id=s.id AND r.project_id=s.project_id
              AND NOT EXISTS(SELECT FROM collab_turn t WHERE t.run_id=r.id)
+             AND NOT EXISTS(SELECT FROM ws_edit w WHERE w.run_id=r.id)
              ORDER BY r.created_at,r.id LIMIT 1))
              FROM session s WHERE project_id=$1 AND id>coalesce($2,'') ORDER BY id LIMIT $3",
             &[&project,&cursor,&(limit+1)]

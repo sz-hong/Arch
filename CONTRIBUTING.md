@@ -229,3 +229,17 @@ python3 -B docs/v0.1.0/check_meeting.py
 ```
 
 可指定 ARCH_COLLAB_SHOTS 為既有目錄，保存邀請畫面和決議截圖。若有從 Stage 19 獨立建置的可信任 Core，使用 `python3 -B scripts/check_organization_upgrade.py /path/to/stage19/arch-core --stage19` 驗證 v3 升至 v4、重用既有計畫成員與拒絕降版。另跑 Stage 17、18 升級測試和任務規劃、組織、上下文、預算、儲存及 Studio 回歸測試。
+
+## 21 開發工作區與結對開發
+
+沿用 Stage 20 的非 root Linux 環境，另需支援鎖定 worktree 的 `/usr/bin/git`。在合成公司測試，無需提供真實專案路徑、金鑰或遠端帳號。
+
+```sh
+cargo build --locked -p arch-core
+pnpm build
+python3 -B scripts/check_workspace.py
+python3 -B scripts/check_gateway.py --workspace
+python3 -B scripts/check_workspace_studio.py
+```
+
+設定 ARCH_CODE_SHOTS 為既有目錄可保存編輯與審查畫面。若有可信任的 Stage 20 Core，執行 `python3 -B scripts/check_organization_upgrade.py /path/to/stage20/arch-core --stage20`，驗證保留既有會議、寫入首版程式碼、重啟及拒絕降版。升級與復原限制見[工作區手冊](docs/v0.6.0/WORKSPACE.md)。

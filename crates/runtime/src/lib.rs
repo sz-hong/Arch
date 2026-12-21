@@ -11,6 +11,7 @@ pub mod resources;
 pub mod scheduler;
 pub mod skills;
 pub mod tools;
+pub mod workspace;
 pub use arch_domain::{MAX_MONEY, ServiceState, quote};
 
 pub trait ServiceControl {
@@ -31,6 +32,31 @@ fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D:
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "workspace.status")]
+    Workspace { project_id: String },
+    #[serde(rename = "workspace.read")]
+    ReadFile {
+        project_id: String,
+        head: String,
+        path: String,
+    },
+    #[serde(rename = "workspace.save")]
+    SaveFile(workspace::Save),
+    #[serde(rename = "workspace.quote")]
+    QuoteEdit(workspace::Edit),
+    #[serde(rename = "workspace.start")]
+    StartEdit {
+        request: workspace::Edit,
+        approval: String,
+    },
+    #[serde(rename = "workspace.stage")]
+    StageEdit(workspace::Task),
+    #[serde(rename = "workspace.review")]
+    ReviewEdit(workspace::Task),
+    #[serde(rename = "workspace.integrate")]
+    IntegrateEdit(workspace::Integration),
+    #[serde(rename = "workspace.reject")]
+    RejectEdit(workspace::Task),
     #[serde(rename = "collab.open")]
     OpenRoom(collaboration::Open),
     #[serde(rename = "collab.list")]
@@ -351,6 +377,11 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::SaveFile(_) => Some("workspace.saved"),
+            Self::StartEdit { .. } => Some("workspace.started"),
+            Self::StageEdit(_) => Some("workspace.staged"),
+            Self::IntegrateEdit(_) => Some("workspace.integrated"),
+            Self::RejectEdit(_) => Some("workspace.rejected"),
             Self::OpenRoom(_) => Some("collab.opened"),
             Self::SendTurn { .. } => Some("collab.sent"),
             Self::Collect { .. } => Some("collab.collected"),

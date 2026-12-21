@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 21](../v0.6.0/WORKSPACE.md) 本機 Owner 的 workspace.* 方法支援版本讀寫、選區報價、派送、提案、審查、整合及退回。
+
 > [Stage 20](../v0.5.0/COLLABORATION.md) 本機 Owner 可透過 collab.* 管理協作、派送及決議，透過 appeal.* 直報監察並裁決。
 
 > [Stage 19](../v0.5.0/PLANNING.md) 新增 plan.preview、plan.create、plan.list、plan.get、plan.quote 和 plan.decide，供本機 Owner 規劃、核准及驗收。

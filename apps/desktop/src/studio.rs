@@ -90,6 +90,15 @@ fn allowed(method: &str, params: &Value) -> bool {
             true
         }
         "run.start" | "run.estimate" => run_allowed(params),
+        "workspace.status"
+        | "workspace.read"
+        | "workspace.save"
+        | "workspace.quote"
+        | "workspace.start"
+        | "workspace.stage"
+        | "workspace.review"
+        | "workspace.integrate"
+        | "workspace.reject" => workspace_allowed(method, params),
         "collab.open" | "collab.list" | "collab.get" | "collab.quote" | "collab.send"
         | "collab.collect" | "collab.decide" | "collab.complete" | "appeal.file"
         | "appeal.list" | "appeal.resolve" => collaboration_allowed(method, params),
@@ -208,6 +217,70 @@ fn allowed(method: &str, params: &Value) -> bool {
             .is_some_and(|n| n <= 9_007_199_254_740_991),
         _ => false,
     }
+}
+
+fn workspace_allowed(method: &str, p: &Value) -> bool {
+    let count = |n| p.as_object().is_some_and(|o| o.len() == n);
+    let digest = |v: &Value, n| {
+        v.as_str()
+            .is_some_and(|s| s.len() == n && s.bytes().all(|c| c.is_ascii_hexdigit()))
+    };
+    if method == "workspace.start" {
+        return count(2)
+            && digest(&p["approval"], 64)
+            && workspace_allowed("workspace.quote", &p["request"]);
+    }
+    if !uuid(&p["project_id"]) {
+        return false;
+    }
+    let task = uuid(&p["task_id"]);
+    let path = p["path"].as_str().is_some_and(|s| {
+        (1..=240).contains(&s.len())
+            && s.split('/').all(|part| {
+                !part.is_empty()
+                    && !part.starts_with(['.', '-'])
+                    && part
+                        .chars()
+                        .all(|c| c.is_alphanumeric() || "_-. ".contains(c))
+            })
+    });
+    let head = digest(&p["head"], 40);
+    let content = p["content"].as_str().is_some_and(|s| s.len() <= 32768);
+    match method {
+        "workspace.status" => count(1),
+        "workspace.read" => count(3) && head && path,
+        "workspace.save" => count(4) && path && (head || p["head"] == "") && content,
+        "workspace.quote" => {
+            count(7)
+                && path
+                && head
+                && uuid(&p["session_id"])
+                && p["instruction"]
+                    .as_str()
+                    .is_some_and(|s| (1..=4096).contains(&s.len()))
+                && matches!((p["start"].as_u64(),p["end"].as_u64()),(Some(a),Some(b)) if a<b && b<=32768)
+        }
+        "workspace.stage" | "workspace.review" | "workspace.reject" => count(2) && task,
+        "workspace.integrate" => count(4) && task && digest(&p["review_hash"], 64) && content,
+        _ => false,
+    }
+}
+
+#[test]
+fn restrict_workspace() {
+    let id = "12345678-1234-1234-1234-123456789abc";
+    let mut file = json!({"project_id":id,"path":"src/login.ts","content":"x","head":""});
+    assert!(allowed("workspace.save", &file));
+    file["path"] = json!("../outside");
+    assert!(!allowed("workspace.save", &file));
+    let mut edit = json!({"project_id":id,"session_id":id,"head":"a".repeat(40),"path":"src/a.ts","start":0,"end":1,"instruction":"x"});
+    assert!(allowed(
+        "workspace.start",
+        &json!({"request":edit,"approval":"a".repeat(64)})
+    ));
+    edit["shell"] = json!("test");
+    assert!(!allowed("workspace.quote", &edit));
+    assert!(!allowed("workspace.exec", &edit));
 }
 
 fn collaboration_allowed(method: &str, p: &Value) -> bool {

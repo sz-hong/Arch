@@ -47,6 +47,13 @@
 | [19 任務規劃與驗收](../v0.5.0/PLANNING.md) | 目標拆解、五角色派任、依賴排程、交付核對、局部返工及 Owner 驗收 | Linux Core、PostgreSQL、Chromium 測試橋接與本機 HTTPS 模擬服務已驗證。固定模板，單一執行名額 |
 | [20 跨部門通訊、會議與申訴](../v0.5.0/COLLABORATION.md) | 同案直接通訊、跨案會議摘要、獨立提交、追蹤決議與監察案件 | Linux Core、PostgreSQL v4、模擬 HTTPS 和 Chromium 測試橋接通過。限單輪、Owner 裁決 |
 
+## v0.6 工作拆解
+
+| 階段 | 目標 | 狀態 |
+| --- | --- | --- |
+| [21 開發工作區](../v0.6.0/WORKSPACE.md) | 受管 Git 分支與工作目錄、編輯器、選區派送、差異與三方整合 | Linux Core、PostgreSQL v5、Git、模擬 HTTPS 與 Chromium 測試橋接已驗證 |
+| 22 受控建置、測試與整合預覽 | 在隔離環境驗證候選版本，呈現結果與證據，再串接五角色登入功能及 Todo 案例 | 提案，尚未實作 |
+
 ## 外部整合順序提案
 
 [混合通訊協議](INTEGRATIONS.md)先以本機 IPC 驗證 Core 契約，再加入本機 CLI 與受限的 MCP Server。外部身分、撤權、限流及費用隔離通過驗收後，再提供 HTTPS API、事件串流、SDK 與遠端 MCP。各項確切版號待定。

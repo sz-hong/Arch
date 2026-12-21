@@ -4,13 +4,17 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 > 已有 [v0.1.0 工程骨架](docs/v0.1.0/ENGINEERING.md)、背景 Core、經身分驗證的本機握手及受管 PostgreSQL 專案與對話儲存。[Arch Studio](docs/v0.1.0/STUDIO.md) 與原生 CLI 支援免費 Mock、計費模擬與 [Chat Completions 相容 HTTPS 端點](docs/v0.1.0/STUDIO.md)，可預留公司月預算、核對用量、按主機負載調度、取消及重播事件。參閱[建置步驟](CONTRIBUTING.md)。正式 Agent 執行引擎尚未完成。
 
+## v0.6.0 開發進度
+
+[Stage 21 開發工作區](docs/v0.6.0/WORKSPACE.md)支援在 Studio 編輯文字檔、指定員工修改選取片段、查看 Git 差異和三方整合結果。限 Linux 與 Arch 管理的本機副本。可查看[編輯畫面](docs/v0.6.0/images/editor.png)及[差異審查](docs/v0.6.0/images/diff.png)。
+
+**升級前先停妥 Core 並備份公司資料。** 本版會將 schema v1 至 v4 升至 v5。回退須還原升級前的備份。使用工作區後請一併備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。
+
 ## v0.5.0 開發進度
 
 [Stage 19 任務規劃與驗收](docs/v0.5.0/PLANNING.md)已接入 Core 與 Studio。Owner 可在專案內預覽總經理的五角色分工、檢查模型派送費用、追蹤相依工作、局部退回或改派，最後逐版驗收。規劃採固定模板，免費 Mock 可試跑流程。
 
 [Stage 20 協作與會議](docs/v0.5.0/COLLABORATION.md)支援同案員工直接問答、跨部門請求、指定員工獨立提交意見、跨案摘要、決議追蹤及監察申訴。
-
-**升級前請先備份公司資料。** 新版 Core 啟動時會將 schema v1、v2 或 v3 升至 v4。回退須還原升級前的備份，舊版無法直接開啟 v4。
 
 ## v0.4.0 開發進度
 
