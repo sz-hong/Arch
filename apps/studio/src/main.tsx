@@ -16,6 +16,7 @@ import {
   Layers,
   Library,
   MessageSquare,
+  MessagesSquare,
   Moon,
   PanelLeft,
   PanelRight,
@@ -45,6 +46,7 @@ import {
   type Page,
 } from "./client"
 import { Logo, Modal, Workspace } from "./Workspace"
+import { Collaboration } from "./Collaboration"
 import { Planning } from "./Planning"
 import { Organization } from "./Organization"
 import { Resources } from "./Resources"
@@ -86,6 +88,7 @@ function sessionLabel(s: Pick<Session, "title" | "employee">) {
     : s.title || "新對話"
 }
 const titles = {
+  collab: "協作與會議",
   planning: "任務規劃",
   organization: "組織與員工",
   memory: "知識與記憶",
@@ -460,6 +463,10 @@ function App() {
               <Gauge />
               經費與資源{control?.pending_count ? <small>{control.pending_count} 待對帳</small> : null}
             </button>
+            <button disabled={offline || demo || !project} onClick={() => open("collab")}>
+              <MessagesSquare />
+              協作與會議
+            </button>
             <button disabled={offline || demo || !project} onClick={() => open("planning")}>
               <Workflow />
               任務規劃
@@ -603,6 +610,9 @@ function App() {
       {modal && modal !== "memory" && modal !== "tools" && modal !== "agent" && (
         <Modal key={modal} title={titles[modal]} close={() => show(undefined)}>
           {error && <p className="error">{error}</p>}
+          {modal === "collab" && project && control && (
+            <Collaboration key={pid} project={project} projects={projects} control={control} />
+          )}
           {modal === "planning" && project && control && (
             <Planning
               key={pid}

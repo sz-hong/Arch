@@ -90,6 +90,9 @@ fn allowed(method: &str, params: &Value) -> bool {
             true
         }
         "run.start" | "run.estimate" => run_allowed(params),
+        "collab.open" | "collab.list" | "collab.get" | "collab.quote" | "collab.send"
+        | "collab.collect" | "collab.decide" | "collab.complete" | "appeal.file"
+        | "appeal.list" | "appeal.resolve" => collaboration_allowed(method, params),
         "plan.preview" | "plan.create" | "plan.list" | "plan.get" | "plan.quote"
         | "plan.decide" => plan_allowed(method, params),
         "org.snapshot" => params == &json!({}),
@@ -205,6 +208,72 @@ fn allowed(method: &str, params: &Value) -> bool {
             .is_some_and(|n| n <= 9_007_199_254_740_991),
         _ => false,
     }
+}
+
+fn collaboration_allowed(method: &str, p: &Value) -> bool {
+    let count = |v: &Value, n| v.as_object().is_some_and(|o| o.len() == n);
+    let text = |v: &Value| v.as_str().is_some_and(|s| (1..=2048).contains(&s.len()));
+    let digest = |v: &Value| {
+        v.as_str()
+            .is_some_and(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
+    };
+    if method == "collab.send" {
+        return count(p, 2)
+            && digest(&p["approval"])
+            && collaboration_allowed("collab.quote", &p["request"]);
+    }
+    if !uuid(&p["project_id"]) {
+        return false;
+    }
+    let room = uuid(&p["room_id"]);
+    match method {
+        "collab.list" | "appeal.list" => count(p, 1) || count(p, 2) && uuid(&p["cursor"]),
+        "collab.get" | "collab.collect" => room && count(p, 2),
+        "collab.quote" => room && count(p, 3) && uuid(&p["session_id"]),
+        "collab.open" => {
+            (count(p, 5) || count(p, 6) && text(&p["guest_brief"]))
+                && text(&p["agenda"])
+                && matches!(p["kind"].as_str(), Some("meeting" | "direct" | "request"))
+                && p["members"]
+                    .as_array()
+                    .is_some_and(|a| (2..=8).contains(&a.len()) && a.iter().all(uuid))
+                && matches!(p["minutes"].as_u64(), Some(1..=1440))
+        }
+        "collab.decide" => {
+            room && digest(&p["snapshot"])
+                && text(&p["reason"])
+                && matches!(
+                    p["outcome"].as_str(),
+                    Some("adopt" | "revise" | "defer" | "cancel")
+                )
+                && (count(p, 5)
+                    || count(p, 6)
+                        && count(&p["follow_up"], 2)
+                        && uuid(&p["follow_up"]["session_id"])
+                        && text(&p["follow_up"]["task"]))
+        }
+        "collab.complete" => room && count(p, 3) && text(&p["result"]),
+        "appeal.file" => count(p, 2) && text(&p["report"]),
+        "appeal.resolve" => count(p, 3) && uuid(&p["case_id"]) && text(&p["reason"]),
+        _ => false,
+    }
+}
+
+#[test]
+fn restrict_collaboration() {
+    let id = "12345678-1234-1234-1234-123456789abc";
+    let mut p = json!({"project_id":id,"report":"test"});
+    assert!(allowed("appeal.file", &p));
+    p["author"] = json!("gm");
+    assert!(!allowed("appeal.file", &p));
+    let mut request = json!({"project_id":id,"room_id":id,"session_id":id});
+    assert!(allowed(
+        "collab.send",
+        &json!({"request":request,"approval":"a".repeat(64)})
+    ));
+    request["prompt"] = json!("override");
+    assert!(!allowed("collab.quote", &request));
+    assert!(!allowed("collab.invite", &request));
 }
 
 fn plan_allowed(method: &str, p: &Value) -> bool {

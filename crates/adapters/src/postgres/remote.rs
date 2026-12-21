@@ -39,6 +39,7 @@ impl Store {
             let enabled = tx
                 .query_one(
                     "SELECT r.state='running' AND p.disabled_at IS NULL AND c.paused=0
+                 AND NOT EXISTS(SELECT FROM blocked_collab_run b WHERE b.run_id=r.id)
                  AND j.archived_at IS NULL AND u.status='held'
                  FROM run r JOIN profile p ON r.profile_id=p.id JOIN project j ON j.id=r.project_id
                  JOIN company c ON j.company_id=c.id JOIN usage u ON r.id=u.run_id WHERE r.id=$1",
@@ -294,6 +295,9 @@ impl Store {
             &[&rid, &state, &error],
         )
         .await?;
+        if state == "completed" {
+            super::collaboration::route_appeal(&tx, rid).await?;
+        }
         event(
             &tx,
             rid,

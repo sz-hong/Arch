@@ -1,5 +1,7 @@
 # 單機資料與交易
 
+> [Stage 20](../v0.5.0/COLLABORATION.md) 啟動交易將 schema v1 至 v3 升至 v4。新增[協作與監察案件表](../../crates/adapters/src/collaboration.sql)。升級前請備份。
+
 > [Stage 19](../v0.5.0/PLANNING.md) 啟動交易將 schema v1 或 v2 升至 v3。新增 [work_plan、work_node 與 work_attempt](../../crates/adapters/src/planning.sql)。請先備份，舊版無法直接開啟。
 
 > [Stage 18](../v0.4.0/ORGANIZATION.md) 啟動交易將 schema v1 升至 v2。新增 [department、employee、assignment 與 live_session](../../crates/adapters/src/organization.sql)，保留公司內唯一總經理，另設獨立監察身分。升級前請備份，舊版無法開啟 v2。

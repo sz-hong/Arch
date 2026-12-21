@@ -1,4 +1,4 @@
-"""Upgrade a disposable Stage 17 or 18 company and verify old binaries refuse the new schema."""
+"""Upgrade a disposable Stage 17 through 19 company and verify old binaries refuse the new schema."""
 import os
 from pathlib import Path
 import subprocess
@@ -14,18 +14,23 @@ def before(request, cli, restart):
     scope = dict(project_id=pid, session_id=gm["session_id"])
     memory = request("m", "memory.publish", **scope, text="既有知識", visibility="project")
     staff = None
-    if "--stage18" in sys.argv:
+    if len(sys.argv) == 3:
         office = request("office", "org.change", revision=0,
                          plan=dict(action="establish", name="市場主管", template="market",
                                    placement=dict(project_id=pid)))
         staff = request("hire", "org.change", revision=request("org", "org.snapshot")["revision"],
                         plan=dict(action="hire", name="分析師", department_id=office["department_id"],
                                   placement=dict(project_id=pid)))
-    return gm, scope, memory["source_id"], staff
+    plan = None
+    if "--stage19" in sys.argv:
+        goal = dict(project_id=pid, goal="訂閱定價")
+        draft = request("draft", "plan.preview", **goal)
+        plan = request("stage19", "plan.create", request=goal, preview_hash=draft["preview_hash"])
+    return gm, scope, memory["source_id"], staff, plan
 
 
 def verify(request, cli, restart):
-    gm, scope, source, staff = previous
+    gm, scope, source, staff, plan = previous
     assert request("s", "session.create", project_id=scope["project_id"]) == gm
     assert request("read", "memory.get", **scope, source_id=source)["text"] == "既有知識"
     company = request("org", "org.snapshot")
@@ -35,17 +40,25 @@ def verify(request, cli, restart):
         assert draft["nodes"][0]["session_id"] == staff["session_id"]
     else:
         assert not company["employees"]
-    request("new", "org.change", revision=company["revision"],
-            plan=dict(action="establish", name="研發主管", template="research",
-                      placement=dict(project_id=scope["project_id"])))
+    if plan:
+        pid = scope["project_id"]
+        current = request("previous", "plan.get", plan_id=plan["plan_id"], project_id=pid)
+        assert current["nodes"][0]["session_id"] == staff["session_id"]
+        request("meet", "collab.open", project_id=pid, kind="meeting", agenda="升級驗證",
+                members=[m["session_id"] for m in current["nodes"][:2]], minutes=15)
+    else:
+        request("new", "org.change", revision=company["revision"],
+                plan=dict(action="establish", name="研發主管", template="research",
+                          placement=dict(project_id=scope["project_id"])))
     restart(clean=True)
     assert request("read", "memory.get", **scope, source_id=source)["text"] == "既有知識"
     assert request("org", "org.snapshot")["oversight"] == company["oversight"]
+    assert len(request("list", "collab.list", project_id=scope["project_id"])["items"]) == int(bool(plan))
 
 
 if __name__ == "__main__":
-    if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--stage18"]):
-        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18]")
+    if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--stage18"], ["--stage19"]):
+        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18 or --stage19]")
     with tempfile.TemporaryDirectory(prefix="arch18-up-") as root:
         new = check_storage.CORE
         old = Path(sys.argv[1]).resolve(strict=True)

@@ -7,6 +7,7 @@ use std::{
 };
 mod agent;
 mod budget;
+mod collaboration;
 mod context;
 mod embedding;
 mod mcp;
@@ -101,7 +102,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=3) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=4) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -133,6 +134,9 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("planning.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("collaboration.sql"))
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("mcp.sql"))
@@ -207,6 +211,17 @@ impl Store {
         let tx = client.transaction().await?;
         let Some(kind) = op.event() else {
             let result = match op {
+                Operation::Rooms { project_id, cursor } => {
+                    collaboration::list(&tx, &project_id, cursor, false).await?
+                }
+                Operation::Cases { project_id, cursor } => {
+                    collaboration::list(&tx, &project_id, cursor, true).await?
+                }
+                Operation::Room {
+                    project_id,
+                    room_id,
+                } => collaboration::get(&tx, &project_id, &room_id).await?,
+                Operation::QuoteTurn(request) => collaboration::quote(&tx, &request).await?,
                 Operation::PreviewPlan(goal) => planning::preview(&tx, &goal).await?,
                 Operation::Plans { project_id, cursor } => {
                     planning::list(&tx, &project_id, cursor).await?
@@ -422,6 +437,28 @@ impl Store {
         let mut reindex = None;
         let mut settings = None;
         let result = match op {
+            Operation::OpenRoom(room) => collaboration::open(&tx, room).await?,
+            Operation::SendTurn { request, approval } => {
+                collaboration::send(&tx, &request, &approval, self.mismatch).await?
+            }
+            Operation::Collect {
+                project_id,
+                room_id,
+            } => collaboration::collect(&tx, &project_id, &room_id).await?,
+            Operation::RoomDecision(d) => collaboration::decide(&tx, d).await?,
+            Operation::CompleteRoom {
+                project_id,
+                room_id,
+                result,
+            } => collaboration::complete(&tx, &project_id, &room_id, &result).await?,
+            Operation::Appeal { project_id, report } => {
+                collaboration::file(&tx, &project_id, &report).await?
+            }
+            Operation::Ruling {
+                project_id,
+                case_id,
+                reason,
+            } => collaboration::resolve(&tx, &project_id, &case_id, &reason).await?,
             Operation::CreatePlan {
                 request,
                 preview_hash,
@@ -799,6 +836,7 @@ async fn read(tx: &Transaction<'_>, op: Operation) -> Result<Value, Failure> {
              'employee',(SELECT jsonb_build_object('name',e.name,'title',x.title,'profile_id',x.profile_id,
               'ended',x.ended_at IS NOT NULL) FROM assignment x JOIN employee e USING(agent_id) WHERE x.session_id=s.id),
              'title',(SELECT left(prompt,40) FROM run r WHERE r.session_id=s.id AND r.project_id=s.project_id
+             AND NOT EXISTS(SELECT FROM collab_turn t WHERE t.run_id=r.id)
              ORDER BY r.created_at,r.id LIMIT 1))
              FROM session s WHERE project_id=$1 AND id>coalesce($2,'') ORDER BY id LIMIT $3",
             &[&project,&cursor,&(limit+1)]

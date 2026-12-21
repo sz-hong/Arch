@@ -1,5 +1,6 @@
 //! Ports are owned by the application, implemented in adapters.
 pub mod agent;
+pub mod collaboration;
 pub mod context;
 pub mod mcp;
 pub mod memory;
@@ -30,6 +31,45 @@ fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D:
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "collab.open")]
+    OpenRoom(collaboration::Open),
+    #[serde(rename = "collab.list")]
+    Rooms {
+        project_id: String,
+        cursor: Option<String>,
+    },
+    #[serde(rename = "collab.get")]
+    Room { project_id: String, room_id: String },
+    #[serde(rename = "collab.quote")]
+    QuoteTurn(collaboration::Dispatch),
+    #[serde(rename = "collab.send")]
+    SendTurn {
+        request: collaboration::Dispatch,
+        approval: String,
+    },
+    #[serde(rename = "collab.collect")]
+    Collect { project_id: String, room_id: String },
+    #[serde(rename = "collab.decide")]
+    RoomDecision(collaboration::Decision),
+    #[serde(rename = "collab.complete")]
+    CompleteRoom {
+        project_id: String,
+        room_id: String,
+        result: String,
+    },
+    #[serde(rename = "appeal.file")]
+    Appeal { project_id: String, report: String },
+    #[serde(rename = "appeal.list")]
+    Cases {
+        project_id: String,
+        cursor: Option<String>,
+    },
+    #[serde(rename = "appeal.resolve")]
+    Ruling {
+        project_id: String,
+        case_id: String,
+        reason: String,
+    },
     #[serde(rename = "plan.preview")]
     PreviewPlan(planning::Goal),
     #[serde(rename = "plan.create")]
@@ -311,6 +351,13 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::OpenRoom(_) => Some("collab.opened"),
+            Self::SendTurn { .. } => Some("collab.sent"),
+            Self::Collect { .. } => Some("collab.collected"),
+            Self::RoomDecision(_) => Some("collab.decided"),
+            Self::CompleteRoom { .. } => Some("collab.completed"),
+            Self::Appeal { .. } => Some("appeal.filed"),
+            Self::Ruling { .. } => Some("appeal.resolved"),
             Self::CreatePlan { .. } => Some("plan.created"),
             Self::DecidePlan(_) => Some("plan.decided"),
             Self::Organize(_) => Some("org.changed"),

@@ -216,3 +216,16 @@ python3 -B scripts/check_organization_upgrade.py /path/to/stage18/arch-core --st
 ```
 
 另執行 Stage 18 組織、儲存、執行佇列和預算回歸測試。詳見[任務規劃與限制](docs/v0.5.0/PLANNING.md)。
+
+## 20 協作、會議與監察申訴
+
+依 Stage 19 建置 Core 和 Studio，使用非 root Linux 測試帳號、獨立 PostgreSQL、暫時金鑰庫和合成資料。操作方式見[協作與會議手冊](docs/v0.5.0/COLLABORATION.md)。
+
+```sh
+python3 -B scripts/check_collaboration.py
+python3 -B scripts/check_gateway.py --collaboration
+python3 -B scripts/check_collaboration_studio.py
+python3 -B docs/v0.1.0/check_meeting.py
+```
+
+可指定 ARCH_COLLAB_SHOTS 為既有目錄，保存邀請畫面和決議截圖。若有從 Stage 19 獨立建置的可信任 Core，使用 `python3 -B scripts/check_organization_upgrade.py /path/to/stage19/arch-core --stage19` 驗證 v3 升至 v4、重用既有計畫成員與拒絕降版。另跑 Stage 17、18 升級測試和任務規劃、組織、上下文、預算、儲存及 Studio 回歸測試。

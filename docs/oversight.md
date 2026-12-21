@@ -1,5 +1,7 @@
 # 獨立監察部門
 
+> [Stage 20](v0.5.0/COLLABORATION.md) 已提供 Owner 直報與協作員工標記申訴，案件由 Owner 裁決。
+
 [Stage 18](v0.4.0/ORGANIZATION.md)已提供獨立身分與直達 Owner 的唯讀事件查核。自動判斷與緊急控制尚未啟用。
 
 ## 已確認的治理原則

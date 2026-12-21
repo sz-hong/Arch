@@ -139,6 +139,7 @@ pub(super) async fn build(
         coalesce(c.manifest->>'local_only'='true',false)
         FROM run r LEFT JOIN run_context c ON c.run_id=r.id
         WHERE r.project_id=$1 AND r.session_id=$2 AND r.state='completed'
+        AND NOT EXISTS(SELECT 1 FROM collab_turn t WHERE t.run_id=r.id)
         AND NOT EXISTS(SELECT 1 FROM work_attempt w WHERE w.run_id=r.id)
         ORDER BY r.created_at DESC,r.id DESC LIMIT $3",
             &[&project, &session, &(count as i64 + 1)],

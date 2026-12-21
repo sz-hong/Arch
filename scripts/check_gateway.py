@@ -49,7 +49,15 @@ class Provider(http.server.BaseHTTPRequestHandler):
             chunk = json.dumps(dict(choices=choices, model="sample-v3", **extra), ensure_ascii=False)
             self.wfile.write(("data: " + chunk + "\r\n\r\n").encode())
 
-        emit([dict(delta=dict(content=KEY if name == "echo" else "茶🍵"))])
+        content = KEY if name == "echo" else "茶🍵"
+        if "--collaboration" in sys.argv:
+            if "保密測試" in name:
+                content = "[申訴] 監察專用"
+            elif "待補測試" in name:
+                content = "[待補] 需要測試結果"
+            else:
+                content = "[未通過] 缺少退款證據"
+        emit([dict(delta=dict(content=content))])
         if name in ("truncated", "echo"):
             return
         emit([dict(delta={}, finish_reason="length" if name == "length" else "stop")])
@@ -316,7 +324,10 @@ def exercise():
         endpoint = f"https://127.0.0.1:{server.server_port}/v1/chat/completions"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            if "--planning" in sys.argv:
+            if "--collaboration" in sys.argv:
+                import check_collaboration
+                check(home, lambda *args: check_collaboration.remote(*args, endpoint, bind))
+            elif "--planning" in sys.argv:
                 import check_planning
                 check(home, lambda *args: check_planning.remote(*args, endpoint, bind))
             elif "--agent" in sys.argv:
