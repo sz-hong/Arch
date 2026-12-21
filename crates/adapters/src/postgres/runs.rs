@@ -41,6 +41,9 @@ pub(super) async fn start(
     if prompt.trim().is_empty() || prompt.len() > 65536 || !(1..=65536).contains(&limit) {
         return Err(Rejected("invalid_request"));
     }
+    if tx.query_opt("SELECT FROM suspended_agent f JOIN session s ON s.agent_id=f.agent_id WHERE s.project_id=$1 AND s.id=$2",&[&project,&session]).await?.is_some(){
+        return Err(Rejected("agent_suspended"));
+    }
     let row = tx
         .query_opt(
             "SELECT c.paused FROM live_session s JOIN project p ON s.project_id=p.id

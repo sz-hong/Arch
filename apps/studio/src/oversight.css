@@ -1,0 +1,310 @@
+dialog:has(.ov) {
+  width: min(1210px, 96vw);
+  max-height: 96dvh;
+}
+.dialogBody:has(.ov) {
+  padding: 18px 20px 0;
+}
+.ov {
+  display: flex;
+  flex-direction: column;
+  height: min(755px, calc(94dvh - 72px));
+  font-size: 13px;
+  margin: 0 -20px;
+  overflow-wrap: anywhere;
+}
+.ov fieldset {
+  border: 0;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.ovTop,
+.ovFilters,
+.ovHeading,
+.ovPages,
+.ovButtons,
+.ovBy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ovTop,
+.ovFilters {
+  padding: 9px 20px;
+  border-top: 1px solid var(--line);
+}
+.ovTop {
+  background: var(--hint);
+}
+.ovTop > svg,
+.ovTop b,
+.ovMark,
+.ovPolicy button,
+.ovFrozen button {
+  color: var(--violet);
+}
+.ovTop > span,
+.ovRail,
+.ov dt,
+.ovPages,
+.ovBy,
+.ovFilters {
+  color: var(--sub);
+}
+.ovTop small {
+  margin-left: auto;
+}
+.ovFilters select {
+  flex: 1;
+  min-width: 0;
+  padding: 7px;
+  background: var(--bg);
+  color: var(--body);
+  border-radius: 7px;
+  border: 1px solid var(--border);
+}
+.ovGrid {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: 209px minmax(0, 1.25fr) minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+}
+.ov .ovRail,
+.ovPane,
+.ovRows {
+  overflow: auto;
+  min-width: 0;
+  min-height: 0;
+}
+.ov .ovRail {
+  padding: 14px 12px;
+  background: var(--side);
+}
+.ovRail > button,
+.ovPane fieldset > button {
+  width: 100%;
+  justify-content: flex-start;
+  margin: 2px 0;
+}
+.ov button[aria-pressed="true"] {
+  background: var(--tag);
+  color: var(--violet);
+}
+.ovRail > button b {
+  margin-left: auto;
+  color: var(--warm);
+}
+.ov h4 {
+  margin: 18px 0 8px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.ovRail h4 {
+  padding: 14px 9px 0;
+  border-top: 1px solid var(--line);
+}
+.ovPolicy,
+.ovFrozen,
+.ovNote {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  margin: 12px 0;
+  background: var(--panel);
+}
+.ovFrozen b {
+  display: block;
+}
+.ovPolicy > span {
+  float: right;
+  font-size: 12px;
+}
+.ovPolicy button,
+.ovFrozen button {
+  padding: 4px 0;
+}
+.ovPolicy p {
+  font-size: 12px;
+  line-height: 1.7;
+  margin: 7px 0;
+}
+.ov .ovList {
+  display: flex;
+  flex-direction: column;
+  border-inline: 1px solid var(--line);
+  background: var(--bg);
+}
+.ovHeading,
+.ovPages {
+  justify-content: space-between;
+  padding: 12px 17px;
+  border-bottom: 1px solid var(--line);
+}
+.ovRows {
+  flex: 1;
+}
+.ovRow {
+  width: 100%;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 14px;
+  gap: 11px;
+  text-align: left;
+  white-space: normal;
+}
+.ovRow[aria-pressed="true"] {
+  box-shadow: inset 3px 0 var(--violet);
+}
+.ovRow span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.ovRow span:last-child {
+  text-align: right;
+}
+.ovRow small,
+.ovRow time,
+.ovNote time,
+.ovFrozen small {
+  display: block;
+  margin-top: 3px;
+}
+.ovRow em {
+  font-size: 12px;
+  font-style: normal;
+}
+.ovMark,
+.ovFlag {
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--surface);
+  width: 32px;
+  height: 32px;
+}
+.ovFlag,
+.ovRisk {
+  color: var(--warm);
+}
+.ovFlag {
+  background: color-mix(in srgb, var(--warm) 11%, transparent);
+}
+.ovPages {
+  border-block: 1px solid var(--line);
+  padding: 6px 12px;
+}
+.ovPane,
+.ovRows > p {
+  padding: 18px 20px;
+}
+.ov h3 {
+  margin: 6px 0;
+  font-size: 18px;
+  color: var(--text);
+}
+.ovBy b {
+  margin-left: auto;
+}
+.ovButtons {
+  margin: 14px 0;
+  gap: 7px;
+}
+.ovButtons button:not(.primary),
+.ovTop button:last-child {
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.ovButtons button:not(.primary):hover,
+.ovTop button:last-child:hover {
+  background: var(--hover);
+}
+.ov dl {
+  display: block;
+  margin: 0;
+}
+.ov dl > div {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  border-bottom: 1px solid var(--line);
+  padding: 7px 0;
+}
+.ov dd {
+  display: block;
+  margin: 0;
+  font-size: 12px;
+}
+.ovNote {
+  background: var(--surface);
+}
+.ovNote div {
+  margin: 6px 0;
+  white-space: pre-wrap;
+}
+.ovPane fieldset > button {
+  color: var(--violet);
+  white-space: normal;
+  text-align: left;
+}
+.ovPane fieldset > button svg {
+  margin-left: auto;
+}
+.ov .ovGood {
+  color: var(--mint);
+}
+.ov .ovDanger,
+.ovError {
+  color: var(--error);
+}
+.ovError {
+  padding: 8px 20px;
+}
+@media (max-width: 920px) {
+  .ov {
+    height: auto;
+  }
+  .ovGrid {
+    grid-template-columns: 1fr;
+  }
+  .ov .ovRail {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .ovRail > button {
+    width: auto;
+    gap: 6px;
+  }
+  .ovRail h4 {
+    display: none;
+  }
+  .ovPolicy,
+  .ovFrozen {
+    width: 100%;
+    margin: 0;
+  }
+  .ovPolicy p {
+    margin: 0;
+  }
+  .ovFilters select {
+    flex: 1 1 40%;
+  }
+  .ovRows {
+    max-height: 300px;
+  }
+  .ovTop small {
+    width: 100%;
+  }
+  .ovTop {
+    gap: 5px;
+  }
+  .ovPane {
+    overflow: visible;
+  }
+  .ov .ovList {
+    border-top: 1px solid var(--line);
+  }
+}

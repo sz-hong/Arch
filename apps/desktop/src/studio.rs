@@ -106,6 +106,9 @@ fn allowed(method: &str, params: &Value) -> bool {
         | "appeal.list" | "appeal.resolve" => collaboration_allowed(method, params),
         "plan.preview" | "plan.create" | "plan.list" | "plan.get" | "plan.quote"
         | "plan.decide" => plan_allowed(method, params),
+        "oversight.list" | "oversight.get" | "oversight.change" => {
+            oversight_allowed(method, params)
+        }
         "org.snapshot" => params == &json!({}),
         "org.audit" => {
             params == &json!({})
@@ -221,6 +224,51 @@ fn allowed(method: &str, params: &Value) -> bool {
     }
 }
 
+fn oversight_allowed(method: &str, p: &Value) -> bool {
+    let count = |v: &Value, n| v.as_object().is_some_and(|m| m.len() == n);
+    match method {
+        "oversight.list" => p.as_object().is_some_and(|m| {
+            m.iter().all(|(k, v)| match k.as_str() {
+                "before_seq" => v.is_u64(),
+                "scope" => matches!(
+                    v.as_str(),
+                    Some(
+                        "all" | "open" | "alerts" | "gm" | "active" | "controls" | "cost" | "build"
+                    )
+                ),
+                "project_id" | "department_id" | "agent_id" => uuid(v),
+                "profile_id" => uuid(v) || matches!(v.as_str(), Some("mock" | "mock-metered")),
+                _ => false,
+            })
+        }),
+        "oversight.get" => count(p, 1) && p["seq"].is_u64(),
+        "oversight.change" => {
+            let a = &p["action"];
+            count(p, 3)
+                && p["revision"].is_u64()
+                && p["reason"]
+                    .as_str()
+                    .is_some_and(|s| (1..=512).contains(&s.len()))
+                && match a["kind"].as_str() {
+                    Some("freeze" | "restore") => count(a, 2) && uuid(&a["agent_id"]),
+                    Some("hold" | "release" | "stop") => count(a, 2) && uuid(&a["run_id"]),
+                    Some("request" | "respond" | "close") => count(a, 2) && a["seq"].is_u64(),
+                    Some("enable" | "disable") => count(a, 1),
+                    _ => false,
+                }
+        }
+        _ => false,
+    }
+}
+#[test]
+fn owner_oversight_scopes() {
+    let mut p = json!({"revision":0,"action":{"kind":"enable"},"reason":"test"});
+    assert!(allowed("oversight.change", &p));
+    p["actor"] = json!("gm");
+    assert!(!allowed("oversight.change", &p));
+    assert!(!allowed("oversight.list", &json!({"include_prompt":true})));
+    assert!(!allowed("oversight.delete", &json!({"seq":1})));
+}
 fn workspace_allowed(method: &str, p: &Value) -> bool {
     let count = |n| p.as_object().is_some_and(|o| o.len() == n);
     let digest = |v: &Value, n| {

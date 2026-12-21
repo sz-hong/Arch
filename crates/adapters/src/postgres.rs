@@ -15,6 +15,7 @@ mod mcp;
 mod memory;
 mod metrics;
 mod organization;
+mod oversight;
 mod planning;
 mod product;
 mod profiles;
@@ -107,7 +108,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=6) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=7) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -135,6 +136,9 @@ impl Store {
         tx.batch_execute(include_str!("skills.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("intervention.sql"))
+            .await
+            .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("organization.sql"))
             .await
             .map_err(io::Error::other)?;
@@ -157,6 +161,9 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("agent.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("oversight.sql"))
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("memory.sql"))
@@ -230,6 +237,8 @@ impl Store {
         let tx = client.transaction().await?;
         let Some(kind) = op.event() else {
             let result = match op {
+                Operation::Decisions(q) => oversight::feed(&tx, q).await?,
+                Operation::Evidence { seq } => oversight::detail(&tx, seq).await?,
                 Operation::Workspace { project_id } => {
                     workspace::status(&tx, &self.root, &project_id).await?
                 }
@@ -462,10 +471,17 @@ impl Store {
         if let Some(receipt) = previous {
             return Ok(receipt);
         }
+        if let Operation::Organize(d) = &op
+            && organization::protected(&tx, &d.plan).await?
+        {
+            tx.commit().await?;
+            return Err(Failure::Rejected("organization_denied"));
+        }
         let pause = matches!(op, Operation::Pause { .. });
         let mut reindex = None;
         let mut settings = None;
         let result = match op {
+            Operation::Intervene(d) => oversight::change(&tx, d).await?,
             Operation::SaveFile(save) => workspace::save(&tx, &self.root, save).await?,
             Operation::StartEdit { request, approval } => {
                 workspace::start(&tx, &self.root, request, &approval, self.mismatch).await?
@@ -615,7 +631,7 @@ impl Store {
                 if matches!(decision, Err(Failure::Rejected("budget_exceeded"))) {
                     tx.query_one(
                         "SELECT append_event('budget.rejected',$1)",
-                        &[&json!({"request_id":id,"project_id":project_id})],
+                        &[&json!({"request_id":id,"project_id":project_id,"session_id":session_id,"profile_id":profile_id})],
                     )
                     .await?;
                     tx.commit().await?;
@@ -629,6 +645,9 @@ impl Store {
             Operation::Pause { reason } | Operation::Resume { reason } => {
                 if reason.trim().is_empty() || reason.len() > 512 {
                     return Err(Failure::Rejected("invalid_request"));
+                }
+                if arch_runtime::context::sensitive(&reason) {
+                    return Err(Failure::Rejected("sensitive_input"));
                 }
                 runs::pause(&tx, pause, &reason).await?
             }
@@ -716,6 +735,7 @@ impl Store {
             .await?;
         }
         let stop = match kind {
+            "oversight.changed" => result["effects"]["workers"].as_u64().unwrap_or(0),
             "system.paused" | "limits.changed" => {
                 tx.execute("UPDATE tool_pending SET cancelled=true", &[])
                     .await?

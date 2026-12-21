@@ -4,13 +4,17 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 > 已有 [v0.1.0 工程骨架](docs/v0.1.0/ENGINEERING.md)、背景 Core、經身分驗證的本機握手及受管 PostgreSQL 專案與對話儲存。[Arch Studio](docs/v0.1.0/STUDIO.md) 與原生 CLI 支援免費 Mock、計費模擬與 [Chat Completions 相容 HTTPS 端點](docs/v0.1.0/STUDIO.md)，可預留公司月預算、核對用量、按主機負載調度、取消及重播事件。參閱[建置步驟](CONTRIBUTING.md)。正式 Agent 執行引擎尚未完成。
 
+## v0.7.0 開發進度
+
+[Stage 23 獨立監察與決策中心](docs/v0.7.0/OVERSIGHT.md)已接入 Core 和 Studio。Owner 可以跨專案查核總經理與員工的決策、[追蹤改善](docs/v0.7.0/images/review.png)、暫停排程及[凍結身分](docs/v0.7.0/images/freeze.png)。監察規則無須呼叫模型。多步模型反覆越權時的自動凍結預設關閉。
+
+**升級前先停妥 Core 並備份公司資料。** 本版會將 schema v1 至 v6 升至 v7。回退須還原升級前的備份。使用工作區後請一併備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。
+
 ## v0.6.0 開發進度
 
 [Stage 21 開發工作區](docs/v0.6.0/WORKSPACE.md)支援在 Studio 編輯文字檔、指定員工修改選取片段、查看 Git 差異和三方整合結果。限 Linux 與 Arch 管理的本機副本。可查看[編輯畫面](docs/v0.6.0/images/editor.png)及[差異審查](docs/v0.6.0/images/diff.png)。
 
 [Stage 22 受控建置與互動預覽](docs/v0.6.0/BUILD.md)支援 Linux x86_64 記憶體內編譯及測試兩個 Python 範例。Owner 可查看[失敗報告與修復入口](docs/v0.6.0/images/repair.png)、操作[登入](docs/v0.6.0/images/login.png)與 [Todo 清單](docs/v0.6.0/images/todo.png)，並將測試結果連結到五角色產品計畫。
-
-**升級前先停妥 Core 並備份公司資料。** 本版會將 schema v1 至 v5 升至 v6。回退須還原升級前的備份。使用工作區後請一併備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。
 
 ## v0.5.0 開發進度
 

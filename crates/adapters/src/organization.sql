@@ -58,6 +58,7 @@ CREATE OR REPLACE VIEW live_session AS
     JOIN agent a ON a.id=s.agent_id AND a.company_id=p.company_id
     LEFT JOIN assignment x ON x.session_id=s.id AND x.agent_id=a.id AND x.project_id=p.id
     LEFT JOIN employee e ON e.agent_id=x.agent_id AND e.department_id=x.department_id
-    WHERE a.role='gm' OR (a.role='employee' AND e.agent_id IS NOT NULL
-        AND e.archived_at IS NULL AND x.ended_at IS NULL);
+    WHERE NOT EXISTS(SELECT FROM suspended_agent f WHERE f.agent_id=a.id)
+      AND (a.role='gm' OR (a.role='employee' AND e.agent_id IS NOT NULL
+        AND e.archived_at IS NULL AND x.ended_at IS NULL));
 GRANT SELECT ON live_session TO arch_app;

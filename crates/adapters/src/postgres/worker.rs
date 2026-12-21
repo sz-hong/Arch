@@ -86,7 +86,7 @@ impl RunStore for Store {
              JOIN project p ON p.id=r.project_id JOIN company c ON c.id=p.company_id
              JOIN resource_limits l ON l.company_id=c.id JOIN profile m ON m.id=r.profile_id
              JOIN usage u ON u.run_id=r.id
-             WHERE r.state='queued' AND c.paused=0 AND l.max_active=1 AND (NOT $1 OR r.profile_id='mock')
+             WHERE r.state='queued' AND NOT EXISTS(SELECT FROM held_run h WHERE h.run_id=r.id) AND c.paused=0 AND l.max_active=1 AND (NOT $1 OR r.profile_id='mock')
              AND NOT EXISTS(SELECT 1 FROM tool_pending)
              AND NOT EXISTS(SELECT 1 FROM run WHERE state IN ('running','cancelling'))
              ORDER BY e.seq LIMIT 1 FOR UPDATE OF r",&[&blocked]).await?;

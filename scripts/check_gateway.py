@@ -315,7 +315,7 @@ def exercise():
                     "-keyout", key, "-out", cert], stderr=subprocess.DEVNULL, check=True)
     os.environ["SSL_CERT_FILE"] = str(cert)
     handler = Provider
-    if "--agent" in sys.argv:
+    if "--agent" in sys.argv or "--oversight" in sys.argv:
         import check_agent
         handler = check_agent.Provider
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
@@ -326,6 +326,10 @@ def exercise():
         endpoint = f"https://127.0.0.1:{server.server_port}/v1/chat/completions"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
+            if "--oversight" in sys.argv:
+                import check_oversight
+                check(home, lambda *args: check_oversight.remote(*args, endpoint, bind))
+                return
             if "--product" in sys.argv:
                 import check_product_studio
                 check(home, lambda *args: check_product_studio.remote(*args, endpoint, bind, received, connect_studio))

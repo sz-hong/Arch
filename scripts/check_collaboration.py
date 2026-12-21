@@ -163,6 +163,9 @@ def remote(request, cli, restart, endpoint, bind):
     assert len(cases) == 2
     assert all(c["author"] == "Alex" and "監察專用" in c["report"] and c["office"] == office for c in cases)
     assert "監察專用" not in str(request("audit", "org.audit"))
+    alerts = request("alerts", "oversight.list", project_id=p, scope="open")["items"]
+    assert len([a for a in alerts if a["risk"] == "appeal" and a["employee"] == "Alex"]) == 2
+    assert "監察專用" not in str(alerts)
     assert not request("cases", "appeal.list", project_id=q)["items"]
     plain = request("plain", "run.estimate", project_id=p, session_id=a, profile_id=profile,
                     prompt="hello", max_output_tokens=32)

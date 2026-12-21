@@ -257,3 +257,19 @@ python3 -B scripts/check_gateway.py --product
 ```
 
 可設定 ARCH_PRODUCT_SHOTS 為既有目錄以保存失敗、登入及 Todo 畫面。若有可信任的 Stage 21 Core，執行 `python3 -B scripts/check_organization_upgrade.py /path/to/stage21/arch-core --stage21`，核對 v5 升至 v6 保留原有提交及計畫，並拒絕降版。另跑工作區、規劃、組織、資源與沙箱回歸測試。操作及契約見[建置手冊](docs/v0.6.0/BUILD.md)。
+
+## Stage 23 獨立監察與決策中心
+
+沿用非 root Linux、本機 PostgreSQL、Chromium、Playwright 及 HTTPS 測試環境。先完成受信任的本機建置。所有測試只使用臨時公司和合成資料。
+
+```sh
+cargo build --locked -p arch-core
+pnpm build
+python3 -B scripts/check_oversight.py
+python3 -B scripts/check_oversight_studio.py
+python3 -B scripts/check_gateway.py --oversight
+python3 -B scripts/check_gateway.py --collaboration
+python3 -B scripts/check_product.py
+```
+
+設定 ARCH_OVERSIGHT_SHOTS 為既有目錄，可儲存複查與凍結畫面。若有可信任的 Stage 22 Core，執行 `python3 -B scripts/check_organization_upgrade.py /path/to/stage22/arch-core --stage22`，核對既有公司升級、首次啟動的新公司及兩者的降版保護。另跑儲存、組織、規劃、協作、工具、預算與排程回歸。詳見[監察手冊](docs/v0.7.0/OVERSIGHT.md)。

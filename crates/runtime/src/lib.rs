@@ -5,6 +5,7 @@ pub mod context;
 pub mod mcp;
 pub mod memory;
 pub mod organization;
+pub mod oversight;
 pub mod planning;
 pub mod product;
 pub mod profile;
@@ -33,6 +34,12 @@ fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D:
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "oversight.list")]
+    Decisions(oversight::Feed),
+    #[serde(rename = "oversight.get")]
+    Evidence { seq: i64 },
+    #[serde(rename = "oversight.change")]
+    Intervene(oversight::Directive),
     #[serde(rename = "build.check")]
     CheckProduct(product::Build),
     #[serde(rename = "build.preview")]
@@ -382,6 +389,7 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::Intervene(_) => Some("oversight.changed"),
             Self::CheckProduct(_) => Some("build.checked"),
             Self::SaveFile(_) => Some("workspace.saved"),
             Self::StartEdit { .. } => Some("workspace.started"),

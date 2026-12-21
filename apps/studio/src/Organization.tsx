@@ -253,6 +253,7 @@ export function Organization({ projects, current, profiles, sync, choose }: Prop
       const code = e instanceof Error ? e.message : String(e)
       const messages: Record<string, string> = {
         busy: "尚有任務、工具或帳務未結，請先處理。",
+        agent_suspended: "總經理已凍結，請至監察與決策查看。",
         organization_denied: "無法派任，請檢查重複專案、部門和模型狀態。",
         organization_limit: "已達員工人數上限。",
         organization_conflict: "部門或姓名重複，或組織已達上限。",

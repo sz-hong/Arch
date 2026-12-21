@@ -26,6 +26,7 @@ import {
   RefreshCw,
   Search,
   Settings2,
+  ShieldCheck,
   SquarePen,
   Sun,
   Terminal,
@@ -50,6 +51,7 @@ import { Logo, Modal, Workspace } from "./Workspace"
 import { CodeWorkspace, type Draft } from "./CodeWorkspace"
 import { Collaboration } from "./Collaboration"
 import { Planning } from "./Planning"
+import { Oversight } from "./Oversight"
 import { Organization } from "./Organization"
 import { Resources } from "./Resources"
 import { Models } from "./Models"
@@ -70,6 +72,7 @@ const errors: Record<string, string> = {
   timeout: "連線逾時，請檢查 PostgreSQL 與 Core。",
   connection_failed: "與 Core 的連線中斷，草稿已保留。",
   invalid_request: "無法執行，請檢查輸入內容。",
+  agent_suspended: "此 Agent 已凍結，請至監察與決策查看。",
   busy: "目前有任務執行中，請稍後再試。",
   paused: "公司已暫停派送。",
   reconciliation_required: "請先到「經費與資源」核對帳目。",
@@ -98,6 +101,7 @@ const titles = {
   tools: "工具管理中心",
   agent: "多步執行",
   models: "模型設定",
+  oversight: "監察與決策",
   resources: "經費與資源",
   new: "新增專案",
   search: "快速切換",
@@ -179,6 +183,7 @@ function App() {
     report(errors[code] ?? "操作失敗，請重新連線。")
     if (
       ![
+        "agent_suspended",
         "busy",
         "plan_active",
         "memory_denied",
@@ -366,6 +371,7 @@ function App() {
           "budget_exceeded",
           "paused",
           "invalid_request",
+          "agent_suspended",
           "busy",
           "not_found",
           "context_limit",
@@ -466,6 +472,11 @@ function App() {
             <button disabled={offline} onClick={() => open("resources")}>
               <Gauge />
               經費與資源{control?.pending_count ? <small>{control.pending_count} 待對帳</small> : null}
+            </button>
+            <button disabled={offline || demo} onClick={() => open("oversight")}>
+              <ShieldCheck />
+              <span>監察與決策</span>
+              {control?.oversight_open ? <small>{control.oversight_open} 待處理</small> : null}
             </button>
             <button disabled={offline || demo || !project} onClick={() => open("code")}>
               <Code2 />
@@ -618,6 +629,17 @@ function App() {
       {modal && modal !== "memory" && modal !== "tools" && modal !== "agent" && (
         <Modal key={modal} title={titles[modal]} close={() => show(undefined)}>
           {error && <p className="error">{error}</p>}
+          {modal === "oversight" && control && (
+            <Oversight
+              projects={projects}
+              profiles={profiles}
+              control={control}
+              sync={async () => {
+                setControl(await call("system.status"))
+                refresh((n) => n + 1)
+              }}
+            />
+          )}
           {modal === "code" && project && control && (
             <CodeWorkspace key={pid} project={project} sessions={sessions[pid] ?? []} control={control} drafts={codeDrafts.current} />
           )}

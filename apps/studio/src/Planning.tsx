@@ -57,6 +57,7 @@ const errors: Record<string, string> = {
   reconciliation_required: "請先核對模型帳目。",
   organization_conflict: "組織已達上限或名稱衝突。",
   organization_limit: "員工名額不足。",
+  agent_suspended: "總經理已凍結，請至監察與決策查看。",
   organization_denied: "無法配置所需人員或模型。",
 }
 type Attempt = {

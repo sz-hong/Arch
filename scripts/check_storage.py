@@ -93,6 +93,7 @@ def check(home, scenario=None, *, started=None):
         with psycopg.connect(**app) as db:
             for sql in ["CREATE TABLE forbidden(i int)", "UPDATE event_counter SET last_seq=0",
                         "SELECT next_event_seq()", "DELETE FROM event", "SELECT * FROM budget",
+                        "DELETE FROM oversight_action", "UPDATE oversight_action SET reason='x'",
                         "UPDATE usage SET status='released'"]:
                 try:
                     db.execute(sql)

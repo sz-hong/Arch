@@ -14,6 +14,7 @@ export interface Session extends Scope {
 export type Resource = "cpu_percent" | "ram_mib" | "gpu_percent"
 export type Caps = Record<Resource, number | null>
 export interface Control {
+  oversight_open?: number
   paused: boolean
   max_active: number
   period: string

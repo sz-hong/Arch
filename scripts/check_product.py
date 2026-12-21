@@ -66,6 +66,10 @@ def scenario(r, cli, restart):
     r("bad-plan", "build.check", "plan_stale", **invalid, plan=dict(plan_id=ref["plan_id"], revision=1))
     failed = build("first")
     assert not failed["passed"] and sum(t["passed"] for t in failed["tests"]) == 2, failed
+    entry = r("build-feed", "oversight.list", scope="open", **scope)["items"][0]
+    assert entry["risk"] == "build" and entry["report_id"] == failed["report_id"]
+    evidence = r("build-detail", "oversight.get", seq=entry["seq"])
+    assert evidence["tests"] == failed["tests"] and evidence["related"]
     login = dict(kind="login", account="guest@example.test", code="246810")
     preview(failed, login, "build_required")
     accept("build_required")

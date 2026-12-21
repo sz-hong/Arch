@@ -165,6 +165,8 @@ impl Store {
             let active = run.live(&tx).await?;
             let grant = run.grant(&tx).await;
             let mut decision = json!({"reported_model":response.model});
+            let refused =
+                active && grant.is_ok() && matches!(response.decision, Err("tool_denied"));
             let proposal = matches!(
                 response.decision,
                 Ok(Decision::Quote { .. }) | Err("invalid_tool_call" | "tool_denied")
@@ -233,6 +235,7 @@ impl Store {
                 "input_tokens":input,"output_tokens":output,"cost_usd_micro":cost,"decision":decision["kind"],
                 "error":decision["error"]})).await?;
             if proposal {
+                let eligible = refused && matches!(action, Err("tool_denied"));
                 let kind = if action.is_ok() {
                     "tool_completed"
                 } else {
@@ -245,9 +248,12 @@ impl Store {
                     json!({"run_id":rid,"step":step,"operation_id":operation,
                     "project_id":run.project,"session_id":run.session,"grant_id":run.plan.grant_id,
                     "capability":decision["capability"],"agent_id":decision["agent_id"],"cost_usd_micro":0,
-                    "quoted_usd_micro":decision["quoted_usd_micro"],"error":decision["error"]}),
+                    "eligible":eligible,"quoted_usd_micro":decision["quoted_usd_micro"],"error":decision["error"]}),
                 )
                 .await?;
+                if eligible {
+                    super::oversight::automatic(&tx, rid).await?;
+                }
             }
             if let Ok(Some(text)) = &action {
                 tx.execute(

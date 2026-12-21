@@ -13,6 +13,7 @@ use tokio_postgres::{Error, Transaction};
 const STALE: Failure = Rejected("plan_stale");
 
 pub(super) async fn preview(tx: &Transaction<'_>, goal: &Goal) -> Result<Value, Failure> {
+    super::oversight::gm_available(tx).await?;
     let project = &goal.project_id;
     let (kind, steps) = workflow(&goal.goal).map_err(Rejected)?;
     tx.query_opt(

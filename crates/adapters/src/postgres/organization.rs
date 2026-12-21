@@ -183,7 +183,23 @@ pub(super) async fn end_assignments(
     Ok(ids.len() as u64)
 }
 
+// Only persist the protected office and the attempted operation. Never record
+// untrusted handover text, and never attribute a local request to the GM.
+pub(super) async fn protected(tx: &Transaction<'_>, plan: &Plan) -> Result<bool, Failure> {
+    let (agent, action) = match plan {
+        Plan::Archive { agent_id, .. } => (agent_id, "archive"),
+        Plan::Transfer { agent_id, .. } => (agent_id, "transfer"),
+        Plan::Assign { agent_id, .. } => (agent_id, "assign"),
+        _ => return Ok(false),
+    };
+    Ok(tx.query_opt("SELECT append_event('oversight.protected',$2) FROM agent WHERE id=$1 AND role='oversight'",
+        &[agent,&json!({"agent_id":agent,"action":action})]).await?.is_some())
+}
+
 pub(super) async fn change(tx: &Transaction<'_>, directive: Directive) -> Result<Value, Failure> {
+    if !matches!(directive.plan, Plan::Release { .. } | Plan::Archive { .. }) {
+        super::oversight::gm_available(tx).await?;
+    }
     if directive.revision != revision(tx).await? {
         return Err(Rejected("organization_stale"));
     }

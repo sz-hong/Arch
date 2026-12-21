@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 23](../v0.7.0/OVERSIGHT.md) 本機 Owner 可用 oversight.list、oversight.get、oversight.change 查詢及介入。system.status 增加 oversight_open。介入必須附帶監察版本及理由。
+
 > [Stage 22](../v0.6.0/BUILD.md) 本機 Owner 新增 build.check 和 build.preview。workspace.status 提供最近報告和待驗收產品計畫，plan.get 提供 checks。
 
 > [Stage 21](../v0.6.0/WORKSPACE.md) 本機 Owner 的 workspace.* 方法支援版本讀寫、選區報價、派送、提案、審查、整合及退回。

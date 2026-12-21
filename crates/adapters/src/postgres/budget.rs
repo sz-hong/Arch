@@ -290,6 +290,11 @@ impl Store {
         result["metrics"] = json!(p.sample);
         result["metrics"]["sampled_at"] = json!(row.get::<_, Option<String>>(5));
         result["budget"] = row.get(1);
+        result["oversight_open"] = json!(
+            tx.query_one("SELECT count(*) FROM oversight_open", &[])
+                .await?
+                .get::<_, i64>(0)
+        );
         result["active_count"] = json!(active);
         result["queue_depth"] = json!(queue);
         result["pending_count"] = json!(row.get::<_, i64>(4));
