@@ -1,4 +1,4 @@
-"""Upgrade a disposable Stage 17 through 22 company and verify old binaries refuse the new schema."""
+"""Upgrade a disposable Stage 17 through 23 company and verify old binaries refuse the new schema."""
 import os
 from pathlib import Path
 import subprocess
@@ -7,7 +7,7 @@ import tempfile
 
 import check_storage
 
-HAS_WORKSPACE = any(x in sys.argv for x in ("--stage21", "--stage22"))
+HAS_WORKSPACE = any(x in sys.argv for x in ("--stage21", "--stage22", "--stage23"))
 HAS_MEETING = "--stage20" in sys.argv or HAS_WORKSPACE
 
 
@@ -35,6 +35,14 @@ def before(request, cli, restart):
                 members=[m["session_id"] for m in current["nodes"][:2]], minutes=15)
     if HAS_WORKSPACE:
         request("old-code", "workspace.save", project_id=pid, head="", path="old.py", content="x = 42")
+    if "--stage23" in sys.argv:
+        from check_research import job
+        request("slots", "limits.set", max_active=1, limit_usd_micro=100000,
+                period=request("state", "system.status")["period"])
+        request("resume", "system.resume", reason="合成舊資料")
+        for i in range(3):
+            job(request, scope, "old-"+str(i), f"批次加總 1 {i}", model="mock")
+        request("prior-policy", "oversight.change", revision=0, action=dict(kind="enable"), reason="保留設定")
     return gm, scope, memory["source_id"], staff, plan
 
 
@@ -45,7 +53,11 @@ def verify(request, cli, restart):
     company = request("org", "org.snapshot")
     assert company["gm"] == gm["agent_id"] and company["oversight"] != company["gm"]
     feed = request("feed", "oversight.list")
-    assert feed["items"] and feed["office"] == company["oversight"] and not feed["enabled"]
+    assert feed["items"] and feed["office"] == company["oversight"] and feed["enabled"] == ("--stage23" in sys.argv)
+    if "--stage23" in sys.argv:
+        from check_research import until
+        study = until(request, scope["project_id"], "verified", "Algorithm")
+        assert study["metrics"]["attempts"] == 3
     draft = request("plan", "plan.preview", project_id=scope["project_id"], goal="訂閱定價")
     if staff:
         assert draft["nodes"][0]["session_id"] == staff["session_id"]
@@ -77,8 +89,8 @@ def verify(request, cli, restart):
 
 
 if __name__ == "__main__":
-    if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--stage18"], ["--stage19"], ["--stage20"], ["--stage21"], ["--stage22"]):
-        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18, --stage19, --stage20, --stage21 or --stage22]")
+    if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--stage18"], ["--stage19"], ["--stage20"], ["--stage21"], ["--stage22"], ["--stage23"]):
+        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18, --stage19, --stage20, --stage21, --stage22 or --stage23]")
     with tempfile.TemporaryDirectory(prefix="arch18-up-") as root:
         new = check_storage.CORE
         old = Path(sys.argv[1]).resolve(strict=True)
@@ -89,7 +101,7 @@ if __name__ == "__main__":
         env = dict(os.environ, HOME=root, XDG_DATA_HOME=root+"/data")
         blocked = subprocess.run([old, "--serve"], env=env, capture_output=True, timeout=20)
         assert blocked.returncode != 0 and b"unsupported Arch schema" in blocked.stderr
-    if "--stage22" in sys.argv:
+    if "--stage22" in sys.argv or "--stage23" in sys.argv:
         # The very first startup must install all migration guards, before any restart.
         with tempfile.TemporaryDirectory(prefix="arch23-fresh-") as root:
             check_storage.check(Path(root), lambda request, *_: request("feed", "oversight.list"))

@@ -2,7 +2,7 @@
 
 [治理原則](../oversight.md) · [決策設計](../decisions.md) · [安全邊界](../../SECURITY.md) · [測試步驟](../../CONTRIBUTING.md)
 
-**升級前先停止 Core，同時備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。** 首次啟動會在同一筆交易內將 schema v1 至 v6 升至 v7。舊版排程器無法保證凍結有效，因此會拒絕 v7。回退請還原升級前的整組備份。
+**升級前先停止 Core，同時備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。** Stage 23 首次啟動會在同一筆交易內將 schema v1 至 v6 升至 v7。目前版本請參照 [Stage 24 升級說明](../v0.8.0/RESEARCH.md)。舊版排程器無法保證凍結有效，因此會拒絕 v7。回退請還原升級前的整組備份。
 
 ## Owner 如何查一筆決策
 

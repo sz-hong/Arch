@@ -51,6 +51,7 @@ import { Logo, Modal, Workspace } from "./Workspace"
 import { CodeWorkspace, type Draft } from "./CodeWorkspace"
 import { Collaboration } from "./Collaboration"
 import { Planning } from "./Planning"
+import { Research } from "./Research"
 import { Oversight } from "./Oversight"
 import { Organization } from "./Organization"
 import { Resources } from "./Resources"
@@ -101,6 +102,7 @@ const titles = {
   tools: "工具管理中心",
   agent: "多步執行",
   models: "模型設定",
+  research: "研發與能力資產",
   oversight: "監察與決策",
   resources: "經費與資源",
   new: "新增專案",
@@ -478,6 +480,10 @@ function App() {
               <span>監察與決策</span>
               {control?.oversight_open ? <small>{control.oversight_open} 待處理</small> : null}
             </button>
+            <button disabled={offline || demo || !project} onClick={() => open("research")}>
+              <FlaskConical />
+              研發與能力資產
+            </button>
             <button disabled={offline || demo || !project} onClick={() => open("code")}>
               <Code2 />
               開發工作區
@@ -629,6 +635,9 @@ function App() {
       {modal && modal !== "memory" && modal !== "tools" && modal !== "agent" && (
         <Modal key={modal} title={titles[modal]} close={() => show(undefined)}>
           {error && <p className="error">{error}</p>}
+          {modal === "research" && project && control && (
+            <Research project={project} projects={projects} control={control} />
+          )}
           {modal === "oversight" && control && (
             <Oversight
               projects={projects}

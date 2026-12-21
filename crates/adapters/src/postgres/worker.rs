@@ -61,6 +61,9 @@ impl RunStore for Store {
         if self.product_slot.try_lock().is_err() {
             return Ok(None);
         }
+        if !self.paused() && super::research::discover(&tx).await? {
+            self.wake.notify_one();
+        }
         let changed = super::planning::advance(&tx).await?;
         if budget::Limits::get(&tx)
             .await?
@@ -95,6 +98,8 @@ impl RunStore for Store {
             if changed {
                 self.changed.send_replace(());
             }
+            drop(client);
+            self.research_idle().await?;
             return Ok(None);
         };
         let job = Job {

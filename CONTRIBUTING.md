@@ -273,3 +273,17 @@ python3 -B scripts/check_product.py
 ```
 
 設定 ARCH_OVERSIGHT_SHOTS 為既有目錄，可儲存複查與凍結畫面。若有可信任的 Stage 22 Core，執行 `python3 -B scripts/check_organization_upgrade.py /path/to/stage22/arch-core --stage22`，核對既有公司升級、首次啟動的新公司及兩者的降版保護。另跑儲存、組織、規劃、協作、工具、預算與排程回歸。詳見[監察手冊](docs/v0.7.0/OVERSIGHT.md)。
+
+## Stage 24 研發部自主改善
+
+沿用 Stage 23 的環境。隔離驗證及本機執行須使用非 root Linux x86_64、/usr/bin/python3 和 libseccomp。測試建立臨時資料庫和合成公司，HTTPS 測試只連接本機測試端點。
+
+```sh
+cargo build --locked -p arch-core
+pnpm build
+python3 -B scripts/check_research.py
+python3 -B scripts/check_gateway.py --research
+python3 -B scripts/check_research_studio.py
+```
+
+設定 ARCH_RESEARCH_SHOTS 為既有目錄可保存驗證與採用畫面。若有可信任的 Stage 23 Core，使用 `python3 -B scripts/check_organization_upgrade.py /path/to/stage23/arch-core --stage23`，驗證 v7 升至 v8 後的歷史工作、監察設定、公司資料及降版保護。另跑排程、帳本、組織、監察、沙箱和 Studio 回歸。詳見[研發操作手冊](docs/v0.8.0/RESEARCH.md)。

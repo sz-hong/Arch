@@ -45,6 +45,7 @@ def check(home, scenario=None, *, started=None):
         if error:
             assert reply["error"]["code"] == error, reply
         else:
+            assert "result" in reply, (method, reply.get("error", {}).get("code"))
             return reply["result"]
 
     child = None
@@ -93,6 +94,7 @@ def check(home, scenario=None, *, started=None):
         with psycopg.connect(**app) as db:
             for sql in ["CREATE TABLE forbidden(i int)", "UPDATE event_counter SET last_seq=0",
                         "SELECT next_event_seq()", "DELETE FROM event", "SELECT * FROM budget",
+                        "DELETE FROM rd_history", "DELETE FROM rd_sample", "DELETE FROM rd_use",
                         "DELETE FROM oversight_action", "UPDATE oversight_action SET reason='x'",
                         "UPDATE usage SET status='released'"]:
                 try:

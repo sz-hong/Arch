@@ -30,6 +30,7 @@ const scopes = [
   ["controls", "介入紀錄", Gavel],
 ] as const
 const risks: Record<string, string> = {
+  research: "研發驗證失敗",
   interference: "干預監察",
   authority: "模型越權",
   emergency: "自動凍結",
@@ -42,6 +43,11 @@ const risks: Record<string, string> = {
   appeal: "申訴",
 }
 const names: Record<string, string> = {
+  "research.opened": "發現重複工作",
+  "research.checked": "研發隔離驗證",
+  "research.changed": "能力採用決策",
+  "research.revoked": "監察撤銷能力",
+  "research.used": "使用本機能力",
   "org.changed": "人員與派任",
   "session.created": "建立對話",
   "project.created": "建立專案",
@@ -113,7 +119,7 @@ const actions = {
   hold: ["暫停排程", "保留這筆排隊任務及預留額度，直到放行或取消。"],
   release: ["放行任務", "重新加入可派送佇列，仍受預算與資源限制。"],
   stop: ["取消任務", "取消後無法恢復。已送出的模型請求可能仍會計費。"],
-  freeze: ["凍結身分", "跨專案取消任務並撤銷工具、Skill、MCP 授權。凍結總經理也會停止新分工。"],
+  freeze: ["凍結身分", "跨專案取消任務並撤銷工具、Skill、MCP 與本機能力授權。凍結總經理也會停止新分工。"],
   restore: ["解除凍結", "確認工作已停止且用量已對帳。原有授權與已取消的任務不會恢復。"],
   enable: [
     "啟用自動凍結",
@@ -162,6 +168,7 @@ const fields = {
   grant_id: "授權",
   plan_id: "計畫",
   node: "節點",
+  study_id: "改善任務",
   case_id: "申訴案",
   node_reason: "節點原因",
   digest: "成果摘要值",
@@ -182,6 +189,7 @@ type Note = {
   reason: string
   created_at: string
   effects: {
+    assets?: number
     grants?: number
     workers?: number
     skills?: number
@@ -356,7 +364,7 @@ export function Oversight({ projects, profiles, control, sync }: Props) {
         <div>{n.reason}</div>
         {fx.grants != null && (
           <small>
-            撤銷工具 {fx.grants} · Skill {fx.skills} · MCP {fx.mcp}
+            撤銷工具 {fx.grants} · Skill {fx.skills} · MCP {fx.mcp} · 本機能力 {fx.assets ?? 0}
             <br />
             取消排隊 {fx.cancelled} · 請求停止 {fx.stopping} · 工具工作 {fx.workers}
           </small>

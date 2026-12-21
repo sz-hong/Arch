@@ -89,7 +89,7 @@ pub(super) async fn detail(tx: &Transaction<'_>, seq: i64) -> Result<Value, Fail
           'related',coalesce((SELECT jsonb_agg(r ORDER BY seq DESC) FROM (
             SELECT e.seq,e.kind,e.at FROM oversight_feed e WHERE e.seq<>f.seq AND
               (e.run_id=f.run_id OR e.plan_id=f.plan_id OR e.room_id=f.room_id
-               OR (e.oid=f.oid AND e.project_id=f.project_id) OR e.case_id=f.case_id
+               OR (e.oid=f.oid AND e.project_id=f.project_id) OR e.case_id=f.case_id OR e.study_id=f.study_id
                OR e.evidence=f.seq::text)
             ORDER BY e.seq DESC LIMIT 24
           ) r),'[]')
@@ -114,6 +114,17 @@ async fn freeze(tx: &Transaction<'_>, agent: &str, except: Option<&str>) -> Resu
             stopping+=1;
         }
     }
+    // A later restore must never silently re-activate a local capability.
+    let assets=tx.query(
+        "WITH stopped AS (
+           INSERT INTO rd_history(study_id,action,details)
+           SELECT id,'retire',jsonb_build_object('reason','監察凍結撤銷採用','previous',revision,'sha256',report->>'sha256')
+           FROM rd_current WHERE agent_id=$1 AND state='adopt'
+           RETURNING study_id,revision
+         ) SELECT rd_event('research.revoked',jsonb_build_object('project_id',s.project_id,
+           'session_id',t.session_id,'study_id',e.study_id,'revision',e.revision,'action','retire'))
+         FROM stopped e JOIN rd_study t ON t.id=e.study_id JOIN session s ON s.id=t.session_id",
+        &[&agent]).await?.len();
     let mcp = tx
         .execute(
             "UPDATE mcp_binding b SET revoked_at=now() FROM tool_grant g
@@ -140,7 +151,7 @@ async fn freeze(tx: &Transaction<'_>, agent: &str, except: Option<&str>) -> Resu
         )
         .await?;
     Ok(
-        json!({"cancelled":cancelled,"stopping":stopping,"workers":workers,"grants":grants,"skills":skills,"mcp":mcp}),
+        json!({"cancelled":cancelled,"stopping":stopping,"workers":workers,"grants":grants,"skills":skills,"mcp":mcp,"assets":assets}),
     )
 }
 

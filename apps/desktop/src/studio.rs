@@ -106,6 +106,7 @@ fn allowed(method: &str, params: &Value) -> bool {
         | "appeal.list" | "appeal.resolve" => collaboration_allowed(method, params),
         "plan.preview" | "plan.create" | "plan.list" | "plan.get" | "plan.quote"
         | "plan.decide" => plan_allowed(method, params),
+        "research.list" | "research.change" | "research.use" => research_allowed(method, params),
         "oversight.list" | "oversight.get" | "oversight.change" => {
             oversight_allowed(method, params)
         }
@@ -222,6 +223,54 @@ fn allowed(method: &str, params: &Value) -> bool {
             .is_some_and(|n| n <= 9_007_199_254_740_991),
         _ => false,
     }
+}
+
+fn research_allowed(method: &str, p: &Value) -> bool {
+    if !uuid(&p["project_id"]) {
+        return false;
+    }
+    let n = p.as_object().map_or(0, |m| m.len());
+    let valid = uuid(&p["study_id"]) && p["revision"].is_u64();
+    match method {
+        "research.list" => n == 1 || (n == 2 && p["before"].is_u64()),
+        "research.change" => {
+            valid
+                && n == 5
+                && matches!(
+                    p["action"].as_str(),
+                    Some("adopt" | "dismiss" | "retire" | "retry")
+                )
+                && p["reason"]
+                    .as_str()
+                    .is_some_and(|s| (1..=512).contains(&s.len()))
+        }
+        "research.use" => {
+            valid
+                && n == 5
+                && uuid(&p["session_id"])
+                && p["input"]
+                    .as_str()
+                    .is_some_and(|s| (1..=256).contains(&s.len()))
+        }
+        _ => false,
+    }
+}
+
+#[test]
+fn research_scopes() {
+    let id = "01234567-89ab-cdef-0123-456789abcdef";
+    let mut p = json!({"project_id":id,"session_id":id,"study_id":id,"revision":12,"input":"批次加總 12 45"});
+    assert!(allowed("research.use", &p));
+    p["source"] = json!("override");
+    assert!(!allowed("research.use", &p));
+    assert!(!allowed(
+        "research.change",
+        &json!({"project_id":id,"study_id":id,"revision":1,"action":"verify","reason":"x"})
+    ));
+    assert!(!allowed(
+        "research.list",
+        &json!({"project_id":id,"raw":true})
+    ));
 }
 
 fn oversight_allowed(method: &str, p: &Value) -> bool {

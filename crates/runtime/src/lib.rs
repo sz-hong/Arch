@@ -9,6 +9,7 @@ pub mod oversight;
 pub mod planning;
 pub mod product;
 pub mod profile;
+pub mod research;
 pub mod resources;
 pub mod scheduler;
 pub mod skills;
@@ -34,6 +35,12 @@ fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D:
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "research.list")]
+    Research(research::Query),
+    #[serde(rename = "research.change")]
+    ReviewResearch(research::Decision),
+    #[serde(rename = "research.use")]
+    UseAsset(research::Invocation),
     #[serde(rename = "oversight.list")]
     Decisions(oversight::Feed),
     #[serde(rename = "oversight.get")]
@@ -389,6 +396,8 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::ReviewResearch(_) => Some("research.changed"),
+            Self::UseAsset(_) => Some("research.used"),
             Self::Intervene(_) => Some("oversight.changed"),
             Self::CheckProduct(_) => Some("build.checked"),
             Self::SaveFile(_) => Some("workspace.saved"),

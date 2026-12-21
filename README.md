@@ -4,11 +4,15 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 > 已有 [v0.1.0 工程骨架](docs/v0.1.0/ENGINEERING.md)、背景 Core、經身分驗證的本機握手及受管 PostgreSQL 專案與對話儲存。[Arch Studio](docs/v0.1.0/STUDIO.md) 與原生 CLI 支援免費 Mock、計費模擬與 [Chat Completions 相容 HTTPS 端點](docs/v0.1.0/STUDIO.md)，可預留公司月預算、核對用量、按主機負載調度、取消及重播事件。參閱[建置步驟](CONTRIBUTING.md)。正式 Agent 執行引擎尚未完成。
 
+## v0.8.0 開發進度
+
+[Stage 24 研發部自主改善](docs/v0.8.0/RESEARCH.md)從已結算工作辨識重複輸入格式，有同案研發與獨立 QA 派任時自動進行[隔離驗證](docs/v0.8.0/images/trial.png)。Owner 可在「研發與能力資產」比較費用與測試證據、核准[本機執行](docs/v0.8.0/images/asset.png)、停用及重測。首版限庫存、加總與兩種報價格式。一般 Skill 建議待人工評估。
+
+**升級前先停妥 Core 並備份公司資料。** 本版會將 schema v1 至 v7 升至 v8。回退須還原升級前的備份。使用工作區後請一併備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。
+
 ## v0.7.0 開發進度
 
 [Stage 23 獨立監察與決策中心](docs/v0.7.0/OVERSIGHT.md)已接入 Core 和 Studio。Owner 可以跨專案查核總經理與員工的決策、[追蹤改善](docs/v0.7.0/images/review.png)、暫停排程及[凍結身分](docs/v0.7.0/images/freeze.png)。監察規則無須呼叫模型。多步模型反覆越權時的自動凍結預設關閉。
-
-**升級前先停妥 Core 並備份公司資料。** 本版會將 schema v1 至 v6 升至 v7。回退須還原升級前的備份。使用工作區後請一併備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。
 
 ## v0.6.0 開發進度
 

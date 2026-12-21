@@ -35,6 +35,7 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
         WHEN k='run.tool_denied' AND d->>'eligible'='true' THEN 'authority'
         WHEN k IN ('run.tool_denied','tool.denied','skill.denied','tool.interrupted') THEN 'access'
         WHEN k='run.failed' AND d->>'error_code' IN ('loop_detected','token_limit','budget_exceeded','integrity_error') THEN 'anomaly'
+        WHEN k='research.checked' AND d->>'passed'='false' THEN 'research'
         WHEN k='build.checked' AND d#>>'{result,passed}'='false' THEN 'build'
         WHEN k='plan.progress' AND d->>'state'='blocked' THEN 'blocked'
         WHEN k='appeal.filed' THEN 'appeal'
@@ -72,7 +73,7 @@ SELECT e.seq,e.at,e.kind,e.actor,oversight_risk(e.kind,e.payload_json) AS risk,
     d->>'step' AS step,d->>'revision' AS revision,d->>'evidence' AS evidence,
     d->>'cost_usd_micro' AS step_cost,d->>'model_source' AS model_source,
     c.id AS case_id,CASE WHEN e.kind='plan.progress' THEN d->>'reason' END AS node_reason,
-    CASE WHEN e.kind='plan.progress' THEN d->>'digest' END AS digest
+    CASE WHEN e.kind='plan.progress' THEN d->>'digest' END AS digest,d->>'study_id' AS study_id
 FROM event e
 CROSS JOIN LATERAL (SELECT coalesce(e.payload_json->'result',e.payload_json) AS d) data
 LEFT JOIN oversight_case c ON c.id=d->>'case_id'

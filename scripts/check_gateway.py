@@ -50,6 +50,8 @@ class Provider(http.server.BaseHTTPRequestHandler):
             self.wfile.write(("data: " + chunk + "\r\n\r\n").encode())
 
         content = KEY if name == "echo" else "茶🍵"
+        if "--research" in sys.argv:
+            content = "補貨"
         if "--product" in sys.argv:
             content = 'def login(a,b): return a.strip().lower()=="guest@example.test" and b=="246810"'
         if "--collaboration" in sys.argv:
@@ -326,6 +328,10 @@ def exercise():
         endpoint = f"https://127.0.0.1:{server.server_port}/v1/chat/completions"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
+            if "--research" in sys.argv:
+                import check_research
+                check(home, lambda *args: check_research.remote(*args, endpoint, bind, calls))
+                return
             if "--oversight" in sys.argv:
                 import check_oversight
                 check(home, lambda *args: check_oversight.remote(*args, endpoint, bind))

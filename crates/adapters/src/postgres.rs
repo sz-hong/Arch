@@ -20,6 +20,7 @@ mod planning;
 mod product;
 mod profiles;
 mod remote;
+mod research;
 mod runs;
 mod skills;
 mod tools;
@@ -108,7 +109,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=7) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=8) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -164,6 +165,9 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("oversight.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("research.sql"))
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("memory.sql"))
@@ -230,6 +234,9 @@ impl Store {
         ) {
             return self.product(id, op).await;
         }
+        if let Operation::UseAsset(d) = &op {
+            return self.use_asset(id, &op, d).await;
+        }
         if let Operation::Search(q) = op {
             return self.search(q).await;
         }
@@ -237,6 +244,7 @@ impl Store {
         let tx = client.transaction().await?;
         let Some(kind) = op.event() else {
             let result = match op {
+                Operation::Research(q) => research::list(&tx, q).await?,
                 Operation::Decisions(q) => oversight::feed(&tx, q).await?,
                 Operation::Evidence { seq } => oversight::detail(&tx, seq).await?,
                 Operation::Workspace { project_id } => {
@@ -481,6 +489,7 @@ impl Store {
         let mut reindex = None;
         let mut settings = None;
         let result = match op {
+            Operation::ReviewResearch(d) => research::decide(&tx, d).await?,
             Operation::Intervene(d) => oversight::change(&tx, d).await?,
             Operation::SaveFile(save) => workspace::save(&tx, &self.root, save).await?,
             Operation::StartEdit { request, approval } => {
