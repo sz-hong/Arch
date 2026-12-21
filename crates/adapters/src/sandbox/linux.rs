@@ -339,3 +339,30 @@ pub fn worker() -> ! {
         libc::_exit(0)
     }
 }
+
+pub(crate) async fn product(
+    input: &str,
+    stop: watch::Receiver<()>,
+) -> Result<String, &'static str> {
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(WALL_MS);
+    let child = Command::new("/usr/bin/python3")
+        .args(["-ISB", "-c", include_str!("product.py")])
+        .arg(std::process::id().to_string())
+        .env_clear()
+        .current_dir("/")
+        .kill_on_drop(true)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| UNAVAILABLE)?;
+    supervise(
+        child,
+        input,
+        16384,
+        stop,
+        deadline,
+        deadline + Duration::from_secs(1),
+    )
+    .await
+}

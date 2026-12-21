@@ -44,6 +44,7 @@ type Decision = Employee & {
   withdrawn?: number
 }
 type Entry = {
+  report_id: string | null
   oid: string | null
   room_id: string | null
   outcome: string | null
@@ -138,6 +139,7 @@ function Audit({ data }: { data: Snapshot }) {
               對話: e.session_id,
               任務: e.run_id,
               提交: e.oid,
+              建置報告: e.report_id,
               協作: e.room_id,
               裁決: e.outcome,
               計畫: e.plan_id,

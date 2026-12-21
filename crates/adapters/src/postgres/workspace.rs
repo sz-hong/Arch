@@ -19,7 +19,11 @@ async fn uid(tx: &Transaction<'_>) -> Result<String, Failure> {
         .await?
         .get(0))
 }
-async fn head(tx: &Transaction<'_>, project: &str, write: bool) -> Result<String, Failure> {
+pub(super) async fn head(
+    tx: &Transaction<'_>,
+    project: &str,
+    write: bool,
+) -> Result<String, Failure> {
     Ok(tx
         .query_opt(
             "SELECT coalesce((SELECT oid FROM ws_version WHERE project_id=$1
@@ -93,7 +97,7 @@ pub(super) async fn status(
         .as_ref()
         .map(|r| format!("studio/{}", r.get::<_, &str>(0)));
     Ok(
-        json!({"head":current,"branch":branch,"directory":directory,"files":files,"versions":versions,"tasks":tasks,
+        json!({"products":super::product::status(tx,project).await?,"head":current,"branch":branch,"directory":directory,"files":files,"versions":versions,"tasks":tasks,
         "available":cfg!(target_os="linux")&&Path::new("/usr/bin/git").is_file()}),
     )
 }

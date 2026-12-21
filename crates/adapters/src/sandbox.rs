@@ -48,3 +48,11 @@ pub async fn read(
 ) -> Result<String, &'static str> {
     Err("sandbox_unavailable")
 }
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) use linux::product;
+
+#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+pub(crate) async fn product(_: &str, _: watch::Receiver<()>) -> Result<String, &'static str> {
+    Err("sandbox_unavailable")
+}

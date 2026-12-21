@@ -274,7 +274,7 @@ impl Store {
             &[&p.sample.sampled_ms],
         ).await?;
         let paused: bool = row.get(0);
-        let active: i64 = row.get(2);
+        let active = row.get::<_, i64>(2) + i64::from(self.product_slot.try_lock().is_err());
         let queue: i64 = row.get(3);
         let over = overrun(tx).await?;
         let reason = if paused {

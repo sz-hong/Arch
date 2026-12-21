@@ -243,3 +243,17 @@ python3 -B scripts/check_workspace_studio.py
 ```
 
 設定 ARCH_CODE_SHOTS 為既有目錄可保存編輯與審查畫面。若有可信任的 Stage 20 Core，執行 `python3 -B scripts/check_organization_upgrade.py /path/to/stage20/arch-core --stage20`，驗證保留既有會議、寫入首版程式碼、重啟及拒絕降版。升級與復原限制見[工作區手冊](docs/v0.6.0/WORKSPACE.md)。
+
+## 22 受控建置、測試與預覽
+
+沿用 Stage 21 測試環境及 Studio 建置步驟，另需非 root Linux x86_64、支援 close_range 的系統、/usr/bin/python3（含 ctypes）與 libseccomp.so.2。測試使用合成登入資料、一次性資料庫與本機 HTTPS 模擬服務。請勿提供真實帳號或金鑰。
+
+```sh
+cargo build --locked -p arch-core
+pnpm build
+python3 -B scripts/check_product.py
+python3 -B scripts/check_product_studio.py
+python3 -B scripts/check_gateway.py --product
+```
+
+可設定 ARCH_PRODUCT_SHOTS 為既有目錄以保存失敗、登入及 Todo 畫面。若有可信任的 Stage 21 Core，執行 `python3 -B scripts/check_organization_upgrade.py /path/to/stage21/arch-core --stage21`，核對 v5 升至 v6 保留原有提交及計畫，並拒絕降版。另跑工作區、規劃、組織、資源與沙箱回歸測試。操作及契約見[建置手冊](docs/v0.6.0/BUILD.md)。

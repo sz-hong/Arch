@@ -5,6 +5,7 @@ import {
   Code2,
   FileCode2,
   FilePlus2,
+  FlaskConical,
   FolderOpen,
   GitBranch,
   GitCommitHorizontal,
@@ -17,6 +18,7 @@ import {
   Users,
 } from "lucide-react"
 import { bytes, call, money, type Control, type Project, type Session } from "./client"
+import { BuildPanel, type Products } from "./BuildPanel"
 import "./code.css"
 
 export type Draft = { path: string; text: string; original: string | null }
@@ -37,6 +39,7 @@ type Task = {
   integrated: string | null
 }
 type Status = {
+  products: Products
   available: boolean
   directory: string | null
   head: string
@@ -80,6 +83,11 @@ type Quote = {
 type Props = { project: Project; sessions: Session[]; control: Control; drafts: Map<string, Draft> }
 const labels = { save: "儲存", agent: "提案", integrate: "整合" }
 const errors: Record<string, string> = {
+  build_required: "請重新執行目前版本的測試。",
+  plan_stale: "計畫狀態已變更，請重新整理再選擇計畫。",
+  sandbox_unavailable: "隔離程序無法啟動。需要 Linux x86_64、Python 3 及 libseccomp。",
+  worker_interrupted: "工作已中止，請檢查公司派送及資源限制。",
+  preview_failed: "預覽失敗，請檢查回傳資料或重新測試。",
   workspace_stale: "基準版本已變更。請重新整理後再核對，草稿已保留。",
   workspace_denied: "請檢查專案、員工派任與提交狀態。",
   workspace_io: "無法操作 Git，請檢查工作區及可用空間。",
@@ -176,6 +184,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
   const project_id = project.project_id
   const people = sessions.filter((s) => s.employee && !s.employee.ended)
   const key = (p: string) => project_id + "/" + p
+  const [building, showBuild] = useState(false)
   const [status, setStatus] = useState<Status>()
   const [file, setFile] = useState<Draft>()
   const [stale, setStale] = useState<string>()
@@ -211,6 +220,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
   const read = async (p: string, oid: string) =>
     (await call<{ content: string }>("workspace.read", { project_id, path: p, head: oid })).content
   function reset() {
+    showBuild(false)
     preview(undefined)
     compare(undefined)
     history(undefined)
@@ -314,6 +324,36 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
     current(status?.head ?? "")
     name("")
     put("")
+  }
+  function openTarget(path: string, initial: string) {
+    if (files().includes(path)) return void work(() => load(path))
+    reset()
+    edit({ path, original: null, text: initial })
+    current(status?.head ?? "")
+  }
+  function repair(path: string, session_id: string, instruction: string) {
+    void work(async () => {
+      if (!status || drafts.has(key(path))) throw Error("workspace_stale")
+      const body = await read(path, status.head)
+      const request = {
+        project_id,
+        head: status.head,
+        path,
+        session_id,
+        instruction,
+        start: 0,
+        end: bytes(body),
+      }
+      const result = await call<Quote>("workspace.quote", request)
+      reset()
+      setFile({ path, original: body, text: body })
+      current(status.head)
+      assign(session_id)
+      write(instruction)
+      mark([0, body.length])
+      preview({ ...result, request })
+      notify("修復範圍為整個檔案。請核對內容與費用，整合後重新測試。")
+    })
   }
   function propose() {
     const request = {
@@ -826,7 +866,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
       onKeyDown={(e) => {
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
           e.preventDefault()
-          if (!review && !old && !busy) save()
+          if (!building && !review && !old && !busy) save()
         }
       }}
     >
@@ -837,6 +877,20 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
           <GitBranch />
           {status?.branch?.slice(0, 14) ?? "尚無版本"}
         </span>
+        {!building && (
+          <button
+            className="cwBuild"
+            disabled={busy || unavailable || !!review || !!old}
+            onClick={() => {
+              report("")
+              notify("")
+              showBuild(true)
+            }}
+          >
+            <FlaskConical />
+            建置與預覽
+          </button>
+        )}
         <button
           disabled={busy}
           title="重新整理工作區"
@@ -859,13 +913,34 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
       {status?.available === false ? (
         <p>本版需要 Linux 與 /usr/bin/git。</p>
       ) : (
-        status && (
+        status &&
+        (building ? (
+          <BuildPanel
+            project_id={project_id}
+            head={status.head}
+            source={path}
+            files={status.files}
+            products={status.products}
+            people={people}
+            dirty={(p) => drafts.has(key(p))}
+            busy={busy}
+            paused={control.paused}
+            work={work}
+            back={() => {
+              showBuild(false)
+              report("")
+            }}
+            edit={openTarget}
+            repair={repair}
+            refresh={async () => setStatus(await call<Status>("workspace.status", { project_id }))}
+          />
+        ) : (
           <div className="cwGrid">
             {explorer()}
             <div className="cwMain">{center()}</div>
             {agent()}
           </div>
-        )
+        ))
       )}
     </div>
   )

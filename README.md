@@ -8,7 +8,9 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 [Stage 21 開發工作區](docs/v0.6.0/WORKSPACE.md)支援在 Studio 編輯文字檔、指定員工修改選取片段、查看 Git 差異和三方整合結果。限 Linux 與 Arch 管理的本機副本。可查看[編輯畫面](docs/v0.6.0/images/editor.png)及[差異審查](docs/v0.6.0/images/diff.png)。
 
-**升級前先停妥 Core 並備份公司資料。** 本版會將 schema v1 至 v4 升至 v5。回退須還原升級前的備份。使用工作區後請一併備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。
+[Stage 22 受控建置與互動預覽](docs/v0.6.0/BUILD.md)支援 Linux x86_64 記憶體內編譯及測試兩個 Python 範例。Owner 可查看[失敗報告與修復入口](docs/v0.6.0/images/repair.png)、操作[登入](docs/v0.6.0/images/login.png)與 [Todo 清單](docs/v0.6.0/images/todo.png)，並將測試結果連結到五角色產品計畫。
+
+**升級前先停妥 Core 並備份公司資料。** 本版會將 schema v1 至 v5 升至 v6。回退須還原升級前的備份。使用工作區後請一併備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。
 
 ## v0.5.0 開發進度
 

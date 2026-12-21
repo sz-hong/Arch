@@ -11,6 +11,7 @@ impl Store {
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
         self.stop_tool.send_replace(());
+        self.stop_product.send_replace(());
         if let Some(row) = tx
             .query_opt("DELETE FROM tool_pending RETURNING request_id,record", &[])
             .await?
@@ -57,6 +58,9 @@ impl RunStore for Store {
     async fn claim(&self) -> Result<Option<Job>, Error> {
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
+        if self.product_slot.try_lock().is_err() {
+            return Ok(None);
+        }
         let changed = super::planning::advance(&tx).await?;
         if budget::Limits::get(&tx)
             .await?

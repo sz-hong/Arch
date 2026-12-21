@@ -45,6 +45,7 @@ const states: Record<string, string> = {
 const errors: Record<string, string> = {
   invalid_request: "請檢查目標或退回理由的長度。",
   sensitive_input: "請移除疑似機密或金鑰的文字。",
+  build_required: "請到開發工作區重新連結計畫，並通過目前版本的測試。",
   plan_stale: "計畫或派任已變更，請重新預覽或檢查最新進度。",
   busy: "尚有工作執行中或待對帳，請稍後再試。",
   budget_exceeded: "公司可用預算不足。",
@@ -90,7 +91,13 @@ type NodeData = {
   disabled?: boolean
 }
 type Graph = { goal: string; template: string; nodes: NodeData[] }
-type Plan = Graph & { id: string; revision: number; state: string; reworks: number }
+type Plan = Graph & {
+  checks?: { recipe: string; oid: string; report_id: string; current: boolean; passed: boolean }[]
+  id: string
+  revision: number
+  state: string
+  reworks: number
+}
 type Preview = Graph & { preview_hash: string }
 type Summary = { plan_id: string; goal: string }
 type Quote = {
@@ -284,6 +291,7 @@ export function Planning({ project, control, sync }: Props) {
   const ref = { project_id, plan_id: current }
   const graph = draft ?? plan
   const node = graph?.nodes.find((n) => n.key === selected)
+  const blockedByBuild = plan?.checks?.some((c) => !c.current || !c.passed)
   const terminal = plan?.state === "accepted" || plan?.state === "cancelled"
   const submitted = plan?.nodes.some((n) => n.state === "submitted")
   const paid = graph?.nodes.filter((n) => n.profile_id !== "mock").length ?? 0
@@ -631,11 +639,19 @@ export function Planning({ project, control, sync }: Props) {
           <div className="planFoot">
             <ShieldCheck />
             <small>
-              {blocked && !terminal
-                ? blocked
-                : paid === 0
-                  ? "全程 Mock 模擬，僅核對流程與輸出完整性。"
-                  : paid + " 項工作須逐次核准費用或外送。Mock 僅模擬流程。"}
+              {plan?.checks?.map((c) => (
+                <span key={c.recipe} title={c.report_id}>
+                  {c.recipe}.py · {c.oid.slice(0, 8)} ·{" "}
+                  {terminal ? "結案紀錄" : !c.current ? "須重測" : c.passed ? "通過" : "未通過"}　
+                </span>
+              ))}
+              {blockedByBuild && !terminal
+                ? "請至開發工作區連結此計畫並重測。"
+                : blocked && !terminal
+                  ? blocked
+                  : paid === 0
+                    ? "全程 Mock 模擬，僅核對流程與輸出完整性。"
+                    : paid + " 項工作須逐次核准費用或外送。Mock 僅模擬流程。"}
             </small>
             {!confirm && (
               <div className="planActions">
@@ -655,7 +671,11 @@ export function Planning({ project, control, sync }: Props) {
                         取消計畫
                       </button>
                       {plan?.state === "review" && (
-                        <button disabled={busy} className="primary" onClick={() => ask("accept")}>
+                        <button
+                          disabled={busy || blockedByBuild}
+                          className="primary"
+                          onClick={() => ask("accept")}
+                        >
                           <Check />
                           驗收計畫
                         </button>

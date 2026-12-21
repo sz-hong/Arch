@@ -1,6 +1,6 @@
 # Arch 工作台
 
-> [Stage 21 已實作範圍](v0.6.0/WORKSPACE.md)涵蓋 Linux 受管 Git 副本、編輯器與選區結對開發。終端機、除錯與執行預覽仍在規劃中。
+> [Stage 21 已實作範圍](v0.6.0/WORKSPACE.md)涵蓋 Linux 受管 Git 副本、編輯器與選區結對開發。[Stage 22](v0.6.0/BUILD.md)支援兩個單檔 Python 範例的受控執行與預覽。終端機與除錯仍在規劃中。
 
 ## 已確認的方向
 

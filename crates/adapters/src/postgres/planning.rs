@@ -177,6 +177,7 @@ pub(super) async fn get(tx: &Transaction<'_>, id: &Reference) -> Result<Value, F
         .await?
         .ok_or(Rejected("not_found"))?;
     let mut plan: Value = row.get(0);
+    plan["checks"] = super::product::linked(tx, &id.plan_id).await?;
     let rows=tx.query("SELECT to_jsonb(n)||jsonb_build_object('department',d.name,'name',e.name,'lead',l.name,
          'profile_id',x.profile_id,'disabled',m.disabled_at IS NOT NULL,'model',m.model,
          'attempts',coalesce((SELECT jsonb_agg(jsonb_build_object('run_id',r.id,'state',r.state,
@@ -629,11 +630,20 @@ pub(super) async fn decide(
             {
                 return Err(Rejected("integrity_error"));
             }
+            let checks = super::product::linked(tx, plan).await?;
+            if checks
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["passed"] != true || c["current"] != true)
+            {
+                return Err(Rejected("build_required"));
+            }
             let manifest:Value=tx.query_one("SELECT jsonb_object_agg(key,jsonb_build_object('attempt',attempt,'sha256',digest))
                 FROM work_node WHERE plan_id=$1",&[plan]).await?.get(0);
             tx.execute("UPDATE work_plan SET state='accepted' WHERE id=$1", &[plan])
                 .await?;
-            json!({"kind":"accept","manifest":manifest})
+            json!({"kind":"accept","manifest":manifest,"checks":checks})
         }
         Action::Cancel {} => {
             for run in tx.query("SELECT a.run_id FROM work_node n JOIN work_attempt a USING(plan_id,key,attempt)

@@ -16,6 +16,7 @@ mod memory;
 mod metrics;
 mod organization;
 mod planning;
+mod product;
 mod profiles;
 mod remote;
 mod runs;
@@ -37,6 +38,8 @@ pub struct Store {
     embeddings: std::sync::OnceLock<embedding::Manager>,
     vector_enabled: bool,
     client: Mutex<Client>,
+    product_slot: Mutex<()>,
+    stop_product: tokio::sync::watch::Sender<()>,
     root: std::path::PathBuf,
     stop_tool: tokio::sync::watch::Sender<()>,
     paused: AtomicBool,
@@ -104,7 +107,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=5) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=6) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -144,6 +147,9 @@ impl Store {
         tx.batch_execute(include_str!("workspace.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("build.sql"))
+            .await
+            .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("mcp.sql"))
             .await
             .map_err(io::Error::other)?;
@@ -171,6 +177,8 @@ impl Store {
         let client = connect(cfg.user("arch_app").password(app_secret)).await?;
         Ok(Self {
             client: Mutex::new(client),
+            product_slot: Mutex::new(()),
+            stop_product: tokio::sync::watch::channel(()).0,
             embeddings: Default::default(),
             vector_enabled,
             root,
@@ -209,6 +217,12 @@ impl Store {
     }
 
     async fn apply(&self, id: &str, op: Operation) -> Result<Value, Failure> {
+        if matches!(
+            op,
+            Operation::CheckProduct(_) | Operation::PreviewProduct(_)
+        ) {
+            return self.product(id, op).await;
+        }
         if let Operation::Search(q) = op {
             return self.search(q).await;
         }
@@ -486,6 +500,11 @@ impl Store {
                 preview_hash,
             } => planning::create(&tx, request, &preview_hash).await?,
             Operation::DecidePlan(decision) => {
+                if matches!(decision.action, arch_runtime::planning::Action::Accept {})
+                    && self.product_slot.try_lock().is_err()
+                {
+                    return Err(Failure::Rejected("busy"));
+                }
                 planning::decide(&tx, decision, self.mismatch).await?
             }
             Operation::Organize(directive) => organization::change(&tx, directive).await?,
@@ -736,6 +755,12 @@ impl Store {
             _ => 0,
         };
         tx.commit().await?;
+        if matches!(
+            kind,
+            "system.paused" | "limits.changed" | "project.archived"
+        ) {
+            self.stop_product.send_replace(());
+        }
         if stop > 0 {
             self.stop_tool.send_replace(());
         }

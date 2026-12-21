@@ -62,6 +62,9 @@ jobs:
           python -B scripts/check_workspace_studio.py
           python -B scripts/check_bge_m3.py
           sudo apt-get install -y postgresql-16-pgvector libseccomp2
+          python -B scripts/check_product.py
+          python -B scripts/check_product_studio.py
+          python -B scripts/check_gateway.py --product
           python -m pip install 'onnx>=1.16,<2' 'onnxruntime>=1.20,<2' 'tokenizers>=0.21,<0.24'
           python -B scripts/check_embeddings.py
           python -B scripts/check_memory_studio.py

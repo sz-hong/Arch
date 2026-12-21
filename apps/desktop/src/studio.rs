@@ -90,7 +90,9 @@ fn allowed(method: &str, params: &Value) -> bool {
             true
         }
         "run.start" | "run.estimate" => run_allowed(params),
-        "workspace.status"
+        "build.check"
+        | "build.preview"
+        | "workspace.status"
         | "workspace.read"
         | "workspace.save"
         | "workspace.quote"
@@ -247,6 +249,49 @@ fn workspace_allowed(method: &str, p: &Value) -> bool {
     let head = digest(&p["head"], 40);
     let content = p["content"].as_str().is_some_and(|s| s.len() <= 32768);
     match method {
+        "build.check" => {
+            head && matches!(p["recipe"].as_str(), Some("login" | "todo"))
+                && (count(3)
+                    || count(4)
+                        && p["plan"].as_object().is_some_and(|m| m.len() == 2)
+                        && uuid(&p["plan"]["plan_id"])
+                        && p["plan"]["revision"].is_u64())
+        }
+        "build.preview" => {
+            let input = &p["input"];
+            let fields = |n| input.as_object().is_some_and(|m| m.len() == n);
+            count(4)
+                && head
+                && uuid(&p["report_id"])
+                && match input["kind"].as_str() {
+                    Some("login") => {
+                        fields(3)
+                            && matches!(
+                                input["account"].as_str(),
+                                Some("guest@example.test" | "other@example.test")
+                            )
+                            && input["code"].as_str().is_some_and(|s| {
+                                s.len() == 6 && s.bytes().all(|b| b.is_ascii_digit())
+                            })
+                    }
+                    Some("todo") => {
+                        fields(4)
+                            && matches!(input["action"].as_str(), Some("add" | "toggle" | "remove"))
+                            && input["value"].as_str().is_some_and(|s| s.len() <= 120)
+                            && input["items"].as_array().is_some_and(|rows| {
+                                rows.len() <= 20
+                                    && rows.iter().all(|row| {
+                                        row.as_array().is_some_and(|a| {
+                                            a.len() == 2
+                                                && a[0].as_str().is_some_and(|s| s.len() <= 120)
+                                                && a[1].is_boolean()
+                                        })
+                                    })
+                            })
+                    }
+                    _ => false,
+                }
+        }
         "workspace.status" => count(1),
         "workspace.read" => count(3) && head && path,
         "workspace.save" => count(4) && path && (head || p["head"] == "") && content,
@@ -264,6 +309,19 @@ fn workspace_allowed(method: &str, p: &Value) -> bool {
         "workspace.integrate" => count(4) && task && digest(&p["review_hash"], 64) && content,
         _ => false,
     }
+}
+
+#[test]
+fn restrict_build() {
+    let id = "12345678-1234-1234-1234-123456789abc";
+    let mut build = json!({"project_id":id,"head":"b".repeat(40),"recipe":"todo","plan":{"plan_id":id,"revision":3}});
+    assert!(allowed("build.check", &build));
+    build["command"] = json!("other");
+    assert!(!allowed("build.check", &build));
+    let mut preview = json!({"project_id":id,"head":"b".repeat(40),"report_id":id,"input":{"kind":"todo","items":[],"action":"add","value":"A"}});
+    assert!(allowed("build.preview", &preview));
+    preview["input"]["script"] = json!("other");
+    assert!(!allowed("build.preview", &preview));
 }
 
 #[test]

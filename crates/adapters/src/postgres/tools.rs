@@ -324,7 +324,7 @@ impl Store {
         auth: &Authorized,
         record: &mut Value,
     ) -> Result<Option<Job>, Failure> {
-        if budget::Limits::get(tx)
+        if self.product_slot.try_lock().is_err() || budget::Limits::get(tx)
             .await?
             .gate(self.pressure())
             .is_some()

@@ -1,5 +1,7 @@
 # 單機資料與交易
 
+> [Stage 22](../v0.6.0/BUILD.md) [建置報告](../../crates/adapters/src/build.sql)連結 Git 提交、計畫與返工次數。升級前先備份，啟動交易將 schema v1 至 v5 升至 v6。
+
 > [Stage 21](../v0.6.0/WORKSPACE.md) 啟動交易將 schema v1 至 v4 升至 v5。[工作區表](../../crates/adapters/src/workspace.sql)保存專案目錄、Git 版本、選區與退回紀錄。升級前請備份，後續備份須包含 Git 資料。
 
 > [Stage 20](../v0.5.0/COLLABORATION.md) 啟動交易將 schema v1 至 v3 升至 v4。新增[協作與監察案件表](../../crates/adapters/src/collaboration.sql)。升級前請備份。
