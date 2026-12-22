@@ -295,6 +295,7 @@ pub(super) async fn list(
          'created_at',to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'))
          FROM run WHERE project_id=$1 AND session_id=$2
          AND NOT EXISTS(SELECT FROM collab_turn t WHERE t.run_id=run.id)
+         AND NOT EXISTS(SELECT FROM experiment_log lab WHERE lab.run_id=run.id)
          AND NOT EXISTS(SELECT FROM ws_edit w WHERE w.run_id=run.id)
          AND ($3::text IS NULL OR (created_at,id)<(SELECT created_at,id FROM run WHERE id=$3))
          ORDER BY created_at DESC,id DESC LIMIT $4",

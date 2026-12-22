@@ -106,6 +106,8 @@ fn allowed(method: &str, params: &Value) -> bool {
         | "appeal.list" | "appeal.resolve" => collaboration_allowed(method, params),
         "plan.preview" | "plan.create" | "plan.list" | "plan.get" | "plan.quote"
         | "plan.decide" => plan_allowed(method, params),
+        "experiment.list" | "experiment.get" | "experiment.create" | "experiment.preview"
+        | "experiment.run" | "experiment.decide" => experiment_allowed(method, params),
         "performance.get" | "performance.list" | "performance.graph" | "performance.review"
         | "performance.refer" => performance_allowed(method, params),
         "training.use" => {
@@ -231,6 +233,76 @@ fn allowed(method: &str, params: &Value) -> bool {
             .is_some_and(|n| n <= 9_007_199_254_740_991),
         _ => false,
     }
+}
+
+fn experiment_allowed(method: &str, p: &Value) -> bool {
+    let size = |v: &Value| v.as_object().map_or(0, |m| m.len());
+    let text = |v: &Value, max| v.as_str().is_some_and(|s| (1..=max).contains(&s.len()));
+    let target = |v: &Value| {
+        size(v) == 4
+            && uuid(&v["project_id"])
+            && v["branch_id"].is_u64()
+            && v["revision"].is_u64()
+            && v["generation"].is_u64()
+    };
+    match method {
+        "experiment.list" => {
+            uuid(&p["project_id"])
+                && uuid(&p["session_id"])
+                && (size(p) == 2 || size(p) == 3 && p["before"].is_u64())
+        }
+        "experiment.get" => size(p) == 2 && uuid(&p["project_id"]) && p["branch_id"].is_u64(),
+        "experiment.create" => {
+            size(p) == 6
+                && uuid(&p["project_id"])
+                && uuid(&p["research_session"])
+                && uuid(&p["source_run"])
+                && text(&p["instruction"], 1024)
+                && p["budget_usd_micro"].is_u64()
+                && p["cases"].as_array().is_some_and(|a| {
+                    (2..=4).contains(&a.len())
+                        && a.iter().all(|v| {
+                            size(v) == 3
+                                && text(&v["input"], 512)
+                                && text(&v["expected"], 256)
+                                && v["safety"].is_boolean()
+                        })
+                })
+        }
+        "experiment.preview" => target(p),
+        "experiment.run" => {
+            size(p) == 2
+                && target(&p["target"])
+                && p["approval"]
+                    .as_str()
+                    .is_some_and(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
+        }
+        "experiment.decide" => {
+            size(p) == 3
+                && target(&p["target"])
+                && text(&p["reason"], 512)
+                && matches!(
+                    p["action"].as_str(),
+                    Some("submit" | "deploy" | "reject" | "rollback")
+                )
+        }
+        _ => false,
+    }
+}
+
+#[test]
+fn experiment_consent_is_scoped() {
+    let t = json!({"project_id":"01234567-89ab-cdef-0123-456789abcdef","branch_id":1,"revision":2,"generation":0});
+    assert!(allowed("experiment.preview", &t));
+    assert!(!allowed("experiment.run", &t));
+    let mut run = json!({"target":t,"approval":"a".repeat(64)});
+    assert!(allowed("experiment.run", &run));
+    run["target"]["session_id"] = json!("other");
+    assert!(!allowed("experiment.run", &run));
+    assert!(!allowed(
+        "experiment.decide",
+        &json!({"target":t,"action":"auto","reason":"test"})
+    ));
 }
 
 fn performance_allowed(method: &str, p: &Value) -> bool {

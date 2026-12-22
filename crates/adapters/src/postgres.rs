@@ -10,6 +10,7 @@ mod budget;
 mod collaboration;
 mod context;
 mod embedding;
+mod experiment;
 mod git;
 mod mcp;
 mod memory;
@@ -110,7 +111,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=10) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=11) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -177,9 +178,18 @@ impl Store {
         tx.batch_execute(include_str!("memory.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("experiment.sql"))
+            .await
+            .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("performance.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.execute(
+            "UPDATE schema_migration SET version=11 WHERE version=10",
+            &[],
+        )
+        .await
+        .map_err(io::Error::other)?;
         let vector_enabled = embedding::initialize(&tx).await.map_err(io::Error::other)?;
         let mismatch = tx.query_one(
             "SELECT EXISTS(SELECT 1 FROM budget b LEFT JOIN (
@@ -265,6 +275,16 @@ impl Store {
                 Operation::Staff { project_id, after } => {
                     performance::list(&tx, &project_id, after).await?
                 }
+                Operation::Experiments {
+                    project_id,
+                    session_id,
+                    before,
+                } => experiment::list(&tx, &project_id, &session_id, before).await?,
+                Operation::Experiment {
+                    project_id,
+                    branch_id,
+                } => experiment::get(&tx, &project_id, branch_id).await?,
+                Operation::TrialQuote(t) => experiment::preview(&tx, t).await?,
                 Operation::Performance(q) => performance::get(&tx, q).await?,
                 Operation::Training(q) => research::training::list(&tx, q).await?,
                 Operation::Research(q) => research::list(&tx, q).await?,
@@ -370,6 +390,8 @@ impl Store {
                     prompt,
                     max_output_tokens,
                 } => {
+                    let context =
+                        experiment::direct(&tx, &session_id, &profile_id, context).await?;
                     let estimate = budget::estimate(
                         &tx,
                         &project_id,
@@ -512,6 +534,15 @@ impl Store {
         let mut reindex = None;
         let mut settings = None;
         let result = match op {
+            Operation::Branch(d) => experiment::create(&tx, d).await?,
+            Operation::Trial { target, approval } => {
+                experiment::run(&tx, target, &approval, id, &hash, self.mismatch).await?
+            }
+            Operation::Release {
+                target,
+                action,
+                reason,
+            } => experiment::decide(&tx, target, action, &reason).await?,
             Operation::Evaluate(d) => performance::review(&tx, d).await?,
             Operation::Refer(d) => performance::refer(&tx, d).await?,
             Operation::Coach(d) => research::training::decide(&tx, d).await?,
@@ -653,6 +684,7 @@ impl Store {
                 if profile_id != "mock" && (self.mismatch || budget::overrun(&tx).await?) {
                     return Err(Failure::Rejected("reconciliation_required"));
                 }
+                let context = experiment::direct(&tx, &session_id, &profile_id, context).await?;
                 let decision = runs::start(
                     &tx,
                     (id, &hash, approval.as_deref(), context.as_ref()),
@@ -939,6 +971,7 @@ async fn read(tx: &Transaction<'_>, op: Operation) -> Result<Value, Failure> {
               'ended',x.ended_at IS NOT NULL) FROM assignment x JOIN employee e USING(agent_id) WHERE x.session_id=s.id),
              'title',(SELECT left(prompt,40) FROM run r WHERE r.session_id=s.id AND r.project_id=s.project_id
              AND NOT EXISTS(SELECT FROM collab_turn t WHERE t.run_id=r.id)
+             AND NOT EXISTS(SELECT FROM experiment_log lab WHERE lab.run_id=r.id)
              AND NOT EXISTS(SELECT FROM ws_edit w WHERE w.run_id=r.id)
              ORDER BY r.created_at,r.id LIMIT 1))
              FROM session s WHERE project_id=$1 AND id>coalesce($2,'') ORDER BY id LIMIT $3",

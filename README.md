@@ -6,9 +6,11 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 ## v0.9.0 開發進度
 
-[Stage 26 員工能力與履歷](docs/v0.9.0/PERFORMANCE.md)新增按派任區分的[能力總覽](docs/v0.9.0/images/profile.png)、工作複核、配置與資產證據、能力關係查詢和再培養建議。員工只能提出配置改善建議，Owner 可[轉交研發](docs/v0.9.0/images/proposal.png)。實驗分支尚未開放。
+[Stage 26 員工能力與履歷](docs/v0.9.0/PERFORMANCE.md)新增按派任區分的[能力總覽](docs/v0.9.0/images/profile.png)、工作複核、配置與資產證據、能力關係查詢和再培養建議。員工只能提出配置改善建議，Owner 可[轉交研發](docs/v0.9.0/images/proposal.png)。
 
-**升級前先停妥 Core 並一起備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。** 本版將 schema v1 至 v9 升至 v10，回退須還原升級前的備份。
+[Stage 27 研發實驗](docs/v0.9.0/EXPERIMENTS.md)可由原研發收件派任[建立工作指引分支](docs/v0.9.0/images/experiment-draft.png)。Owner 逐次核准對照測試、[查看品質與費用](docs/v0.9.0/images/experiment-comparison.png)、部署及逐版回滾。實驗限同一模型的文字指引。
+
+**升級前先停妥 Core 並一起備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。** 本版將 schema v1 至 v10 升至 v11，回退須還原升級前的備份。
 
 ## v0.8.0 開發進度
 

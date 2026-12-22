@@ -316,3 +316,18 @@ python3 -B scripts/check_gateway.py --planning
 ```
 
 ARCH_PERFORMANCE_SHOTS 指向既有目錄可保存畫面。用可信任的 Stage 25 Core 執行 `python3 -B scripts/check_organization_upgrade.py /path/to/stage25/arch-core --stage25`，核對 v9 升級、歷史派任、舊版摘要缺值、考核保存及降版保護。另跑上下文、記憶、培訓、組織及監察回歸。詳見[操作手冊](docs/v0.9.0/PERFORMANCE.md)。
+
+## Stage 27 研發實驗
+
+沿用 Stage 26 的 Linux 合成 HTTPS、暫存 PostgreSQL、金鑰圈及 Chromium 測試環境。
+
+```sh
+cargo build --locked -p arch-core
+pnpm build
+python3 -B scripts/check_gateway.py --experiment
+python3 -B scripts/check_gateway.py --experiment --studio
+python3 -B scripts/check_performance.py
+python3 -B scripts/check_gateway.py --performance --studio
+```
+
+ARCH_EXPERIMENT_SHOTS 指向既有目錄可保存實驗及審核畫面。使用可信任的 Stage 26 Core 執行 `python3 -B scripts/check_organization_upgrade.py /path/to/stage26/arch-core --stage26`，核對原始履歷、既有派任及降版保護。另跑監察、組織、上下文、研發、計畫及帳本回歸。詳見[研發實驗手冊](docs/v0.9.0/EXPERIMENTS.md)。

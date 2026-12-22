@@ -81,7 +81,8 @@ LEFT JOIN LATERAL (SELECT payload_json->>'reported_model' AS reported FROM event
 CROSS JOIN LATERAL (SELECT count(*) FILTER(WHERE kind='run.tool_completed') AS used,
     count(*) FILTER(WHERE kind='run.tool_denied') AS denied,
     count(*) FILTER(WHERE kind='run.tool_denied' AND payload_json->>'eligible'='true') AS violations
-    FROM event WHERE run_id=r.id AND kind IN ('run.tool_completed','run.tool_denied')) tools;
+    FROM event WHERE run_id=r.id AND kind IN ('run.tool_completed','run.tool_denied')) tools
+WHERE NOT EXISTS(SELECT FROM experiment_log lab WHERE lab.run_id=r.id);
 
 -- Separate training proof, use and R&D authorship. No model credit for local work.
 CREATE OR REPLACE VIEW perf_asset AS

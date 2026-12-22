@@ -90,6 +90,7 @@ export function runContext(omitHistory: boolean, agent?: AgentPlan, memory?: str
   return { context: { ...(omitHistory ? { history_turns: 0 } : {}), ...(agent ? { agent } : {}) } }
 }
 export interface ContextPlan {
+  release_id?: number
   counter: "utf8_estimate" | "mock_scalar"
   window_tokens: number
   input_units: number

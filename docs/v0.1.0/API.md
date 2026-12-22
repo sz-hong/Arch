@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 27](../v0.9.0/EXPERIMENTS.md) 新增本機 Owner 方法 experiment.list、experiment.get、experiment.create、experiment.preview、experiment.run、experiment.decide。每次 HTTPS 試驗單獨核准，決策必須同時核對分支與部署版本。
+
 > [Stage 26](../v0.9.0/PERFORMANCE.md) 新增本機 Owner 方法 performance.list、performance.get、performance.graph、performance.review、performance.refer。複核及轉交只追加證據，不改權限。
 
 > [Stage 25](../v0.8.0/TRAINING.md) Owner 以 training.list 查看部門與考核，training.change 發布、撤回、授權、撤銷或重考，training.use 按指定派任與個人授權執行。

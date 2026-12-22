@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { ArrowRight, ChartNoAxesCombined, RefreshCw, Search, ShieldCheck, Users } from "lucide-react"
 import { call, bytes, money, type Project } from "./client"
+import { Experiments, type Referral } from "./Experiments"
 import "./performance.css"
 
 type Person = {
@@ -116,7 +117,7 @@ type Report = {
   }[]
   reviews: Review[]
   research: { session_id: string; name: string }[]
-  inbox: { name: string; proposal: string; reason: string; run_id: string }[]
+  inbox: Referral[]
 }
 type Graph = {
   paths: {
@@ -132,7 +133,7 @@ type Graph = {
   semantic?: string
   partial?: boolean
 }
-const tabs = ["能力總覽", "工作履歷", "配置與資產", "能力關係"]
+const tabs = ["能力總覽", "工作履歷", "配置與資產", "能力關係", "研發實驗"]
 const words: Record<string, string> = {
   agent: "員工",
   knowledge: "知識",
@@ -266,7 +267,7 @@ function Overview({ data }: { data: Report }) {
             研發收件 · {x.name} · {label(x.proposal)}
           </b>
           <p>{x.reason}</p>
-          <small>{x.run_id}</small>
+          <small>{x.run_id} · 可在「研發實驗」建立對照組</small>
         </div>
       ))}
     </>
@@ -665,6 +666,14 @@ export function Performance({ project, projects }: { project: Project; projects:
                 </>
               )}
               {tab === 2 && <Configurations data={data} />}
+              {tab === 4 && (
+                <Experiments
+                  project_id={pid}
+                  session_id={member.session_id}
+                  inbox={data.inbox}
+                  active={member.active}
+                />
+              )}
               {tab === 3 && (
                 <>
                   <form

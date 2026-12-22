@@ -11,6 +11,9 @@ pub const REMOTE_MARGIN: usize = 256;
 pub struct Policy {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<crate::agent::Plan>,
+    // Set by Core only, never accepted from run.start or run.estimate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_id: Option<i64>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub memory_ids: Vec<String>,
     pub window_tokens: Option<u32>,

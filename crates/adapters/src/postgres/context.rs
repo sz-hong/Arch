@@ -140,10 +140,17 @@ pub(super) async fn build(
         FROM run r LEFT JOIN run_context c ON c.run_id=r.id
         WHERE r.project_id=$1 AND r.session_id=$2 AND r.state='completed'
         AND NOT EXISTS(SELECT 1 FROM collab_turn t WHERE t.run_id=r.id)
+        AND NOT EXISTS(SELECT FROM experiment_log lab WHERE lab.run_id=r.id)
         AND NOT EXISTS(SELECT 1 FROM ws_edit w WHERE w.run_id=r.id)
         AND NOT EXISTS(SELECT 1 FROM work_attempt w WHERE w.run_id=r.id)
+        AND (c.policy->>'release_id') IS NOT DISTINCT FROM $4::text
         ORDER BY r.created_at DESC,r.id DESC LIMIT $3",
-            &[&project, &session, &(count as i64 + 1)],
+            &[
+                &project,
+                &session,
+                &(count as i64 + 1),
+                &policy.release_id.map(|id| id.to_string()),
+            ],
         )
         .await?;
     for row in rows.iter().take(count) {

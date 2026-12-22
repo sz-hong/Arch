@@ -44,6 +44,9 @@ const risks: Record<string, string> = {
   appeal: "申訴",
 }
 const names: Record<string, string> = {
+  "experiment.created": "研發建立配置分支",
+  "experiment.queued": "實驗派送",
+  "experiment.decided": "實驗審核與版本決策",
   "performance.reviewed": "工作成果複核",
   "performance.referred": "改善提案轉交研發",
   "training.changed": "部門培訓決策",

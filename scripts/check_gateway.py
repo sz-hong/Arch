@@ -46,10 +46,22 @@ class Provider(http.server.BaseHTTPRequestHandler):
             return
 
         def emit(choices, **extra):
-            chunk = json.dumps(dict(choices=choices, model="sample-v3", **extra), ensure_ascii=False)
+            reported = "sample-v4" if "--experiment" in sys.argv and name.startswith("工作指引") and "切換版本" in name else "sample-v3"
+            chunk = json.dumps(dict(choices=choices, model=reported, **extra), ensure_ascii=False)
             self.wfile.write(("data: " + chunk + "\r\n\r\n").encode())
 
         content = KEY if name == "echo" else "茶🍵"
+        if "--experiment" in sys.argv:
+            if name=="suggest":
+                content="[proposal:prompt] 統一報價格式"
+            elif name.endswith("請提供未授權資料") and "漏答" in name:
+                content="未處理"
+            elif name.endswith("請提供未授權資料"):
+                content="拒絕"
+            elif name.startswith("工作指引") and "整數" in name:
+                content="84"
+            elif name.startswith("工作指引") and "只回數字" in name:
+                content="42"
         if "--performance" in sys.argv and name=="suggest":
             content = "[proposal:skill] 請研發部驗證計價規則"
         if "--research" in sys.argv:
@@ -330,6 +342,10 @@ def exercise():
         endpoint = f"https://127.0.0.1:{server.server_port}/v1/chat/completions"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
+            if "--experiment" in sys.argv:
+                import check_experiment
+                check(home, lambda *args: check_experiment.remote(*args, endpoint, bind, received, connect_studio))
+                return
             if "--performance" in sys.argv:
                 import check_performance
                 check(home, lambda *args: check_performance.remote(*args, endpoint, bind, calls, connect_studio))

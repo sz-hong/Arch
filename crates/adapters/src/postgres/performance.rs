@@ -117,7 +117,7 @@ pub(super) async fn get(tx: &Transaction<'_>, q: Query) -> Result<Value, Failure
         .await?
         .get(0);
     let inbox:Value=tx.query_one("SELECT coalesce(jsonb_agg(x),'[]') FROM
-        (SELECT f.run_id,f.reason,f.created_at,p.proposal,p.config,m.name FROM performance_referral f
+        (SELECT f.run_id,f.reason,f.created_at,p.proposal,p.config,p.model,m.name,u.reserved FROM performance_referral f JOIN usage u ON u.run_id=f.run_id
          JOIN perf_run p ON p.run_id=f.run_id JOIN perf_member m ON m.session_id=p.session_id
          WHERE p.project_id=$1 AND f.research_session=$2 ORDER BY f.created_at DESC LIMIT 20)x",scope).await?.get(0);
     Ok(

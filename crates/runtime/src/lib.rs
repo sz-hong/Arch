@@ -2,6 +2,7 @@
 pub mod agent;
 pub mod collaboration;
 pub mod context;
+pub mod experiment;
 pub mod mcp;
 pub mod memory;
 pub mod organization;
@@ -37,6 +38,29 @@ fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D:
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "experiment.list")]
+    Experiments {
+        project_id: String,
+        session_id: String,
+        before: Option<i64>,
+    },
+    #[serde(rename = "experiment.get")]
+    Experiment { project_id: String, branch_id: i64 },
+    #[serde(rename = "experiment.create")]
+    Branch(experiment::Draft),
+    #[serde(rename = "experiment.preview")]
+    TrialQuote(experiment::Target),
+    #[serde(rename = "experiment.run")]
+    Trial {
+        target: experiment::Target,
+        approval: String,
+    },
+    #[serde(rename = "experiment.decide")]
+    Release {
+        target: experiment::Target,
+        action: experiment::Action,
+        reason: String,
+    },
     #[serde(rename = "performance.list")]
     Staff {
         project_id: String,
@@ -424,6 +448,9 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::Branch(_) => Some("experiment.created"),
+            Self::Trial { .. } => Some("experiment.queued"),
+            Self::Release { .. } => Some("experiment.decided"),
             Self::Evaluate(_) => Some("performance.reviewed"),
             Self::Refer(_) => Some("performance.referred"),
             Self::Coach(_) => Some("training.changed"),

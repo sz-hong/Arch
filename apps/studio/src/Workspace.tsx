@@ -255,6 +255,7 @@ function WindowBudget({ plan }: { plan: ContextPlan }) {
         採用 {plan.kept} 輪（含折疊 {plan.folded}）· 略過 {plan.omitted} 輪
         {plan.more_history && " · 有更早紀錄"}
       </small>
+      {plan.release_id && <small>已套用研發指引 #{plan.release_id}，本次僅引用同版本歷史。</small>}
       {plan.before_units > plan.input_units && (
         <small>
           可用候選與必要輸入 {number(plan.before_units)} → {number(plan.input_units)}{" "}
@@ -920,7 +921,7 @@ export function Workspace(props: Props) {
               {estimate.messages && estimate.messages > 2
                 ? "、此對話選取的 " + (estimate.messages - 2) / 2 + " 輪問答"
                 : ""}
-              與本次草稿，共 {estimate.input_bytes} bytes。請先移除敏感資料。
+              與本次草稿{estimate.context?.release_id ? "（含已核定的工作指引）" : ""}，共 {estimate.input_bytes} bytes。請先移除敏感資料。
             </p>
             {estimate.context && <WindowBudget plan={estimate.context} />}
             {estimate.preview && (

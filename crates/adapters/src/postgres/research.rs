@@ -34,6 +34,7 @@ pub(super) async fn discover(tx: &Transaction<'_>) -> Result<bool, Error> {
          AND octet_length(r.prompt)<=512 AND EXISTS(SELECT FROM usage WHERE run_id=r.id
            AND status='settled' AND input_tokens IS NOT NULL AND output_tokens IS NOT NULL) AND NOT EXISTS(SELECT FROM work_attempt WHERE run_id=r.id)
          AND NOT EXISTS(SELECT FROM collab_turn WHERE run_id=r.id)
+         AND NOT EXISTS(SELECT FROM experiment_log lab WHERE lab.run_id=r.id)
          AND NOT EXISTS(SELECT FROM ws_edit WHERE run_id=r.id)
          AND NOT EXISTS(SELECT FROM run_context WHERE run_id=r.id AND policy->>'agent' IS NOT NULL)
         ORDER BY p.seq",

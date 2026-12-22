@@ -54,6 +54,17 @@ pub(super) async fn estimate(
     let provider = limits
         .as_ref()
         .map(|l| (row.get::<_, &str>(3), l.context_tokens as usize));
+    let formatted;
+    let prompt = if let Some(id) = policy.release_id {
+        let row=tx.query_opt("SELECT instruction FROM experiment_head h JOIN experiment b ON b.id=h.branch_id WHERE h.session_id=$1 AND h.profile_id=$2 AND b.id=$3",&[&session,&profile,&id]).await?.ok_or(Rejected("experiment_stale"))?;
+        formatted = arch_runtime::experiment::prompt(row.get(0), prompt);
+        if formatted.len() > 65536 {
+            return Err(Rejected("context_limit"));
+        }
+        &formatted
+    } else {
+        prompt
+    };
     let context::Plan {
         text,
         messages,
@@ -68,6 +79,9 @@ pub(super) async fn estimate(
         policy,
     )
     .await?;
+    if let Some(id) = policy.release_id {
+        manifest["release_id"] = json!(id);
+    }
     let (cost, approval, tokens) = if let Some(limits) = limits {
         let cost = if let Some(plan) = &policy.agent {
             let total = plan.reservation(&limits, limit.into()).map_err(Rejected)?;
