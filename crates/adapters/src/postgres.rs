@@ -16,6 +16,7 @@ mod learning;
 mod mcp;
 mod memory;
 mod metrics;
+mod operations;
 mod organization;
 mod oversight;
 mod performance;
@@ -112,7 +113,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=13) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=14) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -195,6 +196,9 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("learning.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("operations.sql"))
             .await
             .map_err(io::Error::other)?;
         let vector_enabled = embedding::initialize(&tx).await.map_err(io::Error::other)?;
@@ -320,6 +324,10 @@ impl Store {
                     room_id,
                 } => collaboration::get(&tx, &project_id, &room_id).await?,
                 Operation::QuoteTurn(request) => collaboration::quote(&tx, &request).await?,
+                Operation::Portfolio { after } => operations::list(&tx, after).await?,
+                Operation::Operations { project_id, after } => {
+                    operations::get(&tx, &project_id, after).await?
+                }
                 Operation::PreviewPlan(goal) => planning::preview(&tx, &goal).await?,
                 Operation::Plans { project_id, cursor } => {
                     planning::list(&tx, &project_id, cursor).await?
@@ -589,6 +597,8 @@ impl Store {
                 case_id,
                 reason,
             } => collaboration::resolve(&tx, &project_id, &case_id, &reason).await?,
+            Operation::Prioritize(d) => operations::set(&tx, d).await?,
+            Operation::Transfer(d) => operations::transfer(&tx, d).await?,
             Operation::CreatePlan {
                 request,
                 preview_hash,

@@ -65,11 +65,8 @@ impl RunStore for Store {
             self.wake.notify_one();
         }
         let changed = super::planning::advance(&tx).await?;
-        if budget::Limits::get(&tx)
-            .await?
-            .gate(self.pressure())
-            .is_some()
-        {
+        let limits = budget::Limits::get(&tx).await?;
+        if limits.gate(self.pressure()).is_some() {
             tx.commit().await?;
             if changed {
                 self.changed.send_replace(());
@@ -89,10 +86,19 @@ impl RunStore for Store {
              JOIN project p ON p.id=r.project_id JOIN company c ON c.id=p.company_id
              JOIN resource_limits l ON l.company_id=c.id JOIN profile m ON m.id=r.profile_id
              JOIN usage u ON u.run_id=r.id
-             WHERE r.state='queued' AND NOT EXISTS(SELECT FROM held_run h WHERE h.run_id=r.id) AND c.paused=0 AND l.max_active=1 AND (NOT $1 OR r.profile_id='mock')
+             JOIN session owner ON owner.id=r.session_id
+             LEFT JOIN work_attempt a ON a.run_id=r.id
+             LEFT JOIN operations_current op ON op.project_id=r.project_id AND a.run_id IS NOT NULL
+             WHERE r.state='queued' AND NOT EXISTS(SELECT FROM held_run h WHERE h.run_id=r.id)
+             AND c.paused=0 AND op.suspended IS NOT TRUE AND (NOT $1 OR r.profile_id='mock')
              AND NOT EXISTS(SELECT 1 FROM tool_pending)
-             AND NOT EXISTS(SELECT 1 FROM run WHERE state IN ('running','cancelling'))
-             ORDER BY e.seq LIMIT 1 FOR UPDATE OF r",&[&blocked]).await?;
+             AND (SELECT count(*) FROM run WHERE state IN ('running','cancelling')) < l.max_active
+             AND NOT EXISTS(SELECT FROM run live JOIN session other ON other.id=live.session_id
+                  LEFT JOIN work_attempt other_node ON other_node.run_id=live.id
+                  WHERE live.state IN ('running','cancelling') AND
+                  (a.run_id IS NULL OR other_node.run_id IS NULL OR live.project_id=r.project_id
+                   OR owner.agent_id=other.agent_id))
+             ORDER BY r.created_at-(coalesce(op.priority,1)-1)*interval '5 minutes',e.seq LIMIT 1 FOR UPDATE OF r",&[&blocked]).await?;
         let Some(row) = row else {
             tx.commit().await?;
             if changed {
@@ -184,6 +190,9 @@ impl RunStore for Store {
             event(&tx, &job.id, "running", json!({"profile_id":profile})).await?;
             tx.commit().await?;
             self.changed.send_replace(());
+            if limits.max > 1 {
+                self.wake.notify_one();
+            }
             return Ok(Some(job));
         } else {
             reason

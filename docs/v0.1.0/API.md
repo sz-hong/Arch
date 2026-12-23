@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 30](../v0.11.0/OPERATIONS.md) 新增本機 Owner 方法 operations.list、operations.get、operations.set、operations.transfer。限額和改派分別核對政策版本與計畫版本。
+
 > [Stage 29](../v0.10.0/LEARNING.md) 新增本機 Owner 方法 learning.get、learning.decide、learning.assess，查詢同一派任、確認再培訓、發布部門摘要及複核 Skill 使用。
 
 > [Stage 28](../v0.10.0/AUTONOMY.md) 新增本機 Owner 方法 autonomy.list、autonomy.open。沿用 experiment 系列方法，新增 endorse 核准建議，只有工作指引可部署。

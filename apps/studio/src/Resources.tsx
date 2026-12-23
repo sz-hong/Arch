@@ -119,7 +119,7 @@ export function Resources({ state: s, disabled, apply }: Props) {
             )
           })}
         </div>
-        <p>留白採自動調度。指定上限後，達上限或無法量測時會等待。</p>
+        <p>第 2 個名額限不同員工的跨專案計畫。資源上限留白採自動調度。指定上限後，達上限或無法量測時會等待。</p>
         <div className="resourceLine limits">
           <label>
             月上限 (微美元)
@@ -133,8 +133,8 @@ export function Resources({ state: s, disabled, apply }: Props) {
             />
           </label>
           <label>
-            執行名額 (0 或 1)
-            <input name="max_active" required type="number" min={0} max={1} defaultValue={s.max_active} />
+            執行名額 (0–2)
+            <input name="max_active" required type="number" min={0} max={2} defaultValue={s.max_active} />
           </label>
           <button className="primary" disabled={disabled}>
             儲存上限

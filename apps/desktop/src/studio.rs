@@ -104,6 +104,9 @@ fn allowed(method: &str, params: &Value) -> bool {
         "collab.open" | "collab.list" | "collab.get" | "collab.quote" | "collab.send"
         | "collab.collect" | "collab.decide" | "collab.complete" | "appeal.file"
         | "appeal.list" | "appeal.resolve" => collaboration_allowed(method, params),
+        "operations.list" | "operations.get" | "operations.set" | "operations.transfer" => {
+            operations_allowed(method, params)
+        }
         "plan.preview" | "plan.create" | "plan.list" | "plan.get" | "plan.quote"
         | "plan.decide" => plan_allowed(method, params),
         "autonomy.list" => {
@@ -738,6 +741,52 @@ fn restrict_collaboration() {
     request["prompt"] = json!("override");
     assert!(!allowed("collab.quote", &request));
     assert!(!allowed("collab.invite", &request));
+}
+
+fn operations_allowed(method: &str, p: &Value) -> bool {
+    let n = p.as_object().map_or(0, |o| o.len());
+    let scoped = uuid(&p["project_id"]);
+    let change = scoped
+        && p["revision"].is_u64()
+        && p["reason"]
+            .as_str()
+            .is_some_and(|s| (1..=512).contains(&s.len()));
+    match method {
+        "operations.list" => n == 0 || n == 1 && uuid(&p["after"]),
+        "operations.get" => scoped && (n == 1 || n == 2 && uuid(&p["after"])),
+        "operations.set" => {
+            change
+                && n == 6
+                && p["priority"].as_u64().is_some_and(|v| v <= 2)
+                && p["suspended"].is_boolean()
+                && p.get("cap").is_some_and(|v| v.is_null() || v.is_u64())
+        }
+        "operations.transfer" => {
+            change
+                && n == 6
+                && uuid(&p["plan_id"])
+                && uuid(&p["session_id"])
+                && matches!(
+                    p["node"].as_str(),
+                    Some("market" | "research" | "product" | "engineering" | "marketing" | "qa")
+                )
+        }
+        _ => false,
+    }
+}
+
+#[test]
+fn operations_cannot_grant_or_start_work() {
+    let id = "01234567-89ab-cdef-0123-456789abcdef";
+    let mut p = json!({"project_id":id,"priority":2,"revision":0,"suspended":false,"cap":null,"reason":"test"});
+    assert!(allowed("operations.list", &json!({})));
+    assert!(allowed("operations.set", &p));
+    p["approval"] = json!("x");
+    assert!(!allowed("operations.set", &p));
+    let mut d = json!({"project_id":id,"revision":1,"plan_id":id,"node":"market","session_id":id,"reason":"test"});
+    assert!(allowed("operations.transfer", &d));
+    d["profile_id"] = json!("mock");
+    assert!(!allowed("operations.transfer", &d));
 }
 
 fn plan_allowed(method: &str, p: &Value) -> bool {

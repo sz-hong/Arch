@@ -1,4 +1,4 @@
-//! One GM execution slot. Only committed claims may instantiate a stream.
+//! Two cooperative lanes. The store admits work under the configured ceiling. Only committed claims may instantiate a stream.
 use super::MockStream;
 use std::time::Duration;
 use tokio::time::{sleep, timeout};
@@ -26,10 +26,21 @@ pub trait RunStore {
 }
 
 pub async fn schedule<S: RunStore>(store: &S) -> Result<(), S::Error> {
+    tokio::try_join!(lane(store, true), lane(store, false))?;
+    Ok(())
+}
+
+// Both futures belong to the server lifetime. Shutdown cannot leave detached jobs.
+async fn lane<S: RunStore>(store: &S, poll: bool) -> Result<(), S::Error> {
     loop {
         let Some(job) = store.claim().await? else {
-            // Durable queue is authoritative even when the notification is lost.
-            let _ = timeout(Duration::from_secs(2), store.notified()).await;
+            // One fallback timer is enough to recover lost notifications.
+            // The spare lane sleeps until a claim or a state change wakes it.
+            if poll {
+                let _ = timeout(Duration::from_secs(2), store.notified()).await;
+            } else {
+                store.notified().await;
+            }
             continue;
         };
         if job.remote {

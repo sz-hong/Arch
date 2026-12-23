@@ -83,6 +83,8 @@ jobs:
           python -B scripts/check_gateway.py --autonomy --studio
           python -B scripts/check_gateway.py --learning
           python -B scripts/check_gateway.py --learning --studio
+          python -B scripts/check_operations.py
+          python -B scripts/check_operations.py --studio
           python -m pip install 'onnx>=1.16,<2' 'onnxruntime>=1.20,<2' 'tokenizers>=0.21,<0.24'
           python -B scripts/check_embeddings.py
           python -B scripts/check_memory_studio.py

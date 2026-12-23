@@ -80,7 +80,7 @@ def tool_demo(page):
 
 
 def resources(page):
-    dashboard = page.locator(".bottom button").first
+    dashboard = page.locator(".bottom").get_by_role("button", name="經費與資源")
     dashboard.click()
     expect(page.locator(".hardware")).to_contain_text("無法量測")
     page.locator("[name=budget]").fill("10")

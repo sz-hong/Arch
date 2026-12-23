@@ -4,13 +4,17 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 > 已有 [v0.1.0 工程骨架](docs/v0.1.0/ENGINEERING.md)、背景 Core、經身分驗證的本機握手及受管 PostgreSQL 專案與對話儲存。[Arch Studio](docs/v0.1.0/STUDIO.md) 與原生 CLI 支援免費 Mock、計費模擬與 [Chat Completions 相容 HTTPS 端點](docs/v0.1.0/STUDIO.md)，可預留公司月預算、核對用量、按主機負載調度、取消及重播事件。參閱[建置步驟](CONTRIBUTING.md)。正式 Agent 執行引擎尚未完成。
 
+## v0.11.0 開發進度
+
+[Stage 30 公司營運中心](docs/v0.11.0/OPERATIONS.md)可[跨專案檢視工作與預算](docs/v0.11.0/images/operations.png)、調整計畫優先順序、暫停派送及[確認同部門改派](docs/v0.11.0/images/transfer.png)。調度採本機規則。Owner 可開啟第二個執行名額，限不同專案和不同員工的計畫工作。
+
+**升級前先停妥 Core 並一起備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。** 本版將 schema v1 至 v13 升至 v14，回退須還原升級前的備份。
+
 ## v0.10.0 開發進度
 
 [Stage 28 自主研發](docs/v0.10.0/AUTONOMY.md)從已結算工作找出重複、費用與品質線索，於本機產生[候選方案](docs/v0.10.0/images/opportunities.png)並驗證保留題。Owner 可逐次核准 API 比較、[檢閱費用與結果](docs/v0.10.0/images/workflow.png)。僅工作指引可部署及回滾，模型、Skill 和本機流程比較只產生建議。
 
 [Stage 29 長期學習](docs/v0.10.0/LEARNING.md)在員工履歷加入[實務趨勢與再培訓追蹤](docs/v0.10.0/images/learning.png)、同類工作配置比較與[Skill 使用複核](docs/v0.10.0/images/skills.png)。Owner 可將驗證後的方法整理到同案部門記憶。
-
-**升級前先停妥 Core 並一起備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。** 本版將 schema v1 至 v12 升至 v13，回退須還原升級前的備份。
 
 ## v0.9.0 開發進度
 

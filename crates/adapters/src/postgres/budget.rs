@@ -239,7 +239,7 @@ impl Limits {
         amount: u64,
         p: Pressure,
     ) -> Result<Value, Failure> {
-        if self.max > 1
+        if self.max > 2
             || amount > MAX_MONEY as u64
             || [self.cpu, self.gpu]
                 .into_iter()
@@ -296,7 +296,7 @@ impl Store {
         } else {
             limits
                 .gate(p)
-                .or_else(|| (active > 0 && queue > 0).then_some("busy"))
+                .or_else(|| (active >= i64::from(limits.max) && queue > 0).then_some("busy"))
         };
         result["paused"] = json!(paused);
         result["period"] = json!(period);

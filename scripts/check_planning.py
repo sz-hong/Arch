@@ -123,7 +123,7 @@ def remote(request, cli, restart, endpoint, bind):
                       limits=dict(context_tokens=8192, max_output_tokens=32, input_micro_per_million=1000000,
                                   output_micro_per_million=2000000, price_version="test"))["profile_id"]
     bind(profile)
-    request("team", "org.change", revision=0, plan=dict(action="establish", name="Mira", template="market",
+    team = request("team", "org.change", revision=0, plan=dict(action="establish", name="Mira", template="market",
             placement=dict(project_id=p, profile_id=profile)))
     request("go", "system.resume", reason="test")
     request("fund", "limits.set", period=request("s", "system.status")["period"], max_active=1, limit_usd_micro=200000)
@@ -137,8 +137,42 @@ def remote(request, cli, restart, endpoint, bind):
     assert quote["reserved"] == 8256 and len(quote["messages"]) == 2 and quote["origin"] == endpoint.removesuffix("/v1/chat/completions")
     action = dict(kind="authorize", node="market", approval="0"*64)
     request("invalid", "plan.decide", "approval_required", **ref, revision=ready["revision"], action=action)
+    # A quote is bound to the exact assignee even for the same profile and prompt.
+    from check_training import org
+    new = org(request, "specialist", "hire", department_id=team["department_id"],
+              name="Sky", placement=dict(project_id=p, profile_id=profile))
+    request("move", "operations.transfer", **ref, revision=ready["revision"], node="market",
+            session_id=new["session_id"], reason="改由同部門專員處理")
+    ready = wait(request, ref, lambda p: p["nodes"][0]["state"] == "approval")
+    assert ready["nodes"][0]["session_id"] == new["session_id"]
     action["approval"] = quote["approval"]
+    request("obsolete", "plan.decide", "approval_required", **ref, revision=ready["revision"], action=action)
+    action["approval"] = request("new-quote", "plan.quote", **ref, node="market")["approval"]
+
+    def board():
+        return request("board", "operations.get", project_id=p)
+
+    def policy(key, cap, paused=False, error=None):
+        request(key, "operations.set", error, project_id=p, revision=board()["revision"],
+                priority=2, suspended=paused, cap=cap, reason="核對額度")
+
+    assert board()["forecast"] == 8256
+    policy("low", 8255)
+    request("too-small", "plan.decide", "project_budget", **ref, revision=ready["revision"], action=action)
+    assert board()["held"] == 0
+    policy("pause", 8256, True)
+    request("paused", "plan.decide", "project_suspended", **ref, revision=ready["revision"], action=action)
+    policy("exact", 8256)
+    period = request("s", "system.status")["period"]
+    request("stop-queue", "limits.set", period=period, max_active=0, limit_usd_micro=200000)
     request("authorize", "plan.decide", **ref, revision=ready["revision"], action=action)
+    assert board()["held"] == 8256 and board()["forecast"] == 0
+    policy("below-held", 8255, error="project_budget")
+    policy("hold-queue", 8256, True)
+    request("start-queue", "limits.set", period=period, max_active=1, limit_usd_micro=200000)
+    time.sleep(.25)
+    assert board()["plans"][0]["nodes"][0]["run"] == "queued"
+    policy("release-queue", 8256)
     review = wait(request, ref, lambda p: p["nodes"][0]["state"] == "review")
     assert review["nodes"][0]["attempts"][0]["output"] == "茶🍵"
     assert review["nodes"][2]["state"] == "waiting"
@@ -149,6 +183,11 @@ def remote(request, cli, restart, endpoint, bind):
     done = wait(request, ref, lambda p: p["state"] == "review")
     assert "茶🍵" in done["nodes"][2]["attempts"][0]["output"]
     assert request("s", "system.status")["budget"]["spent"] == 21
+    totals = board()
+    assert (totals["spent"], totals["held"], totals["forecast"]) == (21, 0, 0)
+    node = totals["plans"][0]["nodes"][0]
+    assert node["passed"] == node["decided"] == 1 and node["candidate"] is None
+    policy("below-spent", 20, error="project_budget")
     stats = request("verified", "performance.get", project_id=p, session_id=review["nodes"][0]["session_id"])["real"]
     assert stats["accepted"] == 1 and stats["unit_cost"] == 21
     print("Plan consent, real local TLS dispatch, review and scoped handoff OK")

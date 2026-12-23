@@ -1,0 +1,140 @@
+.ops .rdTop small,
+.opsHeading button,
+.opsSettings small + button,
+.opsCandidate small + button {
+  margin-left: auto;
+}
+.opsHeading {
+  margin-bottom: 16px;
+}
+.opsHeading h2 {
+  margin: 0;
+}
+.opsHeading span,
+.opsNode > span:not(:empty) {
+  background: var(--tag);
+  color: var(--violet);
+  font-size: 12px;
+  border-radius: 6px;
+  padding: 5px 8px;
+  text-align: center;
+}
+.ops .rdStats b {
+  font-size: 14px;
+  margin-top: 6px;
+}
+.ops details {
+  margin: 14px 0;
+}
+.ops [role="status"],
+.opsNode > span[data-state="verified"] {
+  color: var(--mint);
+}
+.ops .opsPause,
+.opsNode > span[data-state="approval"] {
+  color: var(--warm);
+}
+.opsNode > span[data-state="blocked"],
+.opsNode > span.rdError {
+  color: var(--error);
+}
+.opsPause svg {
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.opsSettings label {
+  display: grid;
+  gap: 6px;
+  max-width: 100%;
+}
+.opsSettings label:last-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ops .opsSettings input {
+  margin: 0;
+  max-width: 100%;
+  padding: 8px;
+  min-width: 0;
+}
+.ops .opsSettings input[type="checkbox"] {
+  width: auto;
+}
+.ops .opsSettings p,
+.ops .opsCandidate p {
+  margin: 12px 0;
+}
+.ops textarea {
+  width: 100%;
+  padding: 10px;
+  resize: vertical;
+  margin-bottom: 8px;
+  min-height: 66px;
+}
+.ops .opsPlan {
+  padding: 0 16px;
+}
+.opsPlan > .rdLine {
+  padding: 11px 0;
+}
+.opsPlan > .rdLine b {
+  max-width: 58%;
+}
+.opsPlan > .rdLine button,
+.opsNode button {
+  color: var(--violet);
+  gap: 6px;
+}
+.opsItem {
+  border-top: 1px solid var(--line);
+  padding: 13px 0;
+}
+.opsNode {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto 78px;
+  align-items: center;
+  gap: 8px;
+}
+.opsNode small,
+.opsItem > small {
+  display: block;
+  margin-top: 5px;
+  color: var(--sub);
+}
+.opsCandidate {
+  background: var(--hint);
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 9px;
+}
+.opsCandidate svg,
+.opsCaption svg {
+  color: var(--violet);
+}
+.ops .rdError {
+  margin-top: 9px;
+}
+@media (max-width: 860px) {
+  .ops .rdStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .ops .rdStats > div {
+    padding: 0;
+    border: none;
+  }
+  .opsNode {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .opsPlan > .rdLine b {
+    max-width: 100%;
+    width: 100%;
+  }
+  .ops .rdTop {
+    gap: 6px;
+  }
+  .ops .rdTop small {
+    margin-left: 0;
+  }
+}

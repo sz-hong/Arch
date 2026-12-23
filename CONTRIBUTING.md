@@ -356,3 +356,16 @@ python3 -B scripts/check_organization_upgrade.py /path/to/stage28/arch-core --st
 ```
 
 涵蓋配置分組、複核修訂、Skill 版本、再培訓門檻、過期證據、凍結、重啟及部門記憶隔離。設 ARCH_LEARNING_SHOTS 指向既有目錄可保存[操作畫面](docs/v0.10.0/LEARNING.md)。另跑履歷、研發、技能、培訓及監察回歸。
+
+## Stage 30 公司營運中心
+
+沿用 Stage 29 的 Linux Core、Studio、PostgreSQL、合成 TLS 與 Chromium 測試橋接。先建置目前的 Core 和 Studio。升級檢查另需可信任的 Stage 29 Core。
+
+```sh
+python3 -B scripts/check_operations.py
+python3 -B scripts/check_operations.py --studio
+python3 -B scripts/check_gateway.py --planning
+python3 -B scripts/check_organization_upgrade.py /path/to/stage29/arch-core --stage29
+```
+
+驗證優先順序、跨案雙名額、暫停與恢復、派任隔離、監察凍結、舊報價失效、預留和結算。設 ARCH_OPERATIONS_SHOTS 指向既有目錄，可保存[操作畫面](docs/v0.11.0/OPERATIONS.md)。另跑計畫、資源、預算、監察與儲存回歸。升級測試僅在暫存目錄建立合成公司。

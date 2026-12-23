@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import {
   Archive,
+  PanelsTopLeft,
   ChartNoAxesCombined,
   Box,
   Check,
@@ -52,6 +53,7 @@ import {
 import { Logo, Modal, Workspace } from "./Workspace"
 import { CodeWorkspace, type Draft } from "./CodeWorkspace"
 import { Collaboration } from "./Collaboration"
+import { Operations } from "./Operations"
 import { Planning } from "./Planning"
 import { Performance } from "./Performance"
 import { Autonomy } from "./Autonomy"
@@ -101,6 +103,7 @@ const titles = {
   code: "開發工作區",
   collab: "協作與會議",
   planning: "任務規劃",
+  operations: "公司營運中心",
   organization: "組織與員工",
   memory: "知識與記憶",
   tools: "工具管理中心",
@@ -158,6 +161,7 @@ function App() {
   const [pid, selectProject] = useState("")
   const [sid, selectSession] = useState("")
   const [control, setControl] = useState<Control>()
+  const [targetPlan, setTargetPlan] = useState<string>()
   const [modal, show] = useState<Dialog>()
   const [query, input] = useState("")
   const [archive, showArchive] = useState(false)
@@ -303,6 +307,7 @@ function App() {
     }
   }, [offline, working])
   function open(m: Dialog) {
+    setTargetPlan(undefined)
     input("")
     show(m)
   }
@@ -477,6 +482,10 @@ function App() {
             })}
           </nav>
           <div className="bottom">
+            <button disabled={offline || demo} onClick={() => open("operations")}>
+              <PanelsTopLeft />
+              公司營運中心
+            </button>
             <button disabled={offline} onClick={() => open("resources")}>
               <Gauge />
               經費與資源{control?.pending_count ? <small>{control.pending_count} 待對帳</small> : null}
@@ -673,8 +682,20 @@ function App() {
           {modal === "collab" && project && control && (
             <Collaboration key={pid} project={project} projects={projects} control={control} />
           )}
+          {modal === "operations" && control && (
+            <Operations
+              current={pid}
+              control={control}
+              inspect={(projectId, planId) => {
+                choose(projectId)
+                setTargetPlan(planId)
+                show("planning")
+              }}
+            />
+          )}
           {modal === "planning" && project && control && (
             <Planning
+              initial={targetPlan}
               key={pid}
               project={project}
               control={control}

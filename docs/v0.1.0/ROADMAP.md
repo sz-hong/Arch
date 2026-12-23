@@ -81,6 +81,12 @@
 | [28 自主研發](../v0.10.0/AUTONOMY.md) | 本機選題、獨立 QA 派任、版本化保留題、工作指引、Skill、本機流程及跨模型比較 | Linux Core、schema v12、合成 HTTPS 與 Chromium 測試橋接。外送逐次核准，僅工作指引可部署 |
 | [29 長期學習](../v0.10.0/LEARNING.md) | 實務趨勢與配置比較、退化警示、再培訓追蹤、Skill 收據複核、部門記憶 | Linux Core、schema v13、合成 HTTPS 與 Chromium 測試橋接。練習與發布須由 Owner 安排 |
 
+## v0.11 開發進度
+
+| 階段 | 範圍 | 驗證與限制 |
+| --- | --- | --- |
+| [30 公司營運中心](../v0.11.0/OPERATIONS.md) | 多專案排程、工作負載與履歷選人、上游依賴、成本預估、計畫額度及改派 | Linux Core、schema v14、合成 HTTPS 與 Chromium 測試橋接。最多兩案並行，改派及付費外送由 Owner 確認 |
+
 ## 外部整合順序提案
 
 [混合通訊協議](INTEGRATIONS.md)先以本機 IPC 驗證 Core 契約，再加入本機 CLI 與受限的 MCP Server。外部身分、撤權、限流及費用隔離通過驗收後，再提供 HTTPS API、事件串流、SDK 與遠端 MCP。各項確切版號待定。

@@ -1,5 +1,7 @@
 # 單機資料與交易
 
+> [Stage 30](../v0.11.0/OPERATIONS.md) 啟動交易將 schema v1 至 v13 升至 v14。請先停妥 Core 並備份。[調度遷移](../../crates/adapters/src/operations.sql)追加政策與改派歷史，保留既有執行名額。
+
 > [Stage 29](../v0.10.0/LEARNING.md) 啟動交易將 schema v1 至 v12 升至 v13。請先停妥 Core 並備份。[學習紀錄](../../crates/adapters/src/learning.sql)追加決策證據和 Skill 收據複核，驗證版與歷史判定分開保留。
 
 > [Stage 28](../v0.10.0/AUTONOMY.md) 啟動交易將 schema v1 至 v11 升至 v12。請先停妥 Core 並備份。[比較紀錄](../../crates/adapters/src/autonomy.sql)將分支對應到不可變的研究驗證版、QA 派任及候選模型設定。

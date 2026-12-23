@@ -6,6 +6,7 @@ pub mod experiment;
 pub mod learning;
 pub mod mcp;
 pub mod memory;
+pub mod operations;
 pub mod organization;
 pub mod oversight;
 pub mod performance;
@@ -178,6 +179,17 @@ pub enum Operation {
         case_id: String,
         reason: String,
     },
+    #[serde(rename = "operations.list")]
+    Portfolio { after: Option<String> },
+    #[serde(rename = "operations.get")]
+    Operations {
+        project_id: String,
+        after: Option<String>,
+    },
+    #[serde(rename = "operations.set")]
+    Prioritize(operations::Policy),
+    #[serde(rename = "operations.transfer")]
+    Transfer(operations::Transfer),
     #[serde(rename = "plan.preview")]
     PreviewPlan(planning::Goal),
     #[serde(rename = "plan.create")]
@@ -485,6 +497,8 @@ impl Operation {
             Self::CompleteRoom { .. } => Some("collab.completed"),
             Self::Appeal { .. } => Some("appeal.filed"),
             Self::Ruling { .. } => Some("appeal.resolved"),
+            Self::Prioritize(_) => Some("operations.changed"),
+            Self::Transfer(_) => Some("operations.transferred"),
             Self::CreatePlan { .. } => Some("plan.created"),
             Self::DecidePlan(_) => Some("plan.decided"),
             Self::Organize(_) => Some("org.changed"),

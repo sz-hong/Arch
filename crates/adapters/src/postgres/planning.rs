@@ -32,16 +32,15 @@ pub(super) async fn preview(tx: &Transaction<'_>, goal: &Goal) -> Result<Value, 
             .query_opt(
                 "SELECT d.id,l.agent_id,l.name,x.id,e.name,x.profile_id,
                  (SELECT s.profile_id FROM live_session s JOIN profile m ON m.id=s.profile_id
-                    WHERE s.agent_id=l.agent_id AND s.project_id=$1 AND m.disabled_at IS NULL)
+                    WHERE s.agent_id=l.agent_id AND s.project_id=$1 AND m.disabled_at IS NULL),
+                 jsonb_build_object('load',x.load,'decided',x.decided,'passed',x.passed,'busy',x.busy) AS allocation
              FROM department d
              LEFT JOIN employee l ON l.department_id=d.id AND l.is_lead AND l.archived_at IS NULL
                AND EXISTS(SELECT FROM live_session lead WHERE lead.agent_id=l.agent_id AND lead.project_id=$1)
              LEFT JOIN LATERAL (
-               SELECT s.* FROM live_session s JOIN employee w ON w.agent_id=s.agent_id
-               JOIN profile m ON m.id=s.profile_id AND m.disabled_at IS NULL
-               WHERE s.project_id=$1 AND s.department_id=d.id AND NOT w.is_lead
-               ORDER BY (SELECT count(*) FROM work_node n JOIN work_plan p ON p.id=n.plan_id
-                    WHERE n.session_id=s.id AND p.state='active'),s.id LIMIT 1
+               SELECT s.* FROM operations_staff s
+               WHERE s.project_id=$1 AND s.department_id=d.id
+               ORDER BY s.busy,s.load,s.confidence DESC,s.id LIMIT 1
              ) x ON true LEFT JOIN employee e ON e.agent_id=x.agent_id
              WHERE d.parent_id IS NULL AND d.template=$2",
                 &[project, &step.key],
@@ -61,6 +60,11 @@ pub(super) async fn preview(tx: &Transaction<'_>, goal: &Goal) -> Result<Value, 
         node["session_id"] = json!(field(3));
         node["name"] = json!(field(4).unwrap_or(&generated));
         node["profile_id"] = json!(field(5).or(field(6)).unwrap_or("mock"));
+        if field(3).is_some()
+            && let Some(r) = &team
+        {
+            node["allocation"] = r.get("allocation");
+        }
         nodes.push(node);
     }
     let mut result = json!({"project_id":project,"goal":goal.goal,"template":kind,"org_revision":revision,"nodes":nodes});
@@ -465,12 +469,13 @@ pub(super) async fn advance(tx: &Transaction<'_>) -> Result<bool, Error> {
     let ready=tx.query("SELECT n.plan_id,n.project_id,n.key,s.profile_id,m.disabled_at IS NOT NULL
         FROM work_node n JOIN work_plan p ON p.id=n.plan_id JOIN live_session s ON s.id=n.session_id
         JOIN profile m ON m.id=s.profile_id CROSS JOIN company c
+        JOIN operations_current op ON op.project_id=p.project_id AND NOT op.suspended
         WHERE n.state='waiting' AND p.state='active' AND c.paused=0
           AND NOT EXISTS(SELECT FROM run r WHERE r.session_id=s.id AND r.state IN ('queued','running','cancelling'))
           AND NOT EXISTS(SELECT FROM unnest(n.needs) AS input(k)
             WHERE NOT EXISTS(SELECT FROM work_node upstream WHERE upstream.plan_id=n.plan_id
                 AND upstream.key=input.k AND upstream.state='verified'))
-        ORDER BY p.created_at,n.position LIMIT 16",&[]).await?;
+        ORDER BY p.created_at-(op.priority-1)*interval '5 minutes',n.position,p.id LIMIT 16",&[]).await?;
     for row in ready {
         let (plan, project, key): (&str, &str, &str) = (row.get(0), row.get(1), row.get(2));
         if row.get::<_, bool>(4) {
@@ -591,6 +596,7 @@ pub(super) async fn decide(
             .ok_or(STALE)?;
             let job = prepare(tx, project, plan, &node).await?;
             let (estimate, expected) = estimate_job(tx, project, plan, &node, &job).await?;
+            super::operations::admit(tx, project, estimate.cost).await?;
             if expected != approval {
                 return Err(Rejected("approval_required"));
             }

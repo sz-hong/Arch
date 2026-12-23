@@ -48,6 +48,8 @@ const names: Record<string, string> = {
   "experiment.created": "研發建立配置分支",
   "experiment.queued": "實驗派送",
   "experiment.decided": "實驗審核與版本決策",
+  "operations.changed": "專案排程調整",
+  "operations.transferred": "同部門改派",
   "learning.decided": "再培訓與經驗傳承",
   "learning.assessed": "Skill 使用複核",
   "performance.reviewed": "工作成果複核",

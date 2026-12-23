@@ -144,7 +144,7 @@ def studio(request, cli, restart):
         page.get_by_text("建立專案", exact=True).click()
         page.locator(".mode").click()
         page.get_by_text("啟用任務派送", exact=True).click()
-        page.locator(".bottom button").first.click()
+        page.locator(".bottom").get_by_role("button", name="經費與資源").click()
         page.locator("[name=budget]").fill("50000")
         page.get_by_text("儲存上限", exact=True).click()
         expect(page.locator(".balances")).to_contain_text("$0.050000")

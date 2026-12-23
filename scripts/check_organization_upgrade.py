@@ -1,4 +1,4 @@
-"""Upgrade a disposable Stage 17 through 28 company and verify old binaries refuse the new schema."""
+"""Upgrade a disposable Stage 17 through 29 company and verify old binaries refuse the new schema."""
 import os
 from pathlib import Path
 import subprocess
@@ -7,11 +7,14 @@ import tempfile
 
 import check_storage
 
-HAS_WORKSPACE = any(x in sys.argv for x in ("--stage21", "--stage22", "--stage23", "--stage24", "--stage25", "--stage26", "--stage27", "--stage28"))
-HAS_TRAINING = any(x in sys.argv for x in ("--stage25", "--stage26", "--stage27", "--stage28"))
-HAS_RESEARCH = "--stage24" in sys.argv or HAS_TRAINING
-HAS_POLICY = "--stage23" in sys.argv or HAS_RESEARCH
-HAS_MEETING = "--stage20" in sys.argv or HAS_WORKSPACE
+# With no stage flag the original upgrade fixture targets Stage 17.
+STAGES = {f"--stage{n}": n for n in range(18, 30)}
+STAGE = STAGES.get(sys.argv[2], 0) if len(sys.argv) == 3 else 17
+HAS_MEETING = STAGE >= 20
+HAS_WORKSPACE = STAGE >= 21
+HAS_POLICY = STAGE >= 23
+HAS_RESEARCH = STAGE >= 24
+HAS_TRAINING = STAGE >= 25
 
 
 def before(request, cli, restart):
@@ -20,7 +23,7 @@ def before(request, cli, restart):
     scope = dict(project_id=pid, session_id=gm["session_id"])
     memory = request("m", "memory.publish", **scope, text="既有知識", visibility="project")
     staff = None
-    if len(sys.argv) == 3:
+    if STAGE >= 18:
         office = request("office", "org.change", revision=0,
                          plan=dict(action="establish", name="市場主管", template="market",
                                    placement=dict(project_id=pid)))
@@ -28,7 +31,7 @@ def before(request, cli, restart):
                         plan=dict(action="hire", name="分析師", department_id=office["department_id"],
                                   placement=dict(project_id=pid)))
     plan = None
-    if len(sys.argv) == 3 and "--stage18" not in sys.argv:
+    if STAGE >= 19:
         goal = dict(project_id=pid, goal="訂閱定價")
         draft = request("draft", "plan.preview", **goal)
         plan = request("stage19", "plan.create", request=goal, preview_hash=draft["preview_hash"])
@@ -62,6 +65,11 @@ def before(request, cli, restart):
 
 def verify(request, cli, restart):
     gm, scope, source, staff, plan = previous
+    board = request("ops", "operations.get", project_id=scope["project_id"])
+    assert board["priority"] == 1 and not board["suspended"]
+    assert board["cap"] is None and not board["history"]
+    if HAS_POLICY:
+        assert request("limits", "system.status")["max_active"] == 1
     assert request("s", "session.create", project_id=scope["project_id"]) == gm
     assert request("read", "memory.get", **scope, source_id=source)["text"] == "既有知識"
     company = request("org", "org.snapshot")
@@ -76,12 +84,12 @@ def verify(request, cli, restart):
             if HAS_TRAINING:
                 history = request("old-profile", "performance.get", **scope)
                 assert history["mock"]["attempts"]==3
-                assert bool(history["history"][0]["system_hash"]) == ("--stage26" in sys.argv or "--stage27" in sys.argv or "--stage28" in sys.argv)
+                assert bool(history["history"][0]["system_hash"]) == (STAGE >= 26)
                 assert request("lab","experiment.list",**scope)["items"]==[]
                 growth = request("growth","learning.get",**scope)
                 assert not growth["groups"] and not growth["log"] and growth["plan"] is None
                 legacy = request("opportunities","autonomy.list",project_id=scope["project_id"])["items"]
-                assert legacy and legacy[0]["fresh"] == ("--stage28" in sys.argv) and not legacy[0]["budgets"]
+                assert legacy and legacy[0]["fresh"] == (STAGE >= 28) and not legacy[0]["budgets"]
                 learner = request("learner", "performance.get", project_id=scope["project_id"],
                                   session_id=staff["session_id"])
                 assert any(a["action"]=="passed" for a in learner["assets"])
@@ -121,8 +129,8 @@ def verify(request, cli, restart):
 
 
 if __name__ == "__main__":
-    if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--stage18"], ["--stage19"], ["--stage20"], ["--stage21"], ["--stage22"], ["--stage23"], ["--stage24"], ["--stage25"], ["--stage26"], ["--stage27"], ["--stage28"]):
-        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18, --stage19, --stage20, --stage21, --stage22, --stage23, --stage24, --stage25, --stage26, --stage27 or --stage28]")
+    if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) not in (2, 3) or not STAGE:
+        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18 through --stage29]")
     with tempfile.TemporaryDirectory(prefix="arch18-up-") as root:
         new = check_storage.CORE
         old = Path(sys.argv[1]).resolve(strict=True)
@@ -133,7 +141,7 @@ if __name__ == "__main__":
         env = dict(os.environ, HOME=root, XDG_DATA_HOME=root+"/data")
         blocked = subprocess.run([old, "--serve"], env=env, capture_output=True, timeout=20)
         assert blocked.returncode != 0 and b"unsupported Arch schema" in blocked.stderr
-    if "--stage22" in sys.argv or HAS_POLICY:
+    if STAGE >= 22:
         # The very first startup must install all migration guards, before any restart.
         with tempfile.TemporaryDirectory(prefix="arch23-fresh-") as root:
             check_storage.check(Path(root), lambda request, *_: request("feed", "oversight.list"))

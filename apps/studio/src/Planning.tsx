@@ -48,6 +48,8 @@ const errors: Record<string, string> = {
   build_required: "請到開發工作區重新連結計畫，並通過目前版本的測試。",
   plan_stale: "計畫或派任已變更，請重新預覽或檢查最新進度。",
   busy: "尚有工作執行中或待對帳，請稍後再試。",
+  project_budget: "已達專案計畫費用上限，請在公司營運中心核對。",
+  project_suspended: "此專案計畫已暫停，請在公司營運中心核對。",
   budget_exceeded: "公司可用預算不足。",
   rework_limit: "已達兩次返工上限。",
   integrity_error: "成果與原始紀錄不符，請先核查。",
@@ -90,6 +92,7 @@ type NodeData = {
   reason?: string
   feedback?: string
   disabled?: boolean
+  allocation?: { load: number; busy: boolean; decided: number; passed: number }
 }
 type Graph = { goal: string; template: string; nodes: NodeData[] }
 type Plan = Graph & {
@@ -109,7 +112,7 @@ type Quote = {
   max_output_tokens: number
   messages: { role: string; content: string }[]
 }
-type Props = { project: Project; control: Control; sync: () => Promise<void> }
+type Props = { initial?: string; project: Project; control: Control; sync: () => Promise<void> }
 
 function status(n: NodeData) {
   if (!n.state) return n.session_id ? "既有派任" : n.department_id ? "增聘員工" : "新設部門"
@@ -274,7 +277,7 @@ function Results({ node }: { node: NodeData }) {
   )
 }
 
-export function Planning({ project, control, sync }: Props) {
+export function Planning({ project, control, sync, initial }: Props) {
   const project_id = project.project_id
   const [history, setHistory] = useState<Summary[]>([])
   const [current, setCurrent] = useState("")
@@ -344,7 +347,7 @@ export function Planning({ project, control, sync }: Props) {
       } while (cursor && alive)
       if (alive) {
         setHistory(entries)
-        if (entries.length) open(entries[0].plan_id)
+        if (entries.length) open(entries.find((x) => x.plan_id === initial)?.plan_id ?? entries[0].plan_id)
       }
     }
     void work(load)
@@ -580,6 +583,16 @@ export function Planning({ project, control, sync }: Props) {
                   <dd>
                     {node.lead ?? "總經理"} → {node.name}
                   </dd>
+                  {node.allocation && (
+                    <>
+                      <dt>派工依據</dt>
+                      <dd>
+                        {node.allocation.busy ? "忙碌" : "可用"} · 在手 {node.allocation.load} 件 · 同類通過{" "}
+                        {node.allocation.passed} / {node.allocation.decided}
+                        {node.allocation.decided < 3 && "（樣本不足）"}
+                      </dd>
+                    </>
+                  )}
                   <dt>模型</dt>
                   <dd>
                     {model(node)}
