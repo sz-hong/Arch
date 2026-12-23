@@ -369,3 +369,16 @@ python3 -B scripts/check_organization_upgrade.py /path/to/stage29/arch-core --st
 ```
 
 驗證優先順序、跨案雙名額、暫停與恢復、派任隔離、監察凍結、舊報價失效、預留和結算。設 ARCH_OPERATIONS_SHOTS 指向既有目錄，可保存[操作畫面](docs/v0.11.0/OPERATIONS.md)。另跑計畫、資源、預算、監察與儲存回歸。升級測試僅在暫存目錄建立合成公司。
+
+## Stage 31 總經理巡檢與營運決策
+
+沿用 Stage 30 的建置、臨時 PostgreSQL 與 Chromium 測試橋接。升級測試需可信任的 Stage 30 Core。建置驗證測試使用 Linux 隔離環境。
+
+```sh
+python3 -B scripts/check_management.py
+python3 -B scripts/check_management.py --studio
+python3 -B scripts/check_product.py
+python3 -B scripts/check_organization_upgrade.py /path/to/stage30/arch-core --stage30
+```
+
+涵蓋策略改版、舊建議拒絕、監察攔截、排程、改派、預算風險與目前版本建置失敗。週期測試僅在測試建立的暫存資料庫回推一筆報告時間，驗證到期補巡。設 ARCH_MANAGEMENT_SHOTS 指向既有目錄可保存[操作畫面](docs/v0.11.0/MANAGEMENT.md)。另跑 Stage 30 調度及監察回歸。

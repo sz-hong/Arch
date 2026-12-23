@@ -13,6 +13,7 @@ mod embedding;
 mod experiment;
 mod git;
 mod learning;
+mod management;
 mod mcp;
 mod memory;
 mod metrics;
@@ -113,7 +114,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=14) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=15) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -199,6 +200,9 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("operations.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("management.sql"))
             .await
             .map_err(io::Error::other)?;
         let vector_enabled = embedding::initialize(&tx).await.map_err(io::Error::other)?;
@@ -324,6 +328,9 @@ impl Store {
                     room_id,
                 } => collaboration::get(&tx, &project_id, &room_id).await?,
                 Operation::QuoteTurn(request) => collaboration::quote(&tx, &request).await?,
+                Operation::Management { project_id, before } => {
+                    management::get(&tx, &project_id, before).await?
+                }
                 Operation::Portfolio { after } => operations::list(&tx, after).await?,
                 Operation::Operations { project_id, after } => {
                     operations::get(&tx, &project_id, after).await?
@@ -597,6 +604,13 @@ impl Store {
                 case_id,
                 reason,
             } => collaboration::resolve(&tx, &project_id, &case_id, &reason).await?,
+            Operation::SetGoal(d) => management::goal(&tx, d).await?,
+            Operation::SetStrategy(d) => management::strategy(&tx, d).await?,
+            Operation::InspectProject {
+                project_id,
+                revision,
+            } => management::inspect(&tx, &project_id, revision, false).await?,
+            Operation::ManagementDecision(d) => management::decide(&tx, d).await?,
             Operation::Prioritize(d) => operations::set(&tx, d).await?,
             Operation::Transfer(d) => operations::transfer(&tx, d).await?,
             Operation::CreatePlan {

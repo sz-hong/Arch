@@ -70,6 +70,16 @@ def scenario(r, cli, restart):
     assert entry["risk"] == "build" and entry["report_id"] == failed["report_id"]
     evidence = r("build-detail", "oversight.get", seq=entry["seq"])
     assert evidence["tests"] == failed["tests"] and evidence["related"]
+    # Management reports expose only failed recipe names for the current head.
+    mission = r("mission", "management.goal", revision=0, goal="完成登入", reason="檢查交付")
+    strategy = r("mandate", "management.strategy", **scope, revision=0, goal_revision=mission["revision"],
+                 objective="通過驗證", interval_hours=0, auto_balance=False, reason="檢視技術風險")
+
+    def failures(key):
+        r(key, "management.run", **scope, revision=strategy["revision"])
+        return r("data", "management.get", **scope)["reports"][0]["snapshot"]["work"]["build_failures"]
+
+    assert failures("before-fix") == ["login"]
     login = dict(kind="login", account="guest@example.test", code="246810")
     preview(failed, login, "build_required")
     accept("build_required")
@@ -84,6 +94,7 @@ def scenario(r, cli, restart):
     head = r("merge", "workspace.integrate", **task, review_hash=review["review_hash"], content=LOGIN)["oid"]
     first = build("fixed")
     assert first["passed"], first
+    assert failures("after-fix") == []
     assert preview(first, login)["value"] is True
     assert preview(first, {**login, "code": "000000"})["value"] is False
     preview(first, {**login, "account": "personal@example.com"}, "invalid_request")

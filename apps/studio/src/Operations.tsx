@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { ArrowRight, CirclePause, Gauge, Network, RefreshCw, Settings2, Users } from "lucide-react"
 import { bytes, call, money, reason, type Control } from "./client"
+import { Management } from "./Management"
 import "./operations.css"
 
 type Project = {
@@ -11,7 +12,14 @@ type Project = {
   cap: number | null
   suspended: boolean
 }
-type Summary = Project & { plans: number; running: number; blocked: number; approval: number; review: number }
+type Summary = Project & {
+  management_pending: boolean
+  plans: number
+  running: number
+  blocked: number
+  approval: number
+  review: number
+}
 type Page = { items: Summary[]; after: string | null }
 type Staff = {
   name: string
@@ -76,6 +84,8 @@ const states: Record<string, string> = {
   cancelling: "取消中",
 }
 const errors: Record<string, string> = {
+  management_stale: "目標、分工或費用已更新。請重新整理後確認策略或重新巡檢。",
+  agent_suspended: "總經理已凍結，請先至監察中心查核。",
   project_budget: "上限低於已結算與預留總額，請核對費用。",
   operations_stale: "計畫、候選或政策已更新，請重新整理後核對。",
   operations_denied: "專案已失效，請重新整理。",
@@ -296,6 +306,7 @@ export function Operations({
   const [page, setPage] = useState<Page>({ items: [], after: null })
   const [d, setDetail] = useState<Detail>()
   const [busy, lock] = useState(false)
+  const [managing, manage] = useState(false)
   const [editing, toggle] = useState(false)
   const [error, report] = useState("")
   const [notice, notify] = useState("")
@@ -328,7 +339,17 @@ export function Operations({
       mark(cursor)
       markPlans(target === pid ? planCursor : undefined)
       replace((v) => v + 1)
-      if (method) notify(method === "operations.set" ? "已更新專案調度" : "已記錄改派")
+      if (method) {
+        const messages: Record<string, string> = {
+          "operations.set": "已更新專案調度",
+          "operations.transfer": "已記錄改派",
+          "management.goal": "已更新公司目標，請逐案確認策略",
+          "management.strategy": "已儲存本案策略",
+          "management.run": "已產生營運報告",
+          "management.decide": "已記錄 Owner 裁決",
+        }
+        notify(messages[method])
+      }
     } catch (e) {
       report(errors[e instanceof Error ? e.message : ""] ?? "無法確認操作，請重新整理後核對紀錄。")
     } finally {
@@ -385,6 +406,7 @@ export function Operations({
                 <small>
                   {item.plans} 份計畫 · {item.running} 執行中 · {item.approval} 待核准
                 </small>
+                {item.management_pending && <small className="gmPending">有營運建議待裁決</small>}
                 {(item.blocked > 0 || item.review > 0) && (
                   <small>
                     {item.blocked} 受阻 · {item.review} 待驗收
@@ -409,10 +431,23 @@ export function Operations({
               <div className="rdLine opsHeading">
                 <h2>{d.name}</h2>
                 <span>{priority(d)}</span>
-                <button onClick={() => toggle(!editing)}>
-                  <Settings2 />
-                  調度設定
+                <button
+                  aria-pressed={managing}
+                  onClick={() => {
+                    manage(!managing)
+                    toggle(false)
+                    notify("")
+                    report("")
+                  }}
+                >
+                  {managing ? "返回調度" : "總經理報告"}
                 </button>
+                {!managing && (
+                  <button onClick={() => toggle(!editing)}>
+                    <Settings2 />
+                    調度設定
+                  </button>
+                )}
               </div>
               {d.suspended && (
                 <p className="opsPause">
@@ -421,60 +456,66 @@ export function Operations({
                 </p>
               )}
               {notice && <p role="status">{notice}</p>}
-              {editing && (
-                <Settings d={d} close={() => toggle(false)} save={(p) => save("operations.set", p)} />
-              )}
-              <div className="rdStats">
-                {[
-                  ["累計已結算", money(d.spent)],
-                  ["預留與待對帳", money(d.held)],
-                  ["後續估算上限", d.forecast == null ? "無法估算" : money(d.forecast)],
-                  ["專案計畫上限", capText(d.cap)],
-                ].map(([k, v]) => (
-                  <div key={k}>
-                    <small>{k}</small>
-                    <b>{v}</b>
+              {managing ? (
+                <Management project={d.project_id} save={save} paused={control.paused} />
+              ) : (
+                <>
+                  {editing && (
+                    <Settings d={d} close={() => toggle(false)} save={(p) => save("operations.set", p)} />
+                  )}
+                  <div className="rdStats">
+                    {[
+                      ["累計已結算", money(d.spent)],
+                      ["預留與待對帳", money(d.held)],
+                      ["後續估算上限", d.forecast == null ? "無法估算" : money(d.forecast)],
+                      ["專案計畫上限", capText(d.cap)],
+                    ].map(([k, v]) => (
+                      <div key={k}>
+                        <small>{k}</small>
+                        <b>{v}</b>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-              {warn && <p className="rdError">後續估算超出可用額度，請核對預算後再派送。</p>}
-              <details>
-                <summary>費用估算與限制 · {d.pending} 筆待對帳</summary>
-                <p>
-                  累計費用涵蓋本案所有計畫及歷次嘗試。後續估算包含等待、待核准及受阻節點各一次的預留上限，未計未來返工。實際費用依逐次核准與結算為準。
-                </p>
-              </details>
-              {d.plans.map((p) => (
-                <Work
-                  plan={p}
-                  detail={d}
-                  key={p.id}
-                  inspect={() => inspect(d.project_id, p.id)}
-                  move={(p) => save("operations.transfer", p)}
-                />
-              ))}
-              {!d.plans.length && <p>尚無進行中或待驗收計畫。可在「任務規劃」提出目標。</p>}
-              {(plans || d.after) && (
-                <div className="rdLine">
-                  <button onClick={() => void load(d.project_id, after)}>第一頁</button>
-                  <button disabled={!d.after} onClick={() => void load(d.project_id, after, d.after!)}>
-                    更多計畫
-                  </button>
-                </div>
+                  {warn && <p className="rdError">後續估算超出可用額度，請核對預算後再派送。</p>}
+                  <details>
+                    <summary>費用估算與限制 · {d.pending} 筆待對帳</summary>
+                    <p>
+                      累計費用涵蓋本案所有計畫及歷次嘗試。後續估算包含等待、待核准及受阻節點各一次的預留上限，未計未來返工。實際費用依逐次核准與結算為準。
+                    </p>
+                  </details>
+                  {d.plans.map((p) => (
+                    <Work
+                      plan={p}
+                      detail={d}
+                      key={p.id}
+                      inspect={() => inspect(d.project_id, p.id)}
+                      move={(p) => save("operations.transfer", p)}
+                    />
+                  ))}
+                  {!d.plans.length && <p>尚無進行中或待驗收計畫。可在「任務規劃」提出目標。</p>}
+                  {(plans || d.after) && (
+                    <div className="rdLine">
+                      <button onClick={() => void load(d.project_id, after)}>第一頁</button>
+                      <button disabled={!d.after} onClick={() => void load(d.project_id, after, d.after!)}>
+                        更多計畫
+                      </button>
+                    </div>
+                  )}
+                  <details>
+                    <summary>調度紀錄 · 最近 {d.history.length} 筆</summary>
+                    {d.history.map((entry) => (
+                      <p key={entry.created_at}>
+                        {new Date(entry.created_at).toLocaleString()} ·{" "}
+                        {entry.action === "policy"
+                          ? priority(entry) + " · " + capText(entry.cap)
+                          : entry.key + " 改派給 " + entry.employee}
+                        <br />
+                        {entry.reason}
+                      </p>
+                    ))}
+                  </details>
+                </>
               )}
-              <details>
-                <summary>調度紀錄 · 最近 {d.history.length} 筆</summary>
-                {d.history.map((entry) => (
-                  <p key={entry.created_at}>
-                    {new Date(entry.created_at).toLocaleString()} ·{" "}
-                    {entry.action === "policy"
-                      ? priority(entry) + " · " + capText(entry.cap)
-                      : entry.key + " 改派給 " + entry.employee}
-                    <br />
-                    {entry.reason}
-                  </p>
-                ))}
-              </details>
             </fieldset>
           ) : (
             <p>{busy ? "讀取中…" : "請先建立專案。"}</p>

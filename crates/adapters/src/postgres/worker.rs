@@ -64,7 +64,8 @@ impl RunStore for Store {
         if !self.paused() && super::research::discover(&tx).await? {
             self.wake.notify_one();
         }
-        let changed = super::planning::advance(&tx).await?;
+        let inspected = !self.paused() && super::management::due(&tx).await?;
+        let changed = super::planning::advance(&tx).await? || inspected;
         let limits = budget::Limits::get(&tx).await?;
         if limits.gate(self.pressure()).is_some() {
             tx.commit().await?;

@@ -1,4 +1,4 @@
-"""Upgrade a disposable Stage 17 through 29 company and verify old binaries refuse the new schema."""
+"""Upgrade a disposable Stage 17 through 30 company and verify old binaries refuse the new schema."""
 import os
 from pathlib import Path
 import subprocess
@@ -8,7 +8,7 @@ import tempfile
 import check_storage
 
 # With no stage flag the original upgrade fixture targets Stage 17.
-STAGES = {f"--stage{n}": n for n in range(18, 30)}
+STAGES = {f"--stage{n}": n for n in range(18, 31)}
 STAGE = STAGES.get(sys.argv[2], 0) if len(sys.argv) == 3 else 17
 HAS_MEETING = STAGE >= 20
 HAS_WORKSPACE = STAGE >= 21
@@ -60,14 +60,22 @@ def before(request, cli, restart):
         request("teach", "training.change", **q, revision=study["revision"], course=0,
                 department_id=dept, action="publish", reason="合成課程")
         roster(request, q, dept, "分析師", "passed")
+    if STAGE >= 30:
+        request("schedule","operations.set",project_id=pid,revision=0,priority=2,suspended=True,cap=50000,reason="保留既有排程")
     return gm, scope, memory["source_id"], staff, plan
 
 
 def verify(request, cli, restart):
     gm, scope, source, staff, plan = previous
     board = request("ops", "operations.get", project_id=scope["project_id"])
-    assert board["priority"] == 1 and not board["suspended"]
-    assert board["cap"] is None and not board["history"]
+    if STAGE >= 30:
+        assert board["priority"] == 2 and board["suspended"]
+        assert board["cap"] == 50000 and board["history"][0]["reason"] == "保留既有排程"
+    else:
+        assert board["priority"] == 1 and not board["suspended"]
+        assert board["cap"] is None and not board["history"]
+    management = request("management", "management.get", project_id=scope["project_id"])
+    assert not management["reports"] and not management["strategy"]["revision"] and not management["mission"]["revision"]
     if HAS_POLICY:
         assert request("limits", "system.status")["max_active"] == 1
     assert request("s", "session.create", project_id=scope["project_id"]) == gm
@@ -130,7 +138,7 @@ def verify(request, cli, restart):
 
 if __name__ == "__main__":
     if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) not in (2, 3) or not STAGE:
-        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18 through --stage29]")
+        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18 through --stage30]")
     with tempfile.TemporaryDirectory(prefix="arch18-up-") as root:
         new = check_storage.CORE
         old = Path(sys.argv[1]).resolve(strict=True)

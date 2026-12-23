@@ -4,6 +4,7 @@ pub mod collaboration;
 pub mod context;
 pub mod experiment;
 pub mod learning;
+pub mod management;
 pub mod mcp;
 pub mod memory;
 pub mod operations;
@@ -179,6 +180,19 @@ pub enum Operation {
         case_id: String,
         reason: String,
     },
+    #[serde(rename = "management.get")]
+    Management {
+        project_id: String,
+        before: Option<i64>,
+    },
+    #[serde(rename = "management.goal")]
+    SetGoal(management::Goal),
+    #[serde(rename = "management.strategy")]
+    SetStrategy(management::Strategy),
+    #[serde(rename = "management.run")]
+    InspectProject { project_id: String, revision: i64 },
+    #[serde(rename = "management.decide")]
+    ManagementDecision(management::Decision),
     #[serde(rename = "operations.list")]
     Portfolio { after: Option<String> },
     #[serde(rename = "operations.get")]
@@ -497,6 +511,10 @@ impl Operation {
             Self::CompleteRoom { .. } => Some("collab.completed"),
             Self::Appeal { .. } => Some("appeal.filed"),
             Self::Ruling { .. } => Some("appeal.resolved"),
+            Self::SetGoal(_) => Some("management.goal"),
+            Self::SetStrategy(_) => Some("management.strategy"),
+            Self::InspectProject { .. } => Some("management.requested"),
+            Self::ManagementDecision(_) => Some("management.decided"),
             Self::Prioritize(_) => Some("operations.changed"),
             Self::Transfer(_) => Some("operations.transferred"),
             Self::CreatePlan { .. } => Some("plan.created"),

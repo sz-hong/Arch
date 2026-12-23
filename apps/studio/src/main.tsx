@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import {
   Archive,
@@ -53,7 +53,6 @@ import {
 import { Logo, Modal, Workspace } from "./Workspace"
 import { CodeWorkspace, type Draft } from "./CodeWorkspace"
 import { Collaboration } from "./Collaboration"
-import { Operations } from "./Operations"
 import { Planning } from "./Planning"
 import { Performance } from "./Performance"
 import { Autonomy } from "./Autonomy"
@@ -63,6 +62,8 @@ import { Organization } from "./Organization"
 import { Resources } from "./Resources"
 import { Models } from "./Models"
 import "./style.css"
+
+const Operations = lazy(() => import("./Operations").then(({ Operations }) => ({ default: Operations })))
 
 const errors: Record<string, string> = {
   plan_active: "專案仍有進行中的計畫，請先完成驗收或取消。",
@@ -683,15 +684,17 @@ function App() {
             <Collaboration key={pid} project={project} projects={projects} control={control} />
           )}
           {modal === "operations" && control && (
-            <Operations
-              current={pid}
-              control={control}
-              inspect={(projectId, planId) => {
-                choose(projectId)
-                setTargetPlan(planId)
-                show("planning")
-              }}
-            />
+            <Suspense fallback={<p role="status">正在載入公司營運中心…</p>}>
+              <Operations
+                current={pid}
+                control={control}
+                inspect={(projectId, planId) => {
+                  choose(projectId)
+                  setTargetPlan(planId)
+                  show("planning")
+                }}
+              />
+            </Suspense>
           )}
           {modal === "planning" && project && control && (
             <Planning

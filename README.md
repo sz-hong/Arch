@@ -8,7 +8,9 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 [Stage 30 公司營運中心](docs/v0.11.0/OPERATIONS.md)可[跨專案檢視工作與預算](docs/v0.11.0/images/operations.png)、調整計畫優先順序、暫停派送及[確認同部門改派](docs/v0.11.0/images/transfer.png)。調度採本機規則。Owner 可開啟第二個執行名額，限不同專案和不同員工的計畫工作。
 
-**升級前先停妥 Core 並一起備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。** 本版將 schema v1 至 v13 升至 v14，回退須還原升級前的備份。
+[Stage 31 總經理營運決策](docs/v0.11.0/MANAGEMENT.md)可設定公司目標和[逐案授權](docs/v0.11.0/images/strategy.png)，手動或定期檢視[部門進度與負載](docs/v0.11.0/images/report.png)。同部門自動改派預設關閉，啟用後須通過監察檢查。[預算風險](docs/v0.11.0/images/review.png)交由 Owner 裁決。
+
+**升級前先停妥 Core 並一起備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。** 本版將 schema v1 至 v14 升至 v15，回退須還原升級前的備份。
 
 ## v0.10.0 開發進度
 

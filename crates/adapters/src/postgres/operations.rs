@@ -71,6 +71,10 @@ pub(super) async fn set(tx: &Transaction<'_>, d: Policy) -> Result<Value, Failur
 
 pub(super) async fn list(tx: &Transaction<'_>, after: Option<String>) -> Result<Value, Failure> {
     let rows=tx.query("SELECT to_jsonb(o)||jsonb_build_object(
+        'management_pending',EXISTS(SELECT FROM management_current s
+          JOIN LATERAL (SELECT * FROM management_report WHERE project_id=s.project_id ORDER BY id DESC LIMIT 1) r ON true
+          WHERE s.project_id=o.project_id AND s.current_goal AND s.revision=r.strategy
+          AND r.snapshot->>'proposal' IS NOT NULL AND NOT EXISTS(SELECT FROM management_decision WHERE report_id=r.id)),
         'plans',count(DISTINCT p.id),'blocked',count(*) FILTER(WHERE n.state='blocked'),
         'running',count(*) FILTER(WHERE r.state='running'),'approval',count(*) FILTER(WHERE n.state='approval'),
         'review',count(DISTINCT p.id) FILTER(WHERE p.state='review'))
@@ -96,11 +100,7 @@ fn forecast(profile: &str, limits: Value) -> Option<i64> {
     }
 }
 
-pub(super) async fn get(
-    tx: &Transaction<'_>,
-    project: &str,
-    after: Option<String>,
-) -> Result<Value, Failure> {
+pub(super) async fn costs(tx: &Transaction<'_>, project: &str) -> Result<Value, Failure> {
     let mut result = current(tx, project).await?;
     // A single outstanding attempt per unfinished node. Downstream prompts
     // are not known yet, so use tariff ceilings, never guessed token counts.
@@ -128,6 +128,15 @@ pub(super) async fn get(
         .await?
         .get::<_, i64>(0)
         .into();
+    Ok(result)
+}
+
+pub(super) async fn get(
+    tx: &Transaction<'_>,
+    project: &str,
+    after: Option<String>,
+) -> Result<Value, Failure> {
+    let mut result = costs(tx, project).await?;
     let rows=tx.query("SELECT p.id,jsonb_build_object('id',p.id,'state',p.state,'revision',p.revision,
         'template',p.template,'goal',left(p.goal,80),'nodes',(
          SELECT jsonb_agg(jsonb_build_object('key',n.key,'title',n.title,'state',n.state,'reason',n.reason,

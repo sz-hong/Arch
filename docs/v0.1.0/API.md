@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 31](../v0.11.0/MANAGEMENT.md) 新增本機 Owner 方法 management.get、management.goal、management.strategy、management.run、management.decide。公司目標與專案策略各有獨立版本。
+
 > [Stage 30](../v0.11.0/OPERATIONS.md) 新增本機 Owner 方法 operations.list、operations.get、operations.set、operations.transfer。限額和改派分別核對政策版本與計畫版本。
 
 > [Stage 29](../v0.10.0/LEARNING.md) 新增本機 Owner 方法 learning.get、learning.decide、learning.assess，查詢同一派任、確認再培訓、發布部門摘要及複核 Skill 使用。

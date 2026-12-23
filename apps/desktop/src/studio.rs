@@ -104,6 +104,11 @@ fn allowed(method: &str, params: &Value) -> bool {
         "collab.open" | "collab.list" | "collab.get" | "collab.quote" | "collab.send"
         | "collab.collect" | "collab.decide" | "collab.complete" | "appeal.file"
         | "appeal.list" | "appeal.resolve" => collaboration_allowed(method, params),
+        "management.get"
+        | "management.goal"
+        | "management.strategy"
+        | "management.run"
+        | "management.decide" => management_allowed(method, params),
         "operations.list" | "operations.get" | "operations.set" | "operations.transfer" => {
             operations_allowed(method, params)
         }
@@ -741,6 +746,53 @@ fn restrict_collaboration() {
     request["prompt"] = json!("override");
     assert!(!allowed("collab.quote", &request));
     assert!(!allowed("collab.invite", &request));
+}
+
+fn management_allowed(method: &str, p: &Value) -> bool {
+    let n = p.as_object().map_or(0, |obj| obj.len());
+    let scoped = uuid(&p["project_id"]);
+    let text = |key: &str| {
+        p[key]
+            .as_str()
+            .is_some_and(|s| !s.trim().is_empty() && s.len() <= 512)
+    };
+    let positive = |key: &str| p[key].as_u64().is_some_and(|v| v > 0);
+    match method {
+        "management.get" => scoped && (n == 1 || n == 2 && positive("before")),
+        "management.goal" => n == 3 && p["revision"].is_u64() && text("goal") && text("reason"),
+        "management.strategy" => {
+            scoped
+                && n == 7
+                && p["revision"].is_u64()
+                && positive("goal_revision")
+                && text("objective")
+                && text("reason")
+                && p["auto_balance"].is_boolean()
+                && matches!(p["interval_hours"].as_u64(), Some(0 | 1 | 6 | 24))
+        }
+        "management.run" => scoped && n == 2 && positive("revision"),
+        "management.decide" => {
+            scoped && n == 4 && positive("report_id") && p["approve"].is_boolean() && text("reason")
+        }
+        _ => false,
+    }
+}
+
+#[test]
+fn management_does_not_accept_client_verdicts_or_assignments() {
+    let id = "01234567-89ab-cdef-0123-456789abcdef";
+    let mut d = json!({"project_id":id,"report_id":1,"approve":true,"reason":"確認"});
+    assert!(allowed("management.decide", &d));
+    d["session_id"] = json!(id);
+    assert!(!allowed("management.decide", &d));
+    assert!(!allowed(
+        "management.run",
+        &json!({"project_id":id,"revision":1,"scheduled":true})
+    ));
+    assert!(!allowed(
+        "management.strategy",
+        &json!({"project_id":id,"revision":0,"goal_revision":1,"objective":"x","interval_hours":1,"auto_balance":true,"reason":"x","review":"cleared"})
+    ));
 }
 
 fn operations_allowed(method: &str, p: &Value) -> bool {

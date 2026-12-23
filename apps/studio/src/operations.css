@@ -138,3 +138,82 @@
     margin-left: 0;
   }
 }
+.opsHeading button + button {
+  margin-left: 0;
+}
+.gmReport .rdLine > button:first-of-type,
+.gmReport .rdLine > small {
+  margin-left: auto;
+}
+.gmGoal {
+  padding: 14px 18px;
+  border-radius: 10px;
+  background: var(--hint);
+}
+.gmReport svg,
+.gmGoal button {
+  color: var(--violet);
+}
+.gmReport .gmWarning,
+.ops .gmPending {
+  color: var(--warm);
+}
+.gmReport .gmArchive {
+  color: var(--sub);
+}
+.gmGoal p,
+.gmResult p {
+  margin: 6px 0 10px;
+}
+.gmBar {
+  margin: 16px 0;
+}
+.gmReport select {
+  max-width: 100%;
+  min-width: 0;
+  font-size: 12px;
+}
+.gmTeam {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.gmTeam small {
+  text-align: right;
+}
+.gmReport .rdStats {
+  margin-bottom: 14px;
+}
+.gmReport textarea {
+  margin: 8px 0;
+}
+.gmEditor label {
+  max-width: 100%;
+}
+.gmEditor input[type="checkbox"] {
+  width: auto;
+  margin: 0 5px 0 0;
+}
+.gmEditor,
+.gmResult {
+  margin-top: 14px;
+}
+.gmReport .rdLine small + button {
+  margin-left: 0;
+}
+@media (max-width: 600px) {
+  .gmGoal {
+    padding: 10px;
+  }
+  .gmReport .rdLine {
+    gap: 5px;
+  }
+  .gmReport .rdLine > button {
+    margin-left: 0;
+  }
+  .gmTeam {
+    font-size: 12px;
+  }
+}

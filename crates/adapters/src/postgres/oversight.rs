@@ -277,3 +277,34 @@ pub(super) async fn change(tx: &Transaction<'_>, d: Directive) -> Result<Value, 
         "evidence":evidence,"effects":effects,"policy":policy}),
     )
 }
+
+/// Independent preflight for a scheduled GM transfer. Re-read the actual
+/// assignment, mandate and open cases rather than trusting a GM risk label.
+pub(super) async fn review_balance(
+    tx: &Transaction<'_>,
+    project: &str,
+    strategy: i64,
+    proposal: &Value,
+) -> Result<&'static str, Failure> {
+    let safe:bool=tx.query_one("SELECT EXISTS(
+        SELECT FROM management_current m JOIN operations_current o USING(project_id)
+        JOIN work_plan p USING(project_id) JOIN work_node n ON n.plan_id=p.id
+        JOIN operations_staff a ON a.id=n.session_id JOIN operations_staff b ON b.id=$5
+        WHERE m.project_id=$1 AND m.revision=$2 AND m.auto_balance AND m.current_goal AND NOT o.suspended
+          AND p.id=$3 AND n.key=$4 AND p.state='active' AND n.state='waiting' AND n.attempt=0
+          AND a.department_id=b.department_id AND b.project_id=m.project_id
+          AND b.profile_id=a.profile_id AND NOT b.busy AND a.load>=b.load+2
+          AND NOT EXISTS(SELECT FROM company WHERE paused<>0)
+          AND NOT EXISTS(SELECT FROM operations_transfer t WHERE t.plan_id=p.id AND t.key=n.key)
+          AND NOT EXISTS(SELECT FROM management_report r WHERE r.strategy=m.revision
+              AND r.snapshot#>>'{proposal,plan_id}'=p.id AND r.snapshot#>>'{proposal,node}'=n.key)
+        )", &[&project,&strategy,&proposal["plan_id"].as_str(),&proposal["node"].as_str(),&proposal["session_id"].as_str()]).await?.get(0);
+    if !safe {
+        return Ok("owner_required");
+    }
+    let open:bool=tx.query_one("SELECT EXISTS(SELECT FROM oversight_open o JOIN oversight_feed f USING(seq)
+        WHERE f.project_id=$1 OR f.gm_id IS NOT NULL OR f.role='gm') OR EXISTS(
+        SELECT FROM held_run h JOIN run r ON r.id=h.run_id WHERE r.project_id=$1 AND r.state='queued')",
+        &[&project]).await?.get(0);
+    Ok(if open { "oversight_hold" } else { "cleared" })
+}

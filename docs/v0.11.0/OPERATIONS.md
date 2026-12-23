@@ -2,6 +2,8 @@
 
 [任務規劃](../v0.5.0/PLANNING.md) · [監察與決策](../v0.7.0/OVERSIGHT.md) · [員工履歷](../v0.9.0/PERFORMANCE.md) · [驗證步驟](../../CONTRIBUTING.md)
 
+> [Stage 31](MANAGEMENT.md) 新增總經理定期巡檢與逐案授權的自動改派。下文記錄 Stage 30 的手動調度及升級範圍。
+
 **升級前先停止 Core，同時備份 PostgreSQL 與 Arch 資料目錄下的 studio 目錄。** 啟動交易將 schema v1 至 v13 升到 v14。升級保留既有執行名額。舊版 Core 會拒絕開啟新版資料庫，回退時請還原整組備份。
 
 ## Owner 操作

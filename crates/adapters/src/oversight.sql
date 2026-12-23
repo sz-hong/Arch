@@ -27,6 +27,8 @@ GRANT EXECUTE ON FUNCTION oversight_event(jsonb) TO arch_app;
 CREATE OR REPLACE FUNCTION oversight_risk(k text, d jsonb) RETURNS text
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
     SELECT CASE
+        WHEN k='management.moved' THEN 'delegation'
+        WHEN k='management.checked' AND d->>'action'='inspection_failed' THEN 'anomaly'
         WHEN k='oversight.protected' THEN 'interference'
         WHEN k='oversight.automatic' THEN 'emergency'
         WHEN k IN ('usage.overrun','budget.rejected') THEN 'cost'
