@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 32](../v0.12.0/ROUTING.md) 新增本機 Owner 方法 routing.get、routing.set。plan.quote 附帶候選證據，無可用模型時 approval 為 null。run.get 可追溯個別決策。
+
 > [Stage 31](../v0.11.0/MANAGEMENT.md) 新增本機 Owner 方法 management.get、management.goal、management.strategy、management.run、management.decide。公司目標與專案策略各有獨立版本。
 
 > [Stage 30](../v0.11.0/OPERATIONS.md) 新增本機 Owner 方法 operations.list、operations.get、operations.set、operations.transfer。限額和改派分別核對政策版本與計畫版本。

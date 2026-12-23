@@ -1,4 +1,4 @@
-"""Upgrade a disposable Stage 17 through 30 company and verify old binaries refuse the new schema."""
+"""Upgrade a disposable Stage 17 through 31 company and verify old binaries refuse the new schema."""
 import os
 from pathlib import Path
 import subprocess
@@ -8,7 +8,7 @@ import tempfile
 import check_storage
 
 # With no stage flag the original upgrade fixture targets Stage 17.
-STAGES = {f"--stage{n}": n for n in range(18, 31)}
+STAGES = {f"--stage{n}": n for n in range(18, 32)}
 STAGE = STAGES.get(sys.argv[2], 0) if len(sys.argv) == 3 else 17
 HAS_MEETING = STAGE >= 20
 HAS_WORKSPACE = STAGE >= 21
@@ -138,7 +138,7 @@ def verify(request, cli, restart):
 
 if __name__ == "__main__":
     if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) not in (2, 3) or not STAGE:
-        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18 through --stage30]")
+        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18 through --stage31]")
     with tempfile.TemporaryDirectory(prefix="arch18-up-") as root:
         new = check_storage.CORE
         old = Path(sys.argv[1]).resolve(strict=True)

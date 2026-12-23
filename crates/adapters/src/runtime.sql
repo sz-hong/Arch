@@ -93,7 +93,7 @@ RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, 
 BEGIN
   IF inputs IS NULL OR outputs IS NULL OR inputs<0 OR outputs<0
      OR NOT EXISTS (SELECT 1 FROM run r JOIN profile p ON r.profile_id=p.id
-                    WHERE r.id=rid AND p.kind='chat_completions') THEN RETURN false; END IF;
+                    WHERE r.id=rid AND p.kind IN ('chat_completions','responses')) THEN RETURN false; END IF;
   IF NOT settle_cost(rid,'held','settled',charge) THEN RETURN false; END IF;
   UPDATE usage SET input_tokens=inputs,output_tokens=outputs WHERE run_id=rid;
   RETURN true;

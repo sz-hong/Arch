@@ -36,11 +36,14 @@ pub(super) async fn estimate(
     }
     let accessible = tx.query_opt(
         "SELECT m.kind,m.limits_json,m.endpoint,m.model FROM live_session s JOIN project p ON s.project_id=p.id JOIN profile m ON m.id=$3
-         WHERE p.id=$1 AND s.id=$2 AND p.archived_at IS NULL AND (s.profile_id IS NULL OR s.profile_id=m.id) AND m.disabled_at IS NULL",
-        &[&project, &session, &profile],
+         WHERE p.id=$1 AND s.id=$2 AND p.archived_at IS NULL AND route_allowed(s.id,s.profile_id,m.id,$4) AND m.disabled_at IS NULL",
+        &[&project, &session, &profile,&policy.route_revision],
     ).await?;
     let row = accessible.ok_or(Rejected("not_found"))?;
-    let remote = row.get::<_, &str>(0) == "chat_completions";
+    let remote = row.get::<_, &str>(0) != "mock";
+    if row.get::<_, &str>(0) == "responses" && policy.agent.is_some() {
+        return Err(Rejected("unsupported_capability"));
+    }
     let limits = if remote {
         let limits: arch_runtime::profile::Limits =
             serde_json::from_value(row.get(1)).map_err(|_| Rejected("price_unknown"))?;

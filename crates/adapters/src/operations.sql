@@ -93,7 +93,7 @@ JOIN LATERAL (
     SELECT * FROM operations_staff s WHERE s.project_id=n.project_id AND s.department_id=old.department_id
       AND s.agent_id<>old.agent_id AND NOT s.busy
       AND ((old.profile_id IN ('mock','mock-metered') AND old.profile_id=s.profile_id)
-        OR (old.profile_id NOT IN ('mock','mock-metered') AND s.kind='chat_completions'))
+        OR (old.profile_id NOT IN ('mock','mock-metered') AND s.kind IN ('chat_completions','responses')))
     ORDER BY s.load,s.confidence DESC,s.id LIMIT 1
 ) b ON true
 WHERE n.state IN ('waiting','approval','blocked') AND n.attempt<3

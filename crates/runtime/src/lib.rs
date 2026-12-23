@@ -16,6 +16,7 @@ pub mod product;
 pub mod profile;
 pub mod research;
 pub mod resources;
+pub mod routing;
 pub mod scheduler;
 pub mod skills;
 pub mod tools;
@@ -180,6 +181,13 @@ pub enum Operation {
         case_id: String,
         reason: String,
     },
+    #[serde(rename = "routing.get")]
+    Routing {
+        project_id: String,
+        session_id: String,
+    },
+    #[serde(rename = "routing.set")]
+    SetRouting(routing::Policy),
     #[serde(rename = "management.get")]
     Management {
         project_id: String,
@@ -511,6 +519,7 @@ impl Operation {
             Self::CompleteRoom { .. } => Some("collab.completed"),
             Self::Appeal { .. } => Some("appeal.filed"),
             Self::Ruling { .. } => Some("appeal.resolved"),
+            Self::SetRouting(_) => Some("routing.changed"),
             Self::SetGoal(_) => Some("management.goal"),
             Self::SetStrategy(_) => Some("management.strategy"),
             Self::InspectProject { .. } => Some("management.requested"),

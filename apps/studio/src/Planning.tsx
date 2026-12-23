@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import {
   ArrowRight,
   Check,
@@ -16,8 +16,11 @@ import {
   Users,
   Workflow,
 } from "lucide-react"
-import { bytes, call, money, type Control, type Page, type Project } from "./client"
+import { bytes, call, money, type Profile, type Control, type Page, type Project } from "./client"
 import "./planning.css"
+import type { Decision } from "./Routing"
+const Routing = lazy(() => import("./Routing"))
+const Evidence = lazy(() => import("./Routing").then((m) => ({ default: m.Evidence })))
 
 const templates: Record<string, string> = {
   "pricing.v1": "訂閱定價",
@@ -43,6 +46,7 @@ const states: Record<string, string> = {
   cancelling: "取消中",
 }
 const errors: Record<string, string> = {
+  route_unavailable: "沒有符合條件的模型，請重新檢查派送內容。",
   invalid_request: "請檢查目標或退回理由的長度。",
   sensitive_input: "請移除疑似機密或金鑰的文字。",
   build_required: "請到開發工作區重新連結計畫，並通過目前版本的測試。",
@@ -63,6 +67,7 @@ const errors: Record<string, string> = {
   organization_denied: "無法配置所需人員或模型。",
 }
 type Attempt = {
+  model?: string
   run_id: string
   name: string
   state: string
@@ -91,6 +96,7 @@ type NodeData = {
   digest?: string
   reason?: string
   feedback?: string
+  routing?: string
   disabled?: boolean
   allocation?: { load: number; busy: boolean; decided: number; passed: number }
 }
@@ -105,14 +111,21 @@ type Plan = Graph & {
 type Preview = Graph & { preview_hash: string }
 type Summary = { plan_id: string; goal: string }
 type Quote = {
-  approval: string
+  route?: Decision
+  approval: string | null
   model: string
   origin: string | null
   reserved: number
   max_output_tokens: number
   messages: { role: string; content: string }[]
 }
-type Props = { initial?: string; project: Project; control: Control; sync: () => Promise<void> }
+type Props = {
+  profiles: Profile[]
+  initial?: string
+  project: Project
+  control: Control
+  sync: () => Promise<void>
+}
 
 function status(n: NodeData) {
   if (!n.state) return n.session_id ? "既有派任" : n.department_id ? "增聘員工" : "新設部門"
@@ -226,7 +239,7 @@ function Diagram({
                     </span>
                     <strong>{n.title}</strong>
                     <span>
-                      {n.name} · {model(n)}
+                      {n.name} · {n.routing && n.routing !== "fixed" ? "模型路由" : model(n)}
                     </span>
                   </button>
                 )
@@ -253,7 +266,7 @@ function Results({ node }: { node: NodeData }) {
         .map((a, index) => (
           <details key={a.run_id} open={index === 0}>
             <summary>
-              第 {a.attempt} 次 · {a.name} · {states[a.state]}
+              第 {a.attempt} 次 · {a.name} · {a.model} · {states[a.state]}
             </summary>
             <small>
               任務 {a.run_id.slice(0, 8)}　
@@ -277,7 +290,7 @@ function Results({ node }: { node: NodeData }) {
   )
 }
 
-export function Planning({ project, control, sync, initial }: Props) {
+export function Planning({ profiles, project, control, sync, initial }: Props) {
   const project_id = project.project_id
   const [history, setHistory] = useState<Summary[]>([])
   const [current, setCurrent] = useState("")
@@ -289,6 +302,7 @@ export function Planning({ project, control, sync, initial }: Props) {
   const [error, report] = useState("")
   const [reload, reloadNow] = useState(0)
   const [confirm, ask] = useState<"cancel" | "accept" | "rework" | "verify" | "authorize">()
+  const [editing, edit] = useState(false)
   const [quote, setQuote] = useState<Quote>()
   const [reason, explain] = useState("")
   const [replace, swap] = useState(false)
@@ -305,6 +319,7 @@ export function Planning({ project, control, sync, initial }: Props) {
   const blocked = control.paused ? "公司暫停派送" : !control.max_active ? "公司執行名額為零" : ""
   function clear() {
     ask(undefined)
+    edit(false)
     setQuote(undefined)
     explain("")
     swap(false)
@@ -438,7 +453,12 @@ export function Planning({ project, control, sync, initial }: Props) {
             <p>此節點與相依工作會重做，保留其他成果和歷次費用。</p>
           </>
         )}
-        {confirm === "authorize" && quote && (
+        {confirm === "authorize" && quote?.route && (
+          <Suspense fallback="讀取路由…">
+            <Evidence route={quote.route} />
+          </Suspense>
+        )}
+        {confirm === "authorize" && quote?.approval && (
           <>
             <b>
               {quote.origin ?? "本機計費模擬"} · {quote.model}
@@ -461,7 +481,11 @@ export function Planning({ project, control, sync, initial }: Props) {
           </button>
           <button
             className="primary"
-            disabled={busy || (confirm === "rework" && (!reason.trim() || bytes(reason.trim()) > 512))}
+            disabled={
+              busy ||
+              (confirm === "authorize" && !quote?.approval) ||
+              (confirm === "rework" && (!reason.trim() || bytes(reason.trim()) > 512))
+            }
             onClick={decide}
           >
             {labels[confirm]}
@@ -593,10 +617,11 @@ export function Planning({ project, control, sync, initial }: Props) {
                       </dd>
                     </>
                   )}
-                  <dt>模型</dt>
+                  <dt>預設模型</dt>
                   <dd>
                     {model(node)}
                     {node.disabled && " · 已停用"}
+                    {node.routing && node.routing !== "fixed" && " · 計畫採路由"}
                   </dd>
                   <dt>前置工作</dt>
                   <dd>
@@ -611,6 +636,27 @@ export function Planning({ project, control, sync, initial }: Props) {
                 </dl>
                 {node.feedback && <p>退回理由　{node.feedback}</p>}
                 {node.reason && <p role="alert">工作受阻　{node.reason}</p>}
+                {plan && node.session_id && !node.profile_id.startsWith("mock") && !confirm && (
+                  <>
+                    <button disabled={busy} aria-expanded={editing} onClick={() => edit(!editing)}>
+                      {editing ? "收合模型路由" : "模型路由"}
+                    </button>
+                    {editing && (
+                      <Suspense fallback="讀取授權…">
+                        <Routing
+                          key={node.session_id}
+                          project_id={project_id}
+                          session_id={node.session_id}
+                          profiles={profiles}
+                          saved={() => {
+                            edit(false)
+                            reloadNow((n) => n + 1)
+                          }}
+                        />
+                      </Suspense>
+                    )}
+                  </>
+                )}
                 {plan && !terminal && !confirm && (
                   <div className="planActions">
                     {node.state === "approval" && (

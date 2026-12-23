@@ -49,6 +49,8 @@ const names: Record<string, string> = {
   "experiment.created": "研發建立配置分支",
   "experiment.queued": "實驗派送",
   "experiment.decided": "實驗審核與版本決策",
+  "routing.changed": "Owner 更新模型授權",
+  "run.routed": "總經理選定模型",
   "management.goal": "公司目標改版",
   "management.strategy": "專案策略與授權",
   "management.requested": "要求總經理巡檢",

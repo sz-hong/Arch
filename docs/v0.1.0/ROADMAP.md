@@ -88,6 +88,12 @@
 | [30 公司營運中心](../v0.11.0/OPERATIONS.md) | 多專案排程、工作負載與履歷選人、上游依賴、成本預估、計畫額度及改派 | Linux Core、schema v14、合成 HTTPS 與 Chromium 測試橋接。最多兩案並行，改派及付費外送由 Owner 確認 |
 | [31 總經理營運決策](../v0.11.0/MANAGEMENT.md) | 公司目標、逐案策略、週期報告、負載調整、監察與 Owner 裁決 | Linux Core、schema v15、Chromium 測試橋接及暫存公司。依本機規則巡檢，付費與升額不交由總經理 |
 
+## v0.12 開發進度
+
+| 階段 | 範圍 | 驗證與限制 |
+| --- | --- | --- |
+| [32 計畫模型路由](../v0.12.0/ROUTING.md) | 派任候選、能力與品質、費用排序、故障冷卻、Responses、決策回查 | Linux Core、schema v16、本機合成 HTTPS 與 Chromium 測試橋接。只路由遠端計畫工作，逐次核准 |
+
 ## 外部整合順序提案
 
 [混合通訊協議](INTEGRATIONS.md)先以本機 IPC 驗證 Core 契約，再加入本機 CLI 與受限的 MCP Server。外部身分、撤權、限流及費用隔離通過驗收後，再提供 HTTPS API、事件串流、SDK 與遠端 MCP。各項確切版號待定。

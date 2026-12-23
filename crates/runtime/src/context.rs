@@ -13,6 +13,8 @@ pub struct Policy {
     pub agent: Option<crate::agent::Plan>,
     // Set by Core only, never accepted from run.start or run.estimate.
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub route_revision: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub release_id: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub benchmark: Option<i64>,

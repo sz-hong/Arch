@@ -49,8 +49,13 @@ pub(super) async fn start(
             "SELECT c.paused FROM live_session s JOIN project p ON s.project_id=p.id
          JOIN company c ON c.id=p.company_id JOIN profile m ON m.id=$3
          WHERE s.project_id=$1 AND s.id=$2 AND p.archived_at IS NULL
-         AND (s.profile_id IS NULL OR s.profile_id=m.id) AND m.disabled_at IS NULL FOR UPDATE OF p",
-            &[&project, &session, &profile],
+         AND route_allowed(s.id,s.profile_id,m.id,$4) AND m.disabled_at IS NULL FOR UPDATE OF p",
+            &[
+                &project,
+                &session,
+                &profile,
+                &policy.and_then(|p| p.route_revision),
+            ],
         )
         .await?
         .ok_or(Rejected("not_found"))?;
@@ -216,6 +221,8 @@ pub(super) async fn get(tx: &Transaction<'_>, project: &str, rid: &str) -> Resul
     let row = tx.query_opt(
         "SELECT jsonb_build_object('state',state,'run_id',id,'error_code',error_code,
          'agent_steps',coalesce((SELECT jsonb_agg(info ORDER BY step) FROM agent_history WHERE run_id=r.id),'[]'::jsonb),
+         'routing',(SELECT d.evidence || jsonb_build_object('reason',p.reason)
+             FROM routing_decision d JOIN routing_policy p USING(revision) WHERE d.run_id=r.id),
          'context',(SELECT manifest FROM run_context WHERE run_id=r.id),
          'model',(SELECT model FROM profile WHERE id=r.profile_id),
          'provider',(SELECT payload_json FROM event WHERE run_id=r.id AND kind='run.provider' ORDER BY seq DESC LIMIT 1),

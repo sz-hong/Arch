@@ -1,5 +1,7 @@
 # 單機資料與交易
 
+> [Stage 32](../v0.12.0/ROUTING.md) 啟動交易將 schema v1 至 v15 升至 v16，請先停妥 Core 並備份。[遷移](../../crates/adapters/src/routing.sql)擴充模型協議，追加派任模型政策和單次路由證據。
+
 > [Stage 31](../v0.11.0/MANAGEMENT.md) 啟動交易將 schema v1 至 v14 升至 v15，請先停止 Core 並備份。[營運決策](../../crates/adapters/src/management.sql)記錄目標與策略版本、巡檢報告、監察判定及裁決。
 
 > [Stage 30](../v0.11.0/OPERATIONS.md) 啟動交易將 schema v1 至 v13 升至 v14。請先停妥 Core 並備份。[調度遷移](../../crates/adapters/src/operations.sql)追加政策與改派歷史，保留既有執行名額。

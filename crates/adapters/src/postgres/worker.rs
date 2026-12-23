@@ -80,7 +80,7 @@ impl RunStore for Store {
              NOT EXISTS(SELECT FROM blocked_collab_run b WHERE b.run_id=r.id)
              AND p.archived_at IS NULL AND m.disabled_at IS NULL AND u.status='held'
              AND EXISTS(SELECT FROM live_session s WHERE s.id=r.session_id AND s.project_id=r.project_id
-               AND (s.profile_id IS NULL OR s.profile_id=r.profile_id)) AS valid,
+               AND route_allowed(s.id,s.profile_id,r.profile_id,(SELECT revision FROM routing_decision WHERE run_id=r.id))) AS valid,
              r.project_id,r.session_id,r.profile_id,r.input_snapshot,u.reserved,m.kind,m.limits_json,
              (SELECT policy->'agent' FROM run_context WHERE run_id=r.id)
              FROM run r JOIN event e ON e.run_id=r.id AND e.kind='run.queued'
@@ -110,7 +110,7 @@ impl RunStore for Store {
             return Ok(None);
         };
         let job = Job {
-            remote: row.get::<_, &str>(9) == "chat_completions",
+            remote: row.get::<_, &str>(9) != "mock",
             id: row.get(0),
             prompt: row.get(1),
             limit: row.get::<_, i64>(2) as usize,

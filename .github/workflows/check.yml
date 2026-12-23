@@ -53,6 +53,7 @@ jobs:
           python -B scripts/check_organization_studio.py
           python -B scripts/check_planning.py
           python -B scripts/check_gateway.py --planning
+          python -B scripts/check_gateway.py --routing --studio
           python -B scripts/check_planning_studio.py
           python -B scripts/check_collaboration.py
           python -B scripts/check_gateway.py --collaboration

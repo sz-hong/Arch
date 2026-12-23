@@ -11,10 +11,13 @@ pub async fn create(
     model: &str,
     limits: Limits,
 ) -> Result<Value, Failure> {
-    if kind != "chat_completions" || !identifier(model, 160) {
+    if !matches!(kind, "chat_completions" | "responses") || !identifier(model, 160) {
         return Err(Rejected("invalid_request"));
     }
     let url = gateway::endpoint(endpoint).ok_or(Rejected("invalid_endpoint"))?;
+    if (kind == "responses") != url.path().ends_with("/responses") {
+        return Err(Rejected("invalid_endpoint"));
+    }
     limits
         .reserve(limits.max_output_tokens)
         .ok_or(Rejected("price_unknown"))?;
@@ -25,15 +28,15 @@ pub async fn create(
     let account = vault::binding(&id, url.as_str(), model);
     tx.execute(
         "INSERT INTO profile(id,kind,model,endpoint,secret_ref,limits_json)
-         VALUES($1,'chat_completions',$2,$3,$4,$5)",
-        &[&id, &model, &url.as_str(), &account, &json!(limits)],
+         VALUES($1,$6,$2,$3,$4,$5)",
+        &[&id, &model, &url.as_str(), &account, &json!(limits), &kind],
     )
     .await?;
     Ok(json!({"profile_id":id}))
 }
 pub async fn get(tx: &Transaction<'_>, id: &str) -> Result<Value, Failure> {
     let row = tx.query_opt(
-        "SELECT endpoint,model,disabled_at IS NOT NULL FROM profile WHERE id=$1 AND kind='chat_completions'",
+        "SELECT endpoint,model,disabled_at IS NOT NULL FROM profile WHERE id=$1 AND kind IN ('chat_completions','responses')",
         &[&id],
     ).await?
     .ok_or(Rejected("not_found"))?;
@@ -72,7 +75,7 @@ pub async fn disable(tx: &Transaction<'_>, id: &str) -> Result<Value, Failure> {
     if tx
         .execute(
             "UPDATE profile SET disabled_at=coalesce(disabled_at,now())
-         WHERE id=$1 AND kind='chat_completions'",
+         WHERE id=$1 AND kind IN ('chat_completions','responses')",
             &[&id],
         )
         .await?

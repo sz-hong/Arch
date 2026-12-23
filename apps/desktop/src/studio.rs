@@ -104,6 +104,7 @@ fn allowed(method: &str, params: &Value) -> bool {
         "collab.open" | "collab.list" | "collab.get" | "collab.quote" | "collab.send"
         | "collab.collect" | "collab.decide" | "collab.complete" | "appeal.file"
         | "appeal.list" | "appeal.resolve" => collaboration_allowed(method, params),
+        "routing.get" | "routing.set" => routing_allowed(method, params),
         "management.get"
         | "management.goal"
         | "management.strategy"
@@ -746,6 +747,46 @@ fn restrict_collaboration() {
     request["prompt"] = json!("override");
     assert!(!allowed("collab.quote", &request));
     assert!(!allowed("collab.invite", &request));
+}
+
+fn routing_allowed(method: &str, p: &Value) -> bool {
+    let n = p.as_object().map_or(0, |o| o.len());
+    uuid(&p["project_id"])
+        && uuid(&p["session_id"])
+        && if method == "routing.get" {
+            n == 2
+        } else {
+            n == 6
+                && p["revision"].is_u64()
+                && p["reason"]
+                    .as_str()
+                    .is_some_and(|s| !s.trim().is_empty() && s.len() <= 512)
+                && matches!(
+                    p["mode"].as_str(),
+                    Some("fixed" | "locked" | "economy" | "quality")
+                )
+                && p["candidates"].as_array().is_some_and(|v| {
+                    v.len() <= 6
+                        && v.iter().all(|c| {
+                            c.as_object().is_some_and(|o| o.len() == 2)
+                                && uuid(&c["profile_id"])
+                                && matches!(c["tier"].as_u64(), Some(1 | 2))
+                        })
+                })
+        }
+}
+
+#[test]
+fn routing_only_accepts_owner_parameters() {
+    let id = "01234567-89ab-cdef-0123-456789abcdef";
+    let mut d = json!({"project_id":id,"session_id":id,"mode":"locked","candidates":[{"profile_id":id,"tier":1}],"revision":0,"reason":"測試"});
+    assert!(allowed("routing.set", &d));
+    d["candidates"][0]["score"] = json!(900);
+    assert!(!allowed("routing.set", &d));
+    assert!(!allowed(
+        "run.start",
+        &json!({"profile_id":id,"context":{"route_revision":1}})
+    ));
 }
 
 fn management_allowed(method: &str, p: &Value) -> bool {

@@ -20,7 +20,7 @@ pub(super) async fn direct(
     mut policy: Option<Policy>,
 ) -> Result<Option<Policy>, Failure> {
     if let Some(p) = &policy {
-        if p.release_id.is_some() || p.benchmark.is_some() {
+        if p.route_revision.is_some() || p.release_id.is_some() || p.benchmark.is_some() {
             return Err(DENIED);
         }
         if p.agent.is_some() {

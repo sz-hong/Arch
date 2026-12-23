@@ -27,7 +27,7 @@ export function Models({ profiles, disabled, apply }: Props) {
     <div className="models">
       <div className="resourceLine">
         <strong>
-          <Cpu /> Chat Completions
+          <Cpu /> 模型供應商
         </strong>
         <small>HTTPS · SSE · 文字串流</small>
       </div>
@@ -36,7 +36,8 @@ export function Models({ profiles, disabled, apply }: Props) {
         <div className="modelList">
           {profiles.map((x) => (
             <button key={x.profile_id} aria-pressed={!adding && x === p} onClick={() => change(x.profile_id)}>
-              {x.model} · {x.origin} {x.disabled ? "已停用" : ""}
+              {x.model} · {x.kind === "responses" ? "Responses" : "Chat"} · {x.origin}{" "}
+              {x.disabled ? "已停用" : ""}
             </button>
           ))}
           <button onClick={() => create(true)}>
@@ -55,7 +56,7 @@ export function Models({ profiles, disabled, apply }: Props) {
             apply(
               "profile.create",
               {
-                kind: "chat_completions",
+                kind: text("kind"),
                 endpoint: text("endpoint"),
                 model: text("model"),
                 limits: {
@@ -70,6 +71,13 @@ export function Models({ profiles, disabled, apply }: Props) {
             )
           }}
         >
+          <label>
+            API 協議
+            <select name="kind">
+              <option value="chat_completions">Chat Completions · /chat/completions</option>
+              <option value="responses">Responses · /responses（單一文字訊息）</option>
+            </select>
+          </label>
           <label>
             完整 HTTPS 端點
             <input

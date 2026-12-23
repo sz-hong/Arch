@@ -26,6 +26,7 @@ mod product;
 mod profiles;
 mod remote;
 mod research;
+mod routing;
 mod runs;
 mod skills;
 mod tools;
@@ -114,7 +115,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=15) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=16) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -203,6 +204,9 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("management.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("routing.sql"))
             .await
             .map_err(io::Error::other)?;
         let vector_enabled = embedding::initialize(&tx).await.map_err(io::Error::other)?;
@@ -328,6 +332,10 @@ impl Store {
                     room_id,
                 } => collaboration::get(&tx, &project_id, &room_id).await?,
                 Operation::QuoteTurn(request) => collaboration::quote(&tx, &request).await?,
+                Operation::Routing {
+                    project_id,
+                    session_id,
+                } => routing::get(&tx, &project_id, &session_id).await?,
                 Operation::Management { project_id, before } => {
                     management::get(&tx, &project_id, before).await?
                 }
@@ -604,6 +612,7 @@ impl Store {
                 case_id,
                 reason,
             } => collaboration::resolve(&tx, &project_id, &case_id, &reason).await?,
+            Operation::SetRouting(d) => routing::set(&tx, d).await?,
             Operation::SetGoal(d) => management::goal(&tx, d).await?,
             Operation::SetStrategy(d) => management::strategy(&tx, d).await?,
             Operation::InspectProject {

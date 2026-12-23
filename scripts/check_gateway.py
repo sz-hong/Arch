@@ -26,6 +26,11 @@ class Provider(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/v1/responses" and "--routing" in sys.argv:
+            from check_routing import respond
+            assert self.headers["Authorization"] == "Bearer " + KEY
+            respond(self, body, received)
+            return
         name = body["messages"][-1]["content"]
         calls.append(name)
         received.append(body["messages"])
@@ -353,6 +358,10 @@ def exercise():
         endpoint = f"https://127.0.0.1:{server.server_port}/v1/chat/completions"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
+            if "--routing" in sys.argv:
+                import check_routing
+                check(home, lambda *args: check_routing.remote(*args, endpoint, bind, received, connect_studio))
+                return
             if "--learning" in sys.argv:
                 import check_learning
                 check(home, lambda *args: check_learning.remote(*args, endpoint, bind, received, connect_studio))

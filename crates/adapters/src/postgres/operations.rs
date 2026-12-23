@@ -105,18 +105,24 @@ pub(super) async fn costs(tx: &Transaction<'_>, project: &str) -> Result<Value, 
     // A single outstanding attempt per unfinished node. Downstream prompts
     // are not known yet, so use tariff ceilings, never guessed token counts.
     let mut remaining = Some(0_i64);
+    let mut ceilings = std::collections::HashMap::<String, i64>::new();
     for row in tx
         .query(
-            "SELECT m.id,m.limits_json,count(*) FROM work_plan p JOIN work_node n ON n.plan_id=p.id
-        JOIN assignment s ON s.session_id=n.session_id JOIN profile m ON m.id=s.profile_id
+            "SELECT m.id,m.limits_json,count(*),s.session_id FROM work_plan p JOIN work_node n ON n.plan_id=p.id
+        JOIN assignment s ON s.session_id=n.session_id LEFT JOIN routing_pool z ON z.session_id=s.session_id JOIN profile m ON m.id=coalesce(z.profile_id,s.profile_id)
         WHERE p.project_id=$1 AND p.state='active' AND n.state IN ('waiting','approval','blocked')
-        GROUP BY m.id,m.limits_json",
+        GROUP BY m.id,m.limits_json,s.session_id",
             &[&project],
         )
         .await?
     {
+        let Some(value)=forecast(row.get(0),row.get(1)).and_then(|v|v.checked_mul(row.get(2))) else {remaining=None;break};
+        let high=ceilings.entry(row.get(3)).or_default();
+        *high=(*high).max(value);
+    }
+    for cost in ceilings.values() {
         remaining = remaining
-            .and_then(|v| v.checked_add(forecast(row.get(0), row.get(1))?.checked_mul(row.get(2))?))
+            .and_then(|v| v.checked_add(*cost))
             .filter(|v| *v <= MAX_MONEY);
     }
     result["forecast"] = json!(remaining);
@@ -140,8 +146,10 @@ pub(super) async fn get(
     let rows=tx.query("SELECT p.id,jsonb_build_object('id',p.id,'state',p.state,'revision',p.revision,
         'template',p.template,'goal',left(p.goal,80),'nodes',(
          SELECT jsonb_agg(jsonb_build_object('key',n.key,'title',n.title,'state',n.state,'reason',n.reason,
-            'session_id',n.session_id,'employee',e.name,'model',m.model,'attempt',n.attempt,'department',d.name,
-            'active',s.id IS NOT NULL,'disabled',m.disabled_at IS NOT NULL,'load',s.load,
+            'session_id',n.session_id,'employee',e.name,'model',coalesce((SELECT model FROM profile WHERE id=r.profile_id
+                AND r.session_id=n.session_id AND n.state NOT IN ('waiting','approval')),m.model),'attempt',n.attempt,'department',d.name,
+            'active',s.id IS NOT NULL,'disabled',m.disabled_at IS NOT NULL AND NOT EXISTS(SELECT FROM routing_pool z
+                JOIN profile alt ON alt.id=z.profile_id WHERE z.session_id=n.session_id AND alt.disabled_at IS NULL),'load',s.load,
             'decided',s.decided,'passed',s.passed,'busy',s.busy,'run',r.state,'usage',u.status,
             'held',h.run_id IS NOT NULL,'candidate',to_jsonb(b),
             'needs',ARRAY(SELECT t.title FROM work_node t WHERE t.plan_id=n.plan_id AND t.key=ANY(n.needs)

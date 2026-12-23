@@ -382,3 +382,17 @@ python3 -B scripts/check_organization_upgrade.py /path/to/stage30/arch-core --st
 ```
 
 涵蓋策略改版、舊建議拒絕、監察攔截、排程、改派、預算風險與目前版本建置失敗。週期測試僅在測試建立的暫存資料庫回推一筆報告時間，驗證到期補巡。設 ARCH_MANAGEMENT_SHOTS 指向既有目錄可保存[操作畫面](docs/v0.11.0/MANAGEMENT.md)。另跑 Stage 30 調度及監察回歸。
+
+## Stage 32　模型路由與多供應商
+
+沿用 Gateway 的 Linux 隔離憑證庫、PostgreSQL、Chromium 與 Playwright 測試環境。只使用合成資料。
+
+```sh
+cargo build --locked -p arch-core
+pnpm build
+python3 -B scripts/check_gateway.py --routing
+python3 -B scripts/check_gateway.py --routing --studio
+python3 -B scripts/check_organization_upgrade.py /path/to/stage31/arch-core --stage31
+```
+
+最後一項使用可信任的 Stage 31 執行檔。指定 ARCH_ROUTING_SHOTS 目錄可保存畫面。涵蓋版本過期、總經理凍結、專案預算、兩種協議、憑證失敗、重新報價、升級、費用釋放及履歷排序。詳見[手冊](docs/v0.12.0/ROUTING.md)。

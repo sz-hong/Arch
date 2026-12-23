@@ -1,5 +1,7 @@
 # Model Gateway 模型整合與故障處理
 
+> [Stage 32](../v0.12.0/ROUTING.md) 已實作 Chat Completions 與 Responses 單一文字訊息串流、派任範圍的計畫選模與故障冷卻。備援在重新報價時選擇，仍須 Owner 核准。下文其他協議與自動重試屬後續提案。
+
 ## 已確認的方向
 
 | 決策 | 內容 |

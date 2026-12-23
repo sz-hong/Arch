@@ -154,7 +154,11 @@ function App() {
   const [profiles, setProfiles] = useState<Profile[]>([])
   const loadProfiles = async () => {
     if (!demo)
-      setProfiles((await pages<Profile>("profile.list")).filter((x) => x.kind === "chat_completions"))
+      setProfiles(
+        (await pages<Profile>("profile.list")).filter(
+          (x) => x.kind === "chat_completions" || x.kind === "responses",
+        ),
+      )
   }
   const [projects, setProjects] = useState<Project[]>([])
   const [sessions, setSessions] = useState<Record<string, Session[]>>({})
@@ -659,9 +663,7 @@ function App() {
       {modal && modal !== "memory" && modal !== "tools" && modal !== "agent" && (
         <Modal key={modal} title={titles[modal]} close={() => show(undefined)}>
           {error && <p className="error">{error}</p>}
-          {modal === "performance" && project && (
-            <Performance project={project} projects={projects} />
-          )}
+          {modal === "performance" && project && <Performance project={project} projects={projects} />}
           {modal === "autonomy" && project && <Autonomy project={project} projects={projects} />}
           {modal === "research" && project && control && (
             <Research project={project} projects={projects} control={control} />
@@ -678,7 +680,13 @@ function App() {
             />
           )}
           {modal === "code" && project && control && (
-            <CodeWorkspace key={pid} project={project} sessions={sessions[pid] ?? []} control={control} drafts={codeDrafts.current} />
+            <CodeWorkspace
+              key={pid}
+              project={project}
+              sessions={sessions[pid] ?? []}
+              control={control}
+              drafts={codeDrafts.current}
+            />
           )}
           {modal === "collab" && project && control && (
             <Collaboration key={pid} project={project} projects={projects} control={control} />
@@ -698,6 +706,7 @@ function App() {
           )}
           {modal === "planning" && project && control && (
             <Planning
+              profiles={profiles}
               initial={targetPlan}
               key={pid}
               project={project}

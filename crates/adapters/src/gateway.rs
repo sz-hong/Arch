@@ -23,7 +23,7 @@ pub fn endpoint(value: &str) -> Option<Url> {
     if !url.has_host()
         || url.password().is_some()
         || !url.username().is_empty()
-        || !url.path().ends_with("/chat/completions")
+        || !(url.path().ends_with("/chat/completions") || url.path().ends_with("/responses"))
         || !url
             .path()
             .bytes()
@@ -53,6 +53,9 @@ pub struct Evidence {
 }
 #[derive(Default)]
 struct Decoder {
+    // Responses uses a typed terminal event instead of the chat [DONE] sentinel.
+    responses: bool,
+    assembled: String,
     line: Vec<u8>,
     data: String,
     bytes: usize,
@@ -70,6 +73,10 @@ pub struct Stream {
 pub(super) fn payload(model: &str, messages: Value, limit: usize) -> Value {
     json!({"model":model,"messages":messages,"stream":true,"max_tokens":limit,
         "stream_options":{"include_usage":true}})
+}
+
+pub(super) fn responses_payload(model: &str, messages: Value, limit: usize) -> Value {
+    json!({"model":model,"input":messages,"stream":true,"store":false,"max_output_tokens":limit})
 }
 
 async fn post(url: Url, key: &str, body: &Value, accept: &'static str) -> Result<Response> {
@@ -120,17 +127,20 @@ impl Stream {
         limit: usize,
         key: Zeroizing<String>,
     ) -> Result<Self> {
-        let response = post(
-            url,
-            &key,
-            &payload(model, messages, limit),
-            "text/event-stream",
-        )
-        .await?;
+        let responses = url.path().ends_with("/responses");
+        let body = if responses {
+            responses_payload(model, messages, limit)
+        } else {
+            payload(model, messages, limit)
+        };
+        let response = post(url, &key, &body, "text/event-stream").await?;
         Ok(Self {
             response,
             key,
-            decoder: Decoder::default(),
+            decoder: Decoder {
+                responses,
+                ..Default::default()
+            },
             done: false,
         })
     }
@@ -175,7 +185,7 @@ impl Decoder {
             let line = std::str::from_utf8(&self.line).map_err(|_| INVALID)?;
             if line.is_empty() && !self.data.is_empty() {
                 let data = std::mem::take(&mut self.data);
-                if data.trim() == "[DONE]" {
+                if !self.responses && data.trim() == "[DONE]" {
                     if !self.finished {
                         return Err(INVALID);
                     }
@@ -183,7 +193,17 @@ impl Decoder {
                     self.line.clear();
                     break;
                 }
-                self.frame(serde_json::from_str(&data).map_err(|_| INVALID)?, key)?;
+                let frame = serde_json::from_str(&data).map_err(|_| INVALID)?;
+                if self.responses {
+                    self.response_frame(frame, key)?;
+                    if self.finished {
+                        done = true;
+                        self.line.clear();
+                        break;
+                    }
+                } else {
+                    self.frame(frame, key)?;
+                }
             } else if let Some(data) = line.strip_prefix("data:") {
                 self.data.push_str(data.trim_start());
                 self.data.push('\n');
@@ -207,6 +227,54 @@ impl Decoder {
         };
         let rest = self.tail.split_off(self.tail.len() - keep);
         Ok((std::mem::replace(&mut self.tail, rest), done))
+    }
+    // Restrict this transport to one text message. Reuse the same bounded
+    // UTF-8, secret, model and usage validation as chat completions.
+    fn response_frame(&mut self, v: Value, key: &str) -> Result<()> {
+        match v["type"].as_str().ok_or(INVALID)? {
+            "response.created"
+            | "response.in_progress"
+            | "response.output_item.added"
+            | "response.content_part.added"
+            | "response.output_text.done"
+            | "response.content_part.done"
+            | "response.output_item.done" => Ok(()),
+            "response.output_text.delta" => {
+                if v["output_index"] != 0 || v["content_index"] != 0 {
+                    return Err(INVALID);
+                }
+                let delta = v["delta"].as_str().ok_or(INVALID)?;
+                self.frame(json!({"choices":[{"delta":{"content":delta}}]}), key)?;
+                self.assembled.push_str(delta);
+                Ok(())
+            }
+            "response.completed" => {
+                let response = &v["response"];
+                let [item] = response["output"].as_array().ok_or(INVALID)?.as_slice() else {
+                    return Err(INVALID);
+                };
+                let [part] = item["content"].as_array().ok_or(INVALID)?.as_slice() else {
+                    return Err(INVALID);
+                };
+                if response["status"] != "completed"
+                    || !response["error"].is_null()
+                    || item["type"] != "message"
+                    || item["role"] != "assistant"
+                    || part["type"] != "output_text"
+                    || part["text"].as_str() != Some(&self.assembled)
+                {
+                    return Err(INVALID);
+                }
+                let usage = &response["usage"];
+                let bill = if usage.is_null() {
+                    Value::Null
+                } else {
+                    json!({"prompt_tokens":usage["input_tokens"],"completion_tokens":usage["output_tokens"],"total_tokens":usage["total_tokens"]})
+                };
+                self.frame(json!({"model":response["model"],"usage":bill,"choices":[{"delta":{},"finish_reason":"stop"}]}),key)
+            }
+            _ => Err(INVALID),
+        }
     }
     fn frame(&mut self, v: Value, key: &str) -> Result<()> {
         if !v["error"].is_null() {
@@ -313,6 +381,30 @@ mod tests {
             "ok "
         );
         assert!(s.feed(frame("ret").as_bytes(), "secret").is_err());
+    }
+    #[test]
+    fn responses_requires_matching_complete_text() {
+        let mut s = Decoder {
+            responses: true,
+            ..Default::default()
+        };
+        let delta = json!({"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"茶"});
+        let bytes = format!("data: {delta}\n\n");
+        let mut output = String::new();
+        for b in bytes.bytes() {
+            output.push_str(&s.feed(&[b], "secret").unwrap().0);
+        }
+        assert_eq!(output, "茶");
+        assert!(s.feed(b"data: [DONE]\n\n", "secret").is_err());
+        assert!(
+            s.response_frame(json!({"type":"response.failed"}), "secret")
+                .is_err()
+        );
+        let mut end = json!({"type":"response.completed","response":{"status":"completed","output":[{"role":"assistant","type":"message","content":[{"type":"output_text","text":"other"}]}]}});
+        assert!(s.response_frame(end.clone(), "secret").is_err());
+        end["response"]["output"][0]["content"][0]["text"] = json!("茶");
+        assert!(s.response_frame(end, "secret").is_ok());
+        assert!(s.finished);
     }
     #[test]
     fn only_exact_https_destinations() {
