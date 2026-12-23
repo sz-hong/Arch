@@ -106,6 +106,24 @@ fn allowed(method: &str, params: &Value) -> bool {
         | "appeal.list" | "appeal.resolve" => collaboration_allowed(method, params),
         "plan.preview" | "plan.create" | "plan.list" | "plan.get" | "plan.quote"
         | "plan.decide" => plan_allowed(method, params),
+        "autonomy.list" => {
+            uuid(&params["project_id"])
+                && params
+                    .as_object()
+                    .is_some_and(|o| o.len() == 1 || o.len() == 2 && params["before"].is_u64())
+        }
+        "autonomy.open" => {
+            uuid(&params["project_id"])
+                && uuid(&params["study_id"])
+                && params.as_object().is_some_and(|o| o.len() == 6)
+                && params["revision"].is_u64()
+                && params["generation"].is_u64()
+                && matches!(
+                    params["mode"].as_str(),
+                    Some("workflow" | "skill" | "model" | "prompt")
+                )
+                && params["budget_usd_micro"].is_u64()
+        }
         "experiment.list" | "experiment.get" | "experiment.create" | "experiment.preview"
         | "experiment.run" | "experiment.decide" => experiment_allowed(method, params),
         "performance.get" | "performance.list" | "performance.graph" | "performance.review"
@@ -283,7 +301,7 @@ fn experiment_allowed(method: &str, p: &Value) -> bool {
                 && text(&p["reason"], 512)
                 && matches!(
                     p["action"].as_str(),
-                    Some("submit" | "deploy" | "reject" | "rollback")
+                    Some("submit" | "deploy" | "reject" | "rollback" | "endorse")
                 )
         }
         _ => false,

@@ -11,6 +11,7 @@ import {
   Code2,
   Cpu,
   FlaskConical,
+  Microscope,
   FolderPlus,
   Workflow,
   Gauge,
@@ -53,6 +54,7 @@ import { CodeWorkspace, type Draft } from "./CodeWorkspace"
 import { Collaboration } from "./Collaboration"
 import { Planning } from "./Planning"
 import { Performance } from "./Performance"
+import { Autonomy } from "./Autonomy"
 import { Research } from "./Research"
 import { Oversight } from "./Oversight"
 import { Organization } from "./Organization"
@@ -105,6 +107,7 @@ const titles = {
   agent: "多步執行",
   models: "模型設定",
   research: "研發與能力資產",
+  autonomy: "自主研發",
   performance: "員工能力與履歷",
   oversight: "監察與決策",
   resources: "經費與資源",
@@ -487,6 +490,10 @@ function App() {
               <ChartNoAxesCombined />
               員工能力與履歷
             </button>
+            <button disabled={offline || demo || !project} onClick={() => open("autonomy")}>
+              <Microscope />
+              自主研發
+            </button>
             <button disabled={offline || demo || !project} onClick={() => open("research")}>
               <FlaskConical />
               研發與能力資產
@@ -645,6 +652,7 @@ function App() {
           {modal === "performance" && project && (
             <Performance project={project} projects={projects} />
           )}
+          {modal === "autonomy" && project && <Autonomy project={project} projects={projects} />}
           {modal === "research" && project && control && (
             <Research project={project} projects={projects} control={control} />
           )}

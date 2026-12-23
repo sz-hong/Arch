@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 28](../v0.10.0/AUTONOMY.md) 新增本機 Owner 方法 autonomy.list、autonomy.open。沿用 experiment 系列方法，新增 endorse 核准建議，只有工作指引可部署。
+
 > [Stage 27](../v0.9.0/EXPERIMENTS.md) 新增本機 Owner 方法 experiment.list、experiment.get、experiment.create、experiment.preview、experiment.run、experiment.decide。每次 HTTPS 試驗單獨核准，決策必須同時核對分支與部署版本。
 
 > [Stage 26](../v0.9.0/PERFORMANCE.md) 新增本機 Owner 方法 performance.list、performance.get、performance.graph、performance.review、performance.refer。複核及轉交只追加證據，不改權限。

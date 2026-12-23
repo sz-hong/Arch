@@ -1,5 +1,7 @@
 //! Evidence comes only from settled, dispatched direct work. An idle slot
 //! can run a bounded synthetic trial. Only the Owner can release a version.
+pub(super) mod autonomy;
+mod holdout;
 mod recipes;
 pub(super) mod training;
 use super::{Failure, Store, budget, sha256};
@@ -276,14 +278,23 @@ impl Store {
         let author: &str = row.get(6);
         let qa: &str = row.get(8);
         let cases = recipes::cases(family);
+        let extra = holdout::suite(family, id, revision);
         let stop = self.stop_product.subscribe();
         tx.commit().await?;
         drop(client);
         let start = Instant::now();
-        let inputs = cases.iter().map(|c| c.1.clone()).collect();
+        let inputs = cases
+            .iter()
+            .map(|c| c.1.clone())
+            .chain(
+                extra
+                    .iter()
+                    .filter_map(|c| recipes::parse(&c.input).map(|v| v.args)),
+            )
+            .collect();
         let values = results(
             sandbox::product(&payload(family, inputs), stop.clone()).await,
-            cases.len(),
+            cases.len() + 2,
         );
         let elapsed = start.elapsed().as_millis() as u64;
         let mut client = self.client.lock().await;
@@ -306,9 +317,17 @@ impl Store {
             .enumerate()
             .map(|(i, c)| json!({"name":c.0,"passed":values.as_ref().is_ok_and(|v|v[i]==c.2)}))
             .collect();
-        let passed = !tests.is_empty() && tests.iter().all(|v| v["passed"] == true);
+        let transfer = holdout::evidence(
+            family,
+            revision,
+            &extra,
+            values.as_ref().map_or(&[][..], |v| &v[cases.len()..]),
+        );
+        let passed = transfer["passed"] == true
+            && !tests.is_empty()
+            && tests.iter().all(|v| v["passed"] == true);
         let hash = recipes::digest(family);
-        let details = json!({"suite":recipes::SUITE,"version":"1.0.0","sha256":hash,"author_session":author,
+        let details = json!({"holdout":transfer,"suite":recipes::SUITE,"version":"1.0.0","sha256":hash,"author_session":author,
             "author":row.get::<_,&str>(7),"qa_session":qa,"qa":row.get::<_,&str>(9),
             "baseline":metrics.get::<_,Value>(0),"elapsed_ms":elapsed,"tests":tests,
             "passed":passed,"error":values.err(),"tokens":0,"cost":0});

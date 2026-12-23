@@ -111,7 +111,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=11) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=12) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -190,6 +190,9 @@ impl Store {
         )
         .await
         .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("autonomy.sql"))
+            .await
+            .map_err(io::Error::other)?;
         let vector_enabled = embedding::initialize(&tx).await.map_err(io::Error::other)?;
         let mismatch = tx.query_one(
             "SELECT EXISTS(SELECT 1 FROM budget b LEFT JOIN (
@@ -275,6 +278,7 @@ impl Store {
                 Operation::Staff { project_id, after } => {
                     performance::list(&tx, &project_id, after).await?
                 }
+                Operation::Opportunities(q) => research::autonomy::list(&tx, q).await?,
                 Operation::Experiments {
                     project_id,
                     session_id,
@@ -534,6 +538,7 @@ impl Store {
         let mut reindex = None;
         let mut settings = None;
         let result = match op {
+            Operation::Compare(d) => research::autonomy::open(&tx, d).await?,
             Operation::Branch(d) => experiment::create(&tx, d).await?,
             Operation::Trial { target, approval } => {
                 experiment::run(&tx, target, &approval, id, &hash, self.mismatch).await?

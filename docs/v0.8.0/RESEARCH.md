@@ -4,6 +4,8 @@
 
 **升級前先停妥 Core，同時備份 PostgreSQL 與 Arch 資料目錄中的 studio 目錄。** Stage 24 的 schema 為 v8。[Stage 25](TRAINING.md) 會將 schema v1 至 v8 升至 v9。舊版拒絕開啟 v9，回退須還原升級前的備份。
 
+[Stage 28 自主研發](../v0.10.0/AUTONOMY.md)另要求來源、研發與 QA 身分各自獨立。新版驗證會加入合成保留題，舊證據須重測才能建立比較分支。
+
 ## 試做市場部報價換算
 
 在非 root 的 Linux x86_64 帳號連接本機 Core，準備受管 PostgreSQL、系統 Python 3 和 libseccomp。瀏覽器示範模式無法執行本機驗證。

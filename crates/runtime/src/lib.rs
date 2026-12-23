@@ -38,6 +38,10 @@ fn cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D:
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
 pub enum Operation {
+    #[serde(rename = "autonomy.list")]
+    Opportunities(research::Query),
+    #[serde(rename = "autonomy.open")]
+    Compare(research::Comparison),
     #[serde(rename = "experiment.list")]
     Experiments {
         project_id: String,
@@ -448,6 +452,7 @@ pub enum Operation {
 impl Operation {
     pub fn event(&self) -> Option<&'static str> {
         match self {
+            Self::Compare(_) => Some("autonomy.opened"),
             Self::Branch(_) => Some("experiment.created"),
             Self::Trial { .. } => Some("experiment.queued"),
             Self::Release { .. } => Some("experiment.decided"),

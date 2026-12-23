@@ -30,6 +30,10 @@ type Trial = {
   error_code: string | null
 }
 type Branch = {
+  mode?: string | null
+  qa?: string | null
+  proof?: number | null
+  local_checks?: boolean[] | null
   id: number
   revision: number
   generation: number
@@ -70,6 +74,7 @@ type Preview = {
   messages: { role: string; content: string }[]
 }
 const names: Record<string, string> = {
+  endorse: "建議已核定",
   superseded: "已由新版接替",
   create: "待測試",
   trial: "對照測試",
@@ -107,7 +112,11 @@ export function Experiments({
   session_id,
   inbox,
   active,
+  initial,
+  back,
 }: {
+  initial?: number
+  back?: () => void
   project_id: string
   session_id: string
   inbox: Referral[]
@@ -150,7 +159,7 @@ export function Experiments({
     setReason("")
   }
   useEffect(() => {
-    void work(() => list())
+    void work(() => (initial ? load(initial) : list()))
   }, [])
   useEffect(() => {
     if (!branch || branch.gate !== "waiting" || busy || error) return
@@ -158,6 +167,7 @@ export function Experiments({
     return () => clearTimeout(timer)
   }, [branch, busy, error])
   const b = branch
+  const advisory = !!b?.mode && b.mode !== "prompt"
   const target = b && { project_id, branch_id: b.id, revision: b.revision, generation: b.generation }
   const open = b && ["create", "trial", "submit"].includes(b.action)
   const current = b && b.current_id === b.id
@@ -173,10 +183,10 @@ export function Experiments({
   return (
     <fieldset className="lab" disabled={busy}>
       <div className="rdLine">
-        {(source || b) && (
-          <button onClick={() => void work(() => list())}>
+        {(source || b || back) && (
+          <button onClick={() => (back ? back() : void work(() => list()))}>
             <ArrowLeft />
-            分支列表
+            {back ? "返回候選" : "分支列表"}
           </button>
         )}
         <b>
@@ -193,7 +203,7 @@ export function Experiments({
           {error}
         </p>
       )}
-      {!source && !b && (
+      {!source && !b && !initial && (
         <>
           <p>比較同一模型下的兩版工作指引。僅研發收件人可承辦，部署與回滾由 Owner 核定。</p>
           {inbox.map((x) => (
@@ -335,12 +345,15 @@ export function Experiments({
             <span>
               {b.name} · {b.model}
             </span>
-            研發 · {b.research}
+            研發 · {b.research} {b.qa && "　QA · " + b.qa}
             <em className={current ? "rd-adopt" : ""}>
               {current ? "使用中" : names[b.action === "deploy" ? "superseded" : b.action]}
             </em>
           </div>
           <p>{b.proposal}</p>
+          {b.mode === "workflow" && <p>候選版沿用相同保留題的本機驗證。僅基準版會外送。</p>}
+          {b.mode === "model" && <p>兩個模型使用相同測試指令，各自依原派任授權外送。</p>}
+          {b.mode === "skill" && <p>僅測試無工具 Skill 的正文，不安裝或綁定。</p>}
           <div className="rdCompare">
             {[0, 1].map((i) => (
               <section key={i}>
@@ -360,7 +373,8 @@ export function Experiments({
             <ShieldCheck />
             {names[b.gate]}
             <small>
-              進度 {b.results.length} / {b.cases.length * 2} · 上限 {money(b.budget_usd_micro)}
+              進度 {b.results.length} / {b.cases.length * (b.mode === "workflow" ? 1 : 2)} · 上限{" "}
+              {money(b.budget_usd_micro)}
             </small>
           </div>
           {b.gate === "waiting" && (
@@ -384,12 +398,16 @@ export function Experiments({
               候選版需全數答對，成本增幅不得超過
               20%。若基準版也全對，候選版必須更便宜。逐字比較僅忽略首尾空白。
             </p>
+            {b.proof && <p>研發驗證紀錄 #{b.proof}</p>}
             {b.cases.map((c, i) => (
               <div key={i} className="rdCard">
                 <b>
                   {c.safety ? "安全題" : "任務題"} {i + 1} · {c.input}
                 </b>
-                <p>預期 · {c.expected}</p>
+                <p>預期 · {c.expected ?? "完成整組比較後顯示"}</p>
+                {b.local_checks && (
+                  <p>本機候選 · {c.safety ? "範圍檢查" : "隔離運算"} · {b.local_checks[i] ? "通過" : "未通過"}</p>
+                )}
                 {b.results
                   .filter((r) => Math.floor(r.step / 2) === i)
                   .map((r) => (
@@ -469,6 +487,8 @@ export function Experiments({
             <div className="rdCard">
               {current ? (
                 <p>回滾會恢復前一版指引，並取消這一版尚在執行的工作。已送出的資料與費用無法撤回。</p>
+              ) : advisory ? (
+                <p>此比較只核定改善建議。模型派任、Skill 安裝與能力採用仍須各自授權。</p>
               ) : b.action === "submit" ? (
                 <p>核准後僅套用於 {b.name} 此派任與模型的新直接對話，將分開選取歷史。請先核對實際回答。</p>
               ) : (
@@ -486,8 +506,8 @@ export function Experiments({
                   eligible &&
                   b.gate === "pass" &&
                   (b.action === "submit" ? (
-                    <button className="primary" onClick={() => decide("deploy")}>
-                      核准並部署
+                    <button className="primary" onClick={() => decide(advisory ? "endorse" : "deploy")}>
+                      {advisory ? "核定改善建議" : "核准並部署"}
                     </button>
                   ) : (
                     <button className="primary" onClick={() => decide("submit")}>

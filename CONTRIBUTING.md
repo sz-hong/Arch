@@ -331,3 +331,16 @@ python3 -B scripts/check_gateway.py --performance --studio
 ```
 
 ARCH_EXPERIMENT_SHOTS 指向既有目錄可保存實驗及審核畫面。使用可信任的 Stage 26 Core 執行 `python3 -B scripts/check_organization_upgrade.py /path/to/stage26/arch-core --stage26`，核對原始履歷、既有派任及降版保護。另跑監察、組織、上下文、研發、計畫及帳本回歸。詳見[研發實驗手冊](docs/v0.9.0/EXPERIMENTS.md)。
+
+## Stage 28 自主研發
+
+沿用 Stage 27 的 Linux 隔離、PostgreSQL、合成 TLS 與 Chromium 環境。先建置 Core 和 Studio，使用一次性資料目錄。
+
+```sh
+python3 -B scripts/check_gateway.py --autonomy
+python3 -B scripts/check_gateway.py --autonomy --same-report
+python3 -B scripts/check_gateway.py --autonomy --studio
+python3 -B scripts/check_organization_upgrade.py /path/to/stage27/arch-core --stage27
+```
+
+最後一項需使用可信任的舊版 Core。驗證 v11 升級、舊研究保留與降版拒絕。其餘測試涵蓋候選證據、預算、同一模型異名、逐次核准、重測、監察凍結、重啟與窄螢幕。設 ARCH_AUTONOMY_SHOTS 指向既有目錄可保存兩張[操作畫面](docs/v0.10.0/AUTONOMY.md)。

@@ -35,6 +35,7 @@ pub struct Target {
 pub enum Action {
     Submit,
     Deploy,
+    Endorse,
     Reject,
     Rollback,
 }

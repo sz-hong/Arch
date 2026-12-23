@@ -74,6 +74,12 @@
 | [26 員工能力與履歷](../v0.9.0/PERFORMANCE.md) | 混合歸因、配置分組、八項觀察、履歷複核、關係檢索、HR 建議與研發收件 | Linux Core、schema v10、合成 HTTPS 與 Chromium 測試橋接已驗證。員工只可提案 |
 | [27 研發部配置分支實驗](../v0.9.0/EXPERIMENTS.md) | 研發部依提案建立隔離候選、控制資源、收集對照證據並送審 | 同模型工作指引比較、部署、觀察與逐版回滾。已驗證 Linux Core、schema v11、合成 HTTPS 與 Chromium 測試橋接 |
 
+## v0.10 開發進度
+
+| 階段 | 範圍 | 驗證與限制 |
+| --- | --- | --- |
+| [28 自主研發](../v0.10.0/AUTONOMY.md) | 本機選題、獨立 QA 派任、版本化保留題、工作指引、Skill、本機流程及跨模型比較 | Linux Core、schema v12、合成 HTTPS 與 Chromium 測試橋接。外送逐次核准，僅工作指引可部署 |
+
 ## 外部整合順序提案
 
 [混合通訊協議](INTEGRATIONS.md)先以本機 IPC 驗證 Core 契約，再加入本機 CLI 與受限的 MCP Server。外部身分、撤權、限流及費用隔離通過驗收後，再提供 HTTPS API、事件串流、SDK 與遠端 MCP。各項確切版號待定。

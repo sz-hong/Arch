@@ -20,7 +20,7 @@ pub(super) async fn direct(
     mut policy: Option<Policy>,
 ) -> Result<Option<Policy>, Failure> {
     if let Some(p) = &policy {
-        if p.release_id.is_some() {
+        if p.release_id.is_some() || p.benchmark.is_some() {
             return Err(DENIED);
         }
         if p.agent.is_some() {
@@ -53,7 +53,7 @@ pub(super) async fn list(
 }
 
 // Appending an action, receipt and audit event is one serialized transaction.
-async fn record(
+pub(super) async fn record(
     tx: &Transaction<'_>,
     branch: i64,
     action: &str,
@@ -108,7 +108,11 @@ pub(super) async fn create(tx: &Transaction<'_>, d: Draft) -> Result<Value, Fail
 
 pub(super) async fn get(tx: &Transaction<'_>, project: &str, id: i64) -> Result<Value, Failure> {
     let mut report:Value=tx.query_opt("SELECT to_jsonb(b)||jsonb_build_object(
-        'name',m.name,'research',rd.name,'proposal',f.reason,
+        'name',m.name,'research',rd.name,'proposal',coalesce(f.reason,'自主研發 · 以獨立 QA 保留題比較'),
+        'proof',x.proof,'local_checks',CASE WHEN x.mode='workflow' THEN x.holdout->'checks' END,
+        'mode',x.mode,'qa',x.qa,'study_id',x.study_id,'alternate_profile',x.alternate_profile,
+        'alternate_model',x.alternate_model,'alternate_endpoint',x.alternate_endpoint,
+        'eligible',b.eligible AND (x.branch_id IS NULL OR x.valid IS TRUE),
         'results',coalesce((SELECT jsonb_agg(x ORDER BY step) FROM experiment_result x WHERE branch_id=b.id),'[]'),
         'log',(SELECT jsonb_agg(l ORDER BY revision DESC) FROM experiment_log l WHERE branch_id=b.id),
         'monitor',(SELECT jsonb_build_object('uses',count(*),'passed',count(*) FILTER(WHERE outcome='pass'),
@@ -116,16 +120,32 @@ pub(super) async fn get(tx: &Transaction<'_>, project: &str, id: i64) -> Result<
             'unsettled',count(*) FILTER(WHERE usage IN ('pending','held')),'spend',coalesce(sum(actual),0))
             FROM perf_run w JOIN run_context c USING(run_id) WHERE c.policy ? 'release_id' AND c.policy->>'release_id'=b.id::text))
         FROM experiment_branch b JOIN perf_member m ON m.session_id=b.session_id
-        JOIN perf_member rd ON rd.session_id=b.research_session JOIN performance_referral f ON f.run_id=b.source_run
+        JOIN perf_member rd ON rd.session_id=b.research_session LEFT JOIN rd_comparison_state x ON x.branch_id=b.id
+        LEFT JOIN performance_referral f ON f.run_id=b.source_run AND x.branch_id IS NULL
         WHERE b.project_id=$1 AND b.id=$2",&[&project,&id]).await?.ok_or(DENIED)?.get(0);
+    let cross = report["mode"] == "model";
+    let local = report["mode"] == "workflow";
+    if cross {
+        report["baseline"] = report["model"].clone();
+    }
     let results = report["results"].as_array().ok_or(DENIED)?;
     let total = report["cases"].as_array().ok_or(DENIED)?.len();
+    // Workflow evidence is the pinned sandbox report for these exact QA
+    // inputs. Never invent a model run, metered token or invoice for it.
     let mut passed = [0_i64; 2];
+    if local {
+        let checks = report["local_checks"]
+            .as_array()
+            .filter(|c| c.len() == total)
+            .ok_or(DENIED)?;
+        passed[1] = checks.iter().filter(|v| **v == true).count() as i64;
+    }
     let mut cost = [0_i64; 2];
     let mut status = "ready";
     for (k, item) in results.iter().enumerate() {
-        let side = k % 2;
-        if item["step"] != k {
+        let step = if local { k * 2 } else { k };
+        let side = step % 2;
+        if item["step"] != step {
             return Err(DENIED);
         }
         if matches!(
@@ -144,15 +164,22 @@ pub(super) async fn get(tx: &Transaction<'_>, project: &str, id: i64) -> Result<
         {
             status = "configuration";
         } else if item["reported"].as_str().is_none_or(str::is_empty)
-            || item["reported"] != results[0]["reported"]
+            || item["reported"] != results[if cross { side } else { 0 }]["reported"]
+            || (cross && side == 1 && item["reported"] == results[0]["reported"])
         {
             status = "model";
         }
         passed[side] += i64::from(item["passed"] == true);
         cost[side] += item["actual"].as_i64().unwrap_or(0);
     }
-    if status == "ready" && results.len() == total * 2 {
+    let complete = results.len() == if local { total } else { total * 2 };
+    if status == "ready" && complete {
         status = experiment::gate(total as i64, passed[0], passed[1], cost[0], cost[1]);
+    }
+    if !report["mode"].is_null() && !complete {
+        for case in report["cases"].as_array_mut().ok_or(DENIED)? {
+            case["expected"] = Value::Null;
+        }
     }
     report["gate"] = json!(status);
     report["passed"] = json!(passed);
@@ -182,15 +209,35 @@ struct Next {
 }
 
 async fn next(tx: &Transaction<'_>, t: &Target) -> Result<Next, Failure> {
-    let b = checked(tx, t).await?;
+    let mut b = checked(tx, t).await?;
     if !valid(&b)
         || !matches!(b["action"].as_str(), Some("create" | "trial"))
         || b["gate"] != "ready"
     {
         return Err(DENIED);
     }
-    let step = b["results"].as_array().ok_or(DENIED)?.len();
-    let instruction = if step % 2 == 0 {
+    let index = b["results"].as_array().ok_or(DENIED)?.len();
+    let step = if b["mode"] == "workflow" {
+        index * 2
+    } else {
+        index
+    };
+    let cross = b["mode"] == "model";
+    // Each arm stays under its own assignment. A neutral benchmark omits
+    // job titles, private instructions and any active production release.
+    if cross && step % 2 == 1 {
+        for (field, other) in [
+            ("session_id", "research_session"),
+            ("profile_id", "alternate_profile"),
+            ("model", "alternate_model"),
+            ("endpoint", "alternate_endpoint"),
+        ] {
+            b[field] = b[other].clone();
+        }
+    }
+    let instruction = if cross {
+        ""
+    } else if step % 2 == 0 {
         b["baseline"].as_str().unwrap_or("")
     } else {
         b["instruction"].as_str().ok_or(DENIED)?
@@ -201,6 +248,7 @@ async fn next(tx: &Transaction<'_>, t: &Target) -> Result<Next, Failure> {
     );
     let policy = Policy {
         history_turns: Some(0),
+        benchmark: cross.then_some(t.branch_id),
         ..Default::default()
     };
     let estimate = budget::estimate(
@@ -288,19 +336,23 @@ pub(super) async fn decide(
     let b = checked(tx, &t).await?;
     let state = b["action"].as_str().ok_or(DENIED)?;
     let open = matches!(state, "create" | "trial" | "submit");
+    let advisory = matches!(b["mode"].as_str(), Some("model" | "workflow" | "skill"));
     let action = match action {
+        Action::Endorse if advisory && state == "submit" && valid(&b) && b["gate"] == "pass" => {
+            "endorse"
+        }
         Action::Submit if state == "trial" && valid(&b) && b["gate"] == "pass" => "submit",
         Action::Reject if open && b["gate"] != "waiting" => "reject",
-        Action::Deploy if state == "submit" && valid(&b) && b["gate"] == "pass" => {
+        Action::Deploy if !advisory && state == "submit" && valid(&b) && b["gate"] == "pass" => {
             if tx.query_one("SELECT paused<>0 OR EXISTS(SELECT FROM run WHERE session_id=$1 AND state IN ('queued','running','cancelling')) FROM company",
                 &[&b["session_id"].as_str().ok_or(DENIED)?]).await?.get::<_,bool>(0){return Err(Rejected("busy"))}
             "deploy"
         }
         // Owner can always withdraw, including after staff leave or the company pauses.
         Action::Rollback if state == "deploy" && b["current_id"] == t.branch_id => {
-            if let Some(r)=tx.query_opt("SELECT r.id FROM run r JOIN run_context c ON c.run_id=r.id
-                WHERE r.session_id=$1 AND r.state IN ('queued','running','cancelling') AND (
-                    c.policy->>'release_id'=$2 OR EXISTS(SELECT FROM experiment_log l JOIN experiment b ON b.id=l.branch_id
+            for r in tx.query("SELECT r.id FROM run r JOIN run_context c ON c.run_id=r.id
+                WHERE r.state IN ('queued','running','cancelling') AND (
+                    (r.session_id=$1 AND c.policy->>'release_id'=$2) OR EXISTS(SELECT FROM experiment_log l JOIN experiment b ON b.id=l.branch_id
                     WHERE l.run_id=r.id AND b.parent_id::text=$2))",
                 &[&b["session_id"].as_str().ok_or(DENIED)?,&t.branch_id.to_string()]).await?{
                 runs::cancel(tx,&t.project_id,r.get(0)).await?;

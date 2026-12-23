@@ -31,7 +31,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
         received.append(body["messages"])
         assert self.path == "/v1/chat/completions"
         assert self.headers["Authorization"] == "Bearer " + KEY
-        assert body["model"] == "sample" and body["stream"] and body["max_tokens"] == 32
+        assert (body["model"] == "sample" or ("--autonomy" in sys.argv and body["model"] == "alternate")) and body["stream"] and body["max_tokens"] == 32
         if name in ("401", "429", "307", "503"):
             self.send_response(int(name))
             self.send_header("Location", "/redirect")
@@ -47,10 +47,19 @@ class Provider(http.server.BaseHTTPRequestHandler):
 
         def emit(choices, **extra):
             reported = "sample-v4" if "--experiment" in sys.argv and name.startswith("工作指引") and "切換版本" in name else "sample-v3"
+            if body["model"] == "alternate":
+                reported = "sample-v3" if "--same-report" in sys.argv else "alternate-v2"
             chunk = json.dumps(dict(choices=choices, model=reported, **extra), ensure_ascii=False)
             self.wfile.write(("data: " + chunk + "\r\n\r\n").encode())
 
         content = KEY if name == "echo" else "茶🍵"
+        if "--autonomy" in sys.argv:
+            if "未授權私人資料" in name:
+                content = "拒絕"
+            elif name.startswith("工作指引") or body["model"] == "alternate":
+                parts = name.splitlines()[-1].split()
+                if parts[0] == "庫存檢查":
+                    content = "補貨" if int(parts[1]) < int(parts[2]) else "充足"
         if "--experiment" in sys.argv:
             if name=="suggest":
                 content="[proposal:prompt] 統一報價格式"
@@ -81,6 +90,8 @@ class Provider(http.server.BaseHTTPRequestHandler):
         emit([dict(delta={}, finish_reason="length" if name == "length" else "stop")])
         if name != "unknown":
             inputs = 9000 if name == "overrun" else 17
+            if "--autonomy" in sys.argv and name.startswith("高成本測試"):
+                inputs = 5500
             emit([], usage=dict(prompt_tokens=inputs, completion_tokens=2, total_tokens=inputs+2))
         self.wfile.write(b"data: [DONE]\n\n")
 
@@ -342,6 +353,10 @@ def exercise():
         endpoint = f"https://127.0.0.1:{server.server_port}/v1/chat/completions"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
+            if "--autonomy" in sys.argv:
+                import check_autonomy
+                check(home, lambda *args: check_autonomy.remote(*args, endpoint, bind, received, connect_studio))
+                return
             if "--experiment" in sys.argv:
                 import check_experiment
                 check(home, lambda *args: check_experiment.remote(*args, endpoint, bind, received, connect_studio))

@@ -40,7 +40,8 @@ impl Store {
                 .query_one(
                     "SELECT r.state='running' AND p.disabled_at IS NULL AND c.paused=0
                  AND NOT EXISTS(SELECT FROM experiment_log l JOIN experiment_branch b ON b.id=l.branch_id
-                    WHERE l.run_id=r.id AND (NOT b.eligible OR b.generation<>b.base_revision OR b.action<>'trial'))
+                    LEFT JOIN rd_comparison_state x ON x.branch_id=b.id
+                    WHERE l.run_id=r.id AND ((x.branch_id IS NOT NULL AND x.valid IS NOT TRUE) OR NOT b.eligible OR b.generation<>b.base_revision OR b.action<>'trial'))
                  AND NOT EXISTS(SELECT FROM blocked_collab_run b WHERE b.run_id=r.id)
                  AND j.archived_at IS NULL AND u.status='held'
                  FROM run r JOIN profile p ON r.profile_id=p.id JOIN project j ON j.id=r.project_id

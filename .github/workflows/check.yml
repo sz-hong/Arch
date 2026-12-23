@@ -78,6 +78,9 @@ jobs:
           python -B scripts/check_gateway.py --performance --studio
           python -B scripts/check_gateway.py --experiment
           python -B scripts/check_gateway.py --experiment --studio
+          python -B scripts/check_gateway.py --autonomy
+          python -B scripts/check_gateway.py --autonomy --same-report
+          python -B scripts/check_gateway.py --autonomy --studio
           python -m pip install 'onnx>=1.16,<2' 'onnxruntime>=1.20,<2' 'tokenizers>=0.21,<0.24'
           python -B scripts/check_embeddings.py
           python -B scripts/check_memory_studio.py

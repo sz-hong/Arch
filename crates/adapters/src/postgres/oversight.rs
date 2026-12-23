@@ -103,8 +103,7 @@ async fn freeze(tx: &Transaction<'_>, agent: &str, except: Option<&str>) -> Resu
     let mut cancelled = 0;
     let mut stopping = 0;
     for row in tx.query("SELECT r.id,r.state FROM run r JOIN session s ON r.session_id=s.id
-      WHERE (s.agent_id=$1 OR EXISTS(SELECT FROM experiment_log l JOIN experiment b ON b.id=l.branch_id
-        JOIN session rd ON rd.id=b.research_session WHERE l.run_id=r.id AND rd.agent_id=$1))
+      WHERE (s.agent_id=$1 OR EXISTS(SELECT FROM experiment_log l JOIN experiment_participant rd ON rd.branch_id=l.branch_id WHERE l.run_id=r.id AND rd.agent_id=$1))
       AND r.state IN ('queued','running') AND r.id IS DISTINCT FROM $2 FOR UPDATE OF r",&[&agent,&except]).await?{
         let id:&str=row.get(0);
         if row.get::<_,&str>(1)=="queued" {

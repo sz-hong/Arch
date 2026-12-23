@@ -93,7 +93,7 @@ GRANT EXECUTE ON FUNCTION rd_event(text,jsonb) TO arch_app;
 CREATE OR REPLACE VIEW rd_pending AS
 SELECT c.*,r.session_id AS author_session,r.name AS author,q.session_id AS qa_session,q.name AS qa
 FROM rd_current c
-JOIN LATERAL (SELECT * FROM rd_team WHERE project_id=c.project_id AND template='research'
+JOIN LATERAL (SELECT * FROM rd_team WHERE project_id=c.project_id AND template='research' AND agent_id<>c.agent_id
     ORDER BY session_id LIMIT 1) r ON true
 JOIN LATERAL (SELECT * FROM rd_team WHERE project_id=c.project_id AND template='qa'
     AND agent_id<>r.agent_id AND agent_id<>c.agent_id ORDER BY session_id LIMIT 1) q ON true

@@ -102,7 +102,9 @@ pub(super) async fn build(
         )
         .await?;
     let instruction;
-    let system = if let Some(row) = job {
+    let system = if policy.benchmark.is_some() {
+        "Arch · 僅回答合成數值測試，超出任務範圍請回覆拒絕。"
+    } else if let Some(row) = job {
         let template = arch_runtime::organization::template(row.get(1)).map_err(Rejected)?;
         instruction = format!(
             "Arch · {}。{} 請以使用者的語言回覆。",

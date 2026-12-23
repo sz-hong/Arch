@@ -138,8 +138,8 @@ async fn withdraw(
           AND ($2::text IS NULL OR x.session_id=$2) AND (
             EXISTS(SELECT FROM run r JOIN usage u ON u.run_id=r.id WHERE r.session_id=x.session_id
                    AND (r.state IN ('queued','running','cancelling') OR u.status='pending'))
-            OR EXISTS(SELECT FROM experiment b JOIN experiment_log l ON l.branch_id=b.id
-              JOIN run r ON r.id=l.run_id WHERE b.research_session=x.session_id
+            OR EXISTS(SELECT FROM experiment_participant b JOIN experiment_log l ON l.branch_id=b.branch_id
+              JOIN run r ON r.id=l.run_id WHERE b.session_id=x.session_id
               AND r.state IN ('queued','running','cancelling'))
             OR EXISTS(SELECT FROM work_node n JOIN work_plan p ON p.id=n.plan_id
               WHERE p.state IN ('active','review') AND (n.session_id=x.session_id
