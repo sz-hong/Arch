@@ -79,6 +79,7 @@
 | 階段 | 範圍 | 驗證與限制 |
 | --- | --- | --- |
 | [28 自主研發](../v0.10.0/AUTONOMY.md) | 本機選題、獨立 QA 派任、版本化保留題、工作指引、Skill、本機流程及跨模型比較 | Linux Core、schema v12、合成 HTTPS 與 Chromium 測試橋接。外送逐次核准，僅工作指引可部署 |
+| [29 長期學習](../v0.10.0/LEARNING.md) | 實務趨勢與配置比較、退化警示、再培訓追蹤、Skill 收據複核、部門記憶 | Linux Core、schema v13、合成 HTTPS 與 Chromium 測試橋接。練習與發布須由 Owner 安排 |
 
 ## 外部整合順序提案
 

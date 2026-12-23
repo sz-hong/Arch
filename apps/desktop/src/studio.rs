@@ -126,6 +126,36 @@ fn allowed(method: &str, params: &Value) -> bool {
         }
         "experiment.list" | "experiment.get" | "experiment.create" | "experiment.preview"
         | "experiment.run" | "experiment.decide" => experiment_allowed(method, params),
+        "learning.get" => learning_scope(params),
+        "learning.decide" => {
+            learning_scope(&params["scope"])
+                && params.as_object().is_some_and(|o| o.len() == 5)
+                && ["config", "stamp"].iter().all(|k| {
+                    params[*k]
+                        .as_str()
+                        .is_some_and(|v| v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
+                })
+                && params["note"]
+                    .as_str()
+                    .is_some_and(|v| (1..=512).contains(&v.len()))
+                && matches!(
+                    params["action"].as_str(),
+                    Some("start" | "cancel" | "complete" | "share")
+                )
+        }
+        "learning.assess" => {
+            learning_scope(&params["scope"])
+                && params.as_object().is_some_and(|o| o.len() == 5)
+                && params["seq"].is_u64()
+                && params["revision"].is_u64()
+                && params["reason"]
+                    .as_str()
+                    .is_some_and(|v| (1..=512).contains(&v.len()))
+                && matches!(
+                    params["verdict"].as_str(),
+                    Some("pass" | "return" | "unknown")
+                )
+        }
         "performance.get" | "performance.list" | "performance.graph" | "performance.review"
         | "performance.refer" => performance_allowed(method, params),
         "training.use" => {
@@ -321,6 +351,25 @@ fn experiment_consent_is_scoped() {
         "experiment.decide",
         &json!({"target":t,"action":"auto","reason":"test"})
     ));
+}
+
+#[test]
+fn learning_evidence_is_core_owned() {
+    let id = "01234567-89ab-cdef-0123-456789abcdef";
+    let scope = json!({"project_id":id,"session_id":id});
+    let mut d = json!({"scope":scope,"action":"start","note":"test","stamp":"b".repeat(64),"config":"a".repeat(64)});
+    assert!(allowed("learning.get", &scope));
+    assert!(allowed("learning.decide", &d));
+    d["score"] = json!(5);
+    assert!(!allowed("learning.decide", &d));
+    let mut a = json!({"scope":scope,"seq":7,"revision":0,"verdict":"pass","reason":"test"});
+    assert!(allowed("learning.assess", &a));
+    a["scope"]["actor"] = json!("agent");
+    assert!(!allowed("learning.assess", &a));
+}
+
+fn learning_scope(p: &Value) -> bool {
+    uuid(&p["project_id"]) && uuid(&p["session_id"]) && p.as_object().is_some_and(|o| o.len() == 2)
 }
 
 fn performance_allowed(method: &str, p: &Value) -> bool {

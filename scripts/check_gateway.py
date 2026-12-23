@@ -353,6 +353,10 @@ def exercise():
         endpoint = f"https://127.0.0.1:{server.server_port}/v1/chat/completions"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
+            if "--learning" in sys.argv:
+                import check_learning
+                check(home, lambda *args: check_learning.remote(*args, endpoint, bind, received, connect_studio))
+                return
             if "--autonomy" in sys.argv:
                 import check_autonomy
                 check(home, lambda *args: check_autonomy.remote(*args, endpoint, bind, received, connect_studio))

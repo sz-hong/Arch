@@ -344,3 +344,15 @@ python3 -B scripts/check_organization_upgrade.py /path/to/stage27/arch-core --st
 ```
 
 最後一項需使用可信任的舊版 Core。驗證 v11 升級、舊研究保留與降版拒絕。其餘測試涵蓋候選證據、預算、同一模型異名、逐次核准、重測、監察凍結、重啟與窄螢幕。設 ARCH_AUTONOMY_SHOTS 指向既有目錄可保存兩張[操作畫面](docs/v0.10.0/AUTONOMY.md)。
+
+## Stage 29 長期學習
+
+沿用 Stage 28 的 Core、Studio、本機 PostgreSQL、合成 TLS 和 Chromium 測試環境。舊版驗證須準備可信任的 Stage 28 Core。
+
+```sh
+python3 -B scripts/check_gateway.py --learning
+python3 -B scripts/check_gateway.py --learning --studio
+python3 -B scripts/check_organization_upgrade.py /path/to/stage28/arch-core --stage28
+```
+
+涵蓋配置分組、複核修訂、Skill 版本、再培訓門檻、過期證據、凍結、重啟及部門記憶隔離。設 ARCH_LEARNING_SHOTS 指向既有目錄可保存[操作畫面](docs/v0.10.0/LEARNING.md)。另跑履歷、研發、技能、培訓及監察回歸。

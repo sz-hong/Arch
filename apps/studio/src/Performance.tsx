@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { ArrowRight, ChartNoAxesCombined, RefreshCw, Search, ShieldCheck, Users } from "lucide-react"
 import { call, bytes, money, type Project } from "./client"
 import { Experiments, type Referral } from "./Experiments"
+import { Learning } from "./Learning"
 import "./performance.css"
 
 type Person = {
@@ -133,7 +134,7 @@ type Graph = {
   semantic?: string
   partial?: boolean
 }
-const tabs = ["能力總覽", "工作履歷", "配置與資產", "能力關係", "研發實驗"]
+const tabs = ["能力總覽", "工作履歷", "配置與資產", "能力關係", "研發實驗", "長期學習"]
 const words: Record<string, string> = {
   agent: "員工",
   knowledge: "知識",
@@ -666,6 +667,9 @@ export function Performance({ project, projects }: { project: Project; projects:
                 </>
               )}
               {tab === 2 && <Configurations data={data} />}
+              {tab === 5 && (
+                <Learning key={version} scope={{ project_id: pid, session_id: member.session_id }} />
+              )}
               {tab === 4 && (
                 <Experiments
                   project_id={pid}

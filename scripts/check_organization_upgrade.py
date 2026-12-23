@@ -1,4 +1,4 @@
-"""Upgrade a disposable Stage 17 through 27 company and verify old binaries refuse the new schema."""
+"""Upgrade a disposable Stage 17 through 28 company and verify old binaries refuse the new schema."""
 import os
 from pathlib import Path
 import subprocess
@@ -7,8 +7,8 @@ import tempfile
 
 import check_storage
 
-HAS_WORKSPACE = any(x in sys.argv for x in ("--stage21", "--stage22", "--stage23", "--stage24", "--stage25", "--stage26", "--stage27"))
-HAS_TRAINING = any(x in sys.argv for x in ("--stage25", "--stage26", "--stage27"))
+HAS_WORKSPACE = any(x in sys.argv for x in ("--stage21", "--stage22", "--stage23", "--stage24", "--stage25", "--stage26", "--stage27", "--stage28"))
+HAS_TRAINING = any(x in sys.argv for x in ("--stage25", "--stage26", "--stage27", "--stage28"))
 HAS_RESEARCH = "--stage24" in sys.argv or HAS_TRAINING
 HAS_POLICY = "--stage23" in sys.argv or HAS_RESEARCH
 HAS_MEETING = "--stage20" in sys.argv or HAS_WORKSPACE
@@ -76,10 +76,12 @@ def verify(request, cli, restart):
             if HAS_TRAINING:
                 history = request("old-profile", "performance.get", **scope)
                 assert history["mock"]["attempts"]==3
-                assert bool(history["history"][0]["system_hash"]) == ("--stage26" in sys.argv or "--stage27" in sys.argv)
+                assert bool(history["history"][0]["system_hash"]) == ("--stage26" in sys.argv or "--stage27" in sys.argv or "--stage28" in sys.argv)
                 assert request("lab","experiment.list",**scope)["items"]==[]
+                growth = request("growth","learning.get",**scope)
+                assert not growth["groups"] and not growth["log"] and growth["plan"] is None
                 legacy = request("opportunities","autonomy.list",project_id=scope["project_id"])["items"]
-                assert legacy and not legacy[0]["fresh"] and not legacy[0]["budgets"]
+                assert legacy and legacy[0]["fresh"] == ("--stage28" in sys.argv) and not legacy[0]["budgets"]
                 learner = request("learner", "performance.get", project_id=scope["project_id"],
                                   session_id=staff["session_id"])
                 assert any(a["action"]=="passed" for a in learner["assets"])
@@ -119,8 +121,8 @@ def verify(request, cli, restart):
 
 
 if __name__ == "__main__":
-    if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--stage18"], ["--stage19"], ["--stage20"], ["--stage21"], ["--stage22"], ["--stage23"], ["--stage24"], ["--stage25"], ["--stage26"], ["--stage27"]):
-        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18, --stage19, --stage20, --stage21, --stage22, --stage23, --stage24, --stage25, --stage26 or --stage27]")
+    if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--stage18"], ["--stage19"], ["--stage20"], ["--stage21"], ["--stage22"], ["--stage23"], ["--stage24"], ["--stage25"], ["--stage26"], ["--stage27"], ["--stage28"]):
+        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18, --stage19, --stage20, --stage21, --stage22, --stage23, --stage24, --stage25, --stage26, --stage27 or --stage28]")
     with tempfile.TemporaryDirectory(prefix="arch18-up-") as root:
         new = check_storage.CORE
         old = Path(sys.argv[1]).resolve(strict=True)

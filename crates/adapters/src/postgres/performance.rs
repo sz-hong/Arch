@@ -127,7 +127,7 @@ pub(super) async fn get(tx: &Transaction<'_>, q: Query) -> Result<Value, Failure
     )
 }
 
-fn reason(s: &str) -> Result<&str, Failure> {
+pub(super) fn reason(s: &str) -> Result<&str, Failure> {
     if s.trim().is_empty() || s.len() > 512 || s.contains('\0') {
         return Err(INVALID);
     }

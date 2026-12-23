@@ -12,6 +12,7 @@ mod context;
 mod embedding;
 mod experiment;
 mod git;
+mod learning;
 mod mcp;
 mod memory;
 mod metrics;
@@ -111,7 +112,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=12) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=13) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -191,6 +192,9 @@ impl Store {
         .await
         .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("autonomy.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("learning.sql"))
             .await
             .map_err(io::Error::other)?;
         let vector_enabled = embedding::initialize(&tx).await.map_err(io::Error::other)?;
@@ -289,6 +293,7 @@ impl Store {
                     branch_id,
                 } => experiment::get(&tx, &project_id, branch_id).await?,
                 Operation::TrialQuote(t) => experiment::preview(&tx, t).await?,
+                Operation::Learning(q) => learning::get(&tx, &q).await?,
                 Operation::Performance(q) => performance::get(&tx, q).await?,
                 Operation::Training(q) => research::training::list(&tx, q).await?,
                 Operation::Research(q) => research::list(&tx, q).await?,
@@ -548,6 +553,8 @@ impl Store {
                 action,
                 reason,
             } => experiment::decide(&tx, target, action, &reason).await?,
+            Operation::Learn(d) => learning::decide(&tx, d).await?,
+            Operation::Assess(d) => learning::assess(&tx, d).await?,
             Operation::Evaluate(d) => performance::review(&tx, d).await?,
             Operation::Refer(d) => performance::refer(&tx, d).await?,
             Operation::Coach(d) => research::training::decide(&tx, d).await?,
@@ -863,7 +870,9 @@ impl Store {
         if let Some((permit, job)) = reindex {
             permit.send(job);
         }
-        if kind == "memory.published" {
+        if kind == "memory.published"
+            || (kind == "learning.decided" && result["source_id"].is_string())
+        {
             self.enqueue(
                 result["project_id"].as_str().unwrap().to_owned(),
                 result["session_id"].as_str().unwrap().to_owned(),

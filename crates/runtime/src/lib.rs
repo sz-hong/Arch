@@ -3,6 +3,7 @@ pub mod agent;
 pub mod collaboration;
 pub mod context;
 pub mod experiment;
+pub mod learning;
 pub mod mcp;
 pub mod memory;
 pub mod organization;
@@ -65,6 +66,12 @@ pub enum Operation {
         action: experiment::Action,
         reason: String,
     },
+    #[serde(rename = "learning.get")]
+    Learning(learning::Scope),
+    #[serde(rename = "learning.decide")]
+    Learn(learning::Decision),
+    #[serde(rename = "learning.assess")]
+    Assess(learning::Assessment),
     #[serde(rename = "performance.list")]
     Staff {
         project_id: String,
@@ -456,6 +463,8 @@ impl Operation {
             Self::Branch(_) => Some("experiment.created"),
             Self::Trial { .. } => Some("experiment.queued"),
             Self::Release { .. } => Some("experiment.decided"),
+            Self::Learn(_) => Some("learning.decided"),
+            Self::Assess(_) => Some("learning.assessed"),
             Self::Evaluate(_) => Some("performance.reviewed"),
             Self::Refer(_) => Some("performance.referred"),
             Self::Coach(_) => Some("training.changed"),

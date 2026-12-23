@@ -8,7 +8,9 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 [Stage 28 自主研發](docs/v0.10.0/AUTONOMY.md)從已結算工作找出重複、費用與品質線索，於本機產生[候選方案](docs/v0.10.0/images/opportunities.png)並驗證保留題。Owner 可逐次核准 API 比較、[檢閱費用與結果](docs/v0.10.0/images/workflow.png)。僅工作指引可部署及回滾，模型、Skill 和本機流程比較只產生建議。
 
-**升級前先停妥 Core 並一起備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。** 本版將 schema v1 至 v11 升至 v12，回退須還原升級前的備份。
+[Stage 29 長期學習](docs/v0.10.0/LEARNING.md)在員工履歷加入[實務趨勢與再培訓追蹤](docs/v0.10.0/images/learning.png)、同類工作配置比較與[Skill 使用複核](docs/v0.10.0/images/skills.png)。Owner 可將驗證後的方法整理到同案部門記憶。
+
+**升級前先停妥 Core 並一起備份 PostgreSQL 和 Arch 資料目錄下的 studio 目錄。** 本版將 schema v1 至 v12 升至 v13，回退須還原升級前的備份。
 
 ## v0.9.0 開發進度
 
