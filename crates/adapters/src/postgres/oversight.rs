@@ -50,7 +50,7 @@ pub(super) async fn feed(tx: &Transaction<'_>, q: Feed) -> Result<Value, Failure
          WHEN 'active' THEN f.kind='run.queued' AND f.state IN ('queued','running','cancelling')
          WHEN 'controls' THEN f.kind LIKE 'oversight.%' OR f.kind IN ('system.paused','system.resumed')
          WHEN 'cost' THEN f.kind LIKE 'usage.%' OR f.kind IN ('limits.changed','budget.rejected','run.provider','run.model_observed') OR f.kind LIKE 'governance.%' OR f.risk='pending'
-         WHEN 'build' THEN f.kind LIKE 'workspace.%' OR f.kind='build.checked'
+         WHEN 'build' THEN f.kind LIKE 'workspace.%' OR f.kind LIKE 'build.%'
          ELSE true END ORDER BY f.seq DESC LIMIT 31",
         &[&q.before_seq,&q.project_id,&q.agent_id,&q.department_id,&q.profile_id,&scope]).await?;
     let items: Vec<Value> = rows.iter().take(30).map(|r| r.get(0)).collect();

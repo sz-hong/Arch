@@ -83,6 +83,13 @@ type Quote = {
 type Props = { project: Project; sessions: Session[]; control: Control; drafts: Map<string, Draft> }
 const labels = { save: "儲存", agent: "提案", integrate: "整合" }
 const errors: Record<string, string> = {
+  development_active: "請先在「工程交付」完成或取消本批工作。",
+  development_denied: "請確認本案有足夠的工程人員與獨立 QA，並檢查派任與模型。",
+  unsupported_goal: "目前限含登入或 Todo 的產品計畫。",
+  project_budget: "超過專案預算。",
+  department_budget: "超過部門預算。",
+  project_suspended: "本專案已暫停。",
+  rework_limit: "已達修復上限，請取消本批交付再處理。",
   build_required: "請重新執行目前版本的測試。",
   plan_stale: "計畫狀態已變更，請重新整理再選擇計畫。",
   sandbox_unavailable: "隔離程序無法啟動。需要 Linux x86_64、Python 3 及 libseccomp。",
@@ -276,7 +283,12 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
     void work(() => load())
   }, [])
   useEffect(() => {
-    if (!status || !status.tasks.some(running) || busy) return
+    if (
+      !status ||
+      busy ||
+      (!status.tasks.some(running) && !status.products.batches.some((b) => b.state === "running"))
+    )
+      return
     let alive = true
     const t = setTimeout(async () => {
       try {
@@ -927,6 +939,10 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
             paused={control.paused}
             work={work}
             back={() => {
+              if (head !== status.head) {
+                void work(() => load(path || undefined))
+                return
+              }
               showBuild(false)
               report("")
             }}

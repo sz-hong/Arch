@@ -216,7 +216,7 @@ pub(super) async fn briefing(tx: &Transaction<'_>, plan: &str) -> Result<Value, 
         'released',count(*) FILTER(WHERE v.outcome='owner' AND n.state='verified'),
         'simulated',count(*) FILTER(WHERE v.outcome='simulation' AND n.state='verified'),
         'owner',count(*) FILTER(WHERE n.state IN ('review','blocked','approval')),
-        'held',(SELECT coalesce(sum(u.reserved),0) FROM work_attempt a JOIN usage u USING(run_id)
+        'held',(SELECT coalesce(sum(u.reserved),0) FROM plan_charge a JOIN usage u USING(run_id)
            WHERE a.plan_id=$1 AND u.status IN ('held','pending')),
         'issues',coalesce(jsonb_agg(jsonb_build_object('key',n.key,'title',n.title,'state',n.state,
            'reason',n.reason,'conflict',v.detail->'conflict') ORDER BY n.position)

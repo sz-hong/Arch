@@ -65,6 +65,8 @@ jobs:
           python -B scripts/check_workspace_studio.py
           python -B scripts/check_bge_m3.py
           sudo apt-get install -y postgresql-16-pgvector libseccomp2
+          python -B scripts/check_development.py --studio
+          python -B scripts/check_gateway.py --development
           python -B scripts/check_product.py
           python -B scripts/check_product_studio.py
           python -B scripts/check_gateway.py --product

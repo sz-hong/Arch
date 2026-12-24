@@ -213,6 +213,7 @@ pub(super) async fn get(tx: &Transaction<'_>, id: &Reference) -> Result<Value, F
     if plan["team_review"] == true {
         plan["briefing"] = super::delivery::briefing(tx, &id.plan_id).await?;
     }
+    plan["developing"] = json!(super::development::active(tx, &id.plan_id).await?);
     plan["checks"] = super::product::linked(tx, &id.plan_id).await?;
     let rows=tx.query("SELECT to_jsonb(n)||jsonb_build_object('department',d.name,'name',e.name,'lead',l.name,
          'profile_id',x.profile_id,'disabled',m.disabled_at IS NOT NULL AND NOT EXISTS(SELECT FROM routing_pool z WHERE z.session_id=x.session_id),'model',m.model,
@@ -778,6 +779,7 @@ pub(super) async fn decide(
         )
         .await?
         .ok_or(STALE)?;
+    super::development::unlocked(tx, plan).await?;
     let mut result = match d.action {
         Action::Authorize { node, approval } => {
             if mismatch || budget::overrun(tx).await? {

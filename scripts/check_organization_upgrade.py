@@ -1,4 +1,4 @@
-"""Upgrade a disposable Stage 17 through 33 company and verify old binaries refuse the new schema."""
+"""Upgrade a disposable Stage 17 through 34 company and verify old binaries refuse the new schema."""
 import os
 from pathlib import Path
 import subprocess
@@ -8,7 +8,7 @@ import tempfile
 import check_storage
 
 # With no stage flag the original upgrade fixture targets Stage 17.
-STAGES = {f"--stage{n}": n for n in range(18, 34)}
+STAGES = {f"--stage{n}": n for n in range(18, 35)}
 STAGE = STAGES.get(sys.argv[2], 0) if len(sys.argv) == 3 else 17
 HAS_MEETING = STAGE >= 20
 HAS_WORKSPACE = STAGE >= 21
@@ -119,6 +119,7 @@ def verify(request, cli, restart):
             account = request("account", "governance.get", project_id=pid, session_id=staff["session_id"])
             assert account["cap"] is None and not account["active"]
         current = request("previous", "plan.get", plan_id=plan["plan_id"], project_id=pid)
+        assert not current["developing"]
         assert not current["team_review"] and "briefing" not in current
         assert current["nodes"][0]["session_id"] == staff["session_id"]
         request("meet", "collab.open", project_id=pid, kind="meeting", agenda="升級驗證",
@@ -129,6 +130,7 @@ def verify(request, cli, restart):
                           placement=dict(project_id=scope["project_id"])))
     pid = scope["project_id"]
     status = request("ws", "workspace.status", project_id=pid)
+    assert status["products"]["batches"] == []
     assert status["products"]["reports"] == []
     if HAS_WORKSPACE:
         assert request("old-file", "workspace.read", project_id=pid, head=status["head"], path="old.py")["content"] == "x = 42"
@@ -144,7 +146,7 @@ def verify(request, cli, restart):
 
 if __name__ == "__main__":
     if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) not in (2, 3) or not STAGE:
-        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18 through --stage33]")
+        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18 through --stage34]")
     with tempfile.TemporaryDirectory(prefix="arch18-up-") as root:
         new = check_storage.CORE
         old = Path(sys.argv[1]).resolve(strict=True)

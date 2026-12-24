@@ -46,6 +46,7 @@
 .bpItem,
 .bpItem label,
 .bpBack,
+.bpDispatch,
 .bpTarget {
   display: flex;
   align-items: center;
@@ -75,6 +76,7 @@
   font-size: 12px;
   line-height: 1.65;
 }
+.bp .bpDispatch,
 .bp .bpTarget {
   justify-content: flex-start;
   padding: 10px 12px;

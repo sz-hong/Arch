@@ -308,7 +308,7 @@ pub(super) async fn list(
          FROM run WHERE project_id=$1 AND session_id=$2
          AND NOT EXISTS(SELECT FROM collab_turn t WHERE t.run_id=run.id)
          AND NOT EXISTS(SELECT FROM experiment_log lab WHERE lab.run_id=run.id)
-         AND NOT EXISTS(SELECT FROM ws_edit w WHERE w.run_id=run.id)
+         AND NOT EXISTS(SELECT FROM code_run w WHERE w.run_id=run.id)
          AND ($3::text IS NULL OR (created_at,id)<(SELECT created_at,id FROM run WHERE id=$3))
          ORDER BY created_at DESC,id DESC LIMIT $4",
             &[&project, &session, &cursor, &(i64::from(limit) + 1)],

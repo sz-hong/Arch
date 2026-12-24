@@ -10,6 +10,7 @@ mod budget;
 mod collaboration;
 mod context;
 mod delivery;
+mod development;
 mod embedding;
 mod experiment;
 mod git;
@@ -117,7 +118,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=18) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=19) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -190,6 +191,9 @@ impl Store {
         tx.batch_execute(include_str!("delivery.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("development.sql"))
+            .await
+            .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("performance.sql"))
             .await
             .map_err(io::Error::other)?;
@@ -219,6 +223,12 @@ impl Store {
             .map_err(io::Error::other)?;
         tx.execute(
             "UPDATE schema_migration SET version=18 WHERE version=17",
+            &[],
+        )
+        .await
+        .map_err(io::Error::other)?;
+        tx.execute(
+            "UPDATE schema_migration SET version=19 WHERE version=18",
             &[],
         )
         .await
@@ -333,6 +343,9 @@ impl Store {
                     head,
                     path,
                 } => workspace::read(&tx, &self.root, &project_id, &head, &path).await?,
+                Operation::ProposeDevelopment(d) => {
+                    development::propose(&tx, &self.root, &d).await?
+                }
                 Operation::QuoteEdit(edit) => workspace::quote(&tx, &self.root, &edit).await?,
                 Operation::ReviewEdit(task) => workspace::review(&tx, &self.root, &task).await?,
                 Operation::Rooms { project_id, cursor } => {
@@ -601,6 +614,13 @@ impl Store {
             Operation::Coach(d) => research::training::decide(&tx, d).await?,
             Operation::ReviewResearch(d) => research::decide(&tx, d).await?,
             Operation::Intervene(d) => oversight::change(&tx, d).await?,
+            Operation::LaunchDevelopment { request, approval } => {
+                development::launch(&tx, &self.root, &request, &approval, self.mismatch).await?
+            }
+            Operation::CancelDevelopment {
+                project_id,
+                batch_id,
+            } => development::cancel(&tx, &project_id, &batch_id).await?,
             Operation::SaveFile(save) => workspace::save(&tx, &self.root, save).await?,
             Operation::StartEdit { request, approval } => {
                 workspace::start(&tx, &self.root, request, &approval, self.mismatch).await?
@@ -1038,7 +1058,7 @@ async fn read(tx: &Transaction<'_>, op: Operation) -> Result<Value, Failure> {
              'title',(SELECT left(prompt,40) FROM run r WHERE r.session_id=s.id AND r.project_id=s.project_id
              AND NOT EXISTS(SELECT FROM collab_turn t WHERE t.run_id=r.id)
              AND NOT EXISTS(SELECT FROM experiment_log lab WHERE lab.run_id=r.id)
-             AND NOT EXISTS(SELECT FROM ws_edit w WHERE w.run_id=r.id)
+             AND NOT EXISTS(SELECT FROM code_run w WHERE w.run_id=r.id)
              ORDER BY r.created_at,r.id LIMIT 1))
              FROM session s WHERE project_id=$1 AND id>coalesce($2,'') ORDER BY id LIMIT $3",
             &[&project,&cursor,&(limit+1)]

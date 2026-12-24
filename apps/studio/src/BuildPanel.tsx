@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import {
   ArrowLeft,
   CircleCheck,
@@ -13,14 +13,17 @@ import {
   ShieldCheck,
   Trash2,
   Wrench,
+  Workflow,
 } from "lucide-react"
 import login from "../../../examples/products/login.py?raw"
 import todo from "../../../examples/products/todo.py?raw"
 import { bytes, call, type Session } from "./client"
 import "./build.css"
 
+import type { Batch } from "./Development"
+const Development = lazy(() => import("./Development"))
 const examples = { login, todo }
-type Recipe = keyof typeof examples
+export type Recipe = keyof typeof examples
 type Item = [string, boolean]
 type Report = {
   report_id: string
@@ -36,6 +39,7 @@ type Report = {
   tests: { name: string; passed: boolean }[]
 }
 export type Products = {
+  batches: Batch[]
   plans: { plan_id: string; revision: number; goal: string; engineer: string }[]
   reports: Report[]
 }
@@ -217,6 +221,7 @@ export function BuildPanel({
 }: Props) {
   const [recipe, pick] = useState<Recipe>(source === "todo.py" ? "todo" : "login")
   const [planId, link] = useState("")
+  const [developing, develop] = useState(false)
   const [employee, assign] = useState("")
   const [checking, run] = useState(false)
   const plan = products.plans.find((p) => p.plan_id === planId)
@@ -242,12 +247,36 @@ export function BuildPanel({
         run(false)
       }
     })
+  if (developing)
+    return (
+      <Suspense fallback="讀取工程交付…">
+        <Development
+          project_id={project_id}
+          head={head}
+          products={products}
+          selected={planId}
+          busy={busy}
+          paused={paused}
+          dirty={dirty}
+          work={work}
+          refresh={refresh}
+          back={(target) => {
+            if (target) pick(target)
+            develop(false)
+          }}
+        />
+      </Suspense>
+    )
   return (
     <div className="bp">
       <aside>
         <button className="bpBack" disabled={busy} onClick={back}>
           <ArrowLeft />
           返回工作區
+        </button>
+        <button className="bpDispatch" disabled={busy} onClick={() => develop(true)}>
+          <Workflow />
+          工程交付
         </button>
         <h3>建置目標</h3>
         {(["login", "todo"] as const).map((k) => (

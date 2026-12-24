@@ -103,3 +103,56 @@ fn valid_label(text: &str) -> bool {
 pub fn valid_items(items: &[(String, bool)]) -> bool {
     items.len() <= 20 && items.iter().all(|(s, _)| valid_label(s))
 }
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Development {
+    pub project_id: String,
+    pub plan_id: String,
+    pub revision: i32,
+    pub head: String,
+}
+
+impl Recipe {
+    // A goal can select contracts, never paths, commands or expected answers.
+    pub fn for_goal(goal: &str) -> Vec<Self> {
+        let text = goal.to_lowercase();
+        let mut tasks = Vec::new();
+        if ["登入", "登錄", "login", "sign in"]
+            .iter()
+            .any(|k| text.contains(k))
+        {
+            tasks.push(Self::Login);
+        }
+        if ["待辦", "todo", "to-do"].iter().any(|k| text.contains(k)) {
+            tasks.push(Self::Todo);
+        }
+        tasks
+    }
+    pub fn reference(self) -> &'static str {
+        match self {
+            Self::Login => include_str!("../../../examples/products/login.py"),
+            Self::Todo => include_str!("../../../examples/products/todo.py"),
+        }
+    }
+    pub fn contract(self) -> &'static str {
+        match self {
+            Self::Login => {
+                "login(account, code) 回傳布林值。帳號去除首尾空白並轉為小寫，僅接受 guest@example.test 搭配字串 246810。僅供合成示範。"
+            }
+            Self::Todo => {
+                "todo(items, action, value) 回傳 [文字, 布林值] 的清單。add 移除首尾空白、略過空字串並新增未完成項目。toggle 或 remove 依字串形式的零起始索引切換或刪除指定項目。"
+            }
+        }
+    }
+}
+
+#[test]
+fn fixed_development_targets() {
+    let paths: Vec<_> = Recipe::for_goal("Todo 待辦與登入及 ../x.py")
+        .into_iter()
+        .map(Recipe::path)
+        .collect();
+    assert_eq!(paths, ["login.py", "todo.py"]);
+    assert!(Recipe::for_goal("發布專案").is_empty());
+}

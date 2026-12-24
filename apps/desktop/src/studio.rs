@@ -90,7 +90,10 @@ fn allowed(method: &str, params: &Value) -> bool {
             true
         }
         "run.start" | "run.estimate" => run_allowed(params),
-        "build.check"
+        "build.propose"
+        | "build.launch"
+        | "build.cancel"
+        | "build.check"
         | "build.preview"
         | "workspace.status"
         | "workspace.read"
@@ -582,6 +585,11 @@ fn workspace_allowed(method: &str, p: &Value) -> bool {
         v.as_str()
             .is_some_and(|s| s.len() == n && s.bytes().all(|c| c.is_ascii_hexdigit()))
     };
+    if method == "build.launch" {
+        return count(2)
+            && digest(&p["approval"], 64)
+            && workspace_allowed("build.propose", &p["request"]);
+    }
     if method == "workspace.start" {
         return count(2)
             && digest(&p["approval"], 64)
@@ -604,6 +612,10 @@ fn workspace_allowed(method: &str, p: &Value) -> bool {
     let head = digest(&p["head"], 40);
     let content = p["content"].as_str().is_some_and(|s| s.len() <= 32768);
     match method {
+        "build.propose" => {
+            count(4) && uuid(&p["plan_id"]) && p["revision"].is_u64() && (head || p["head"] == "")
+        }
+        "build.cancel" => count(2) && uuid(&p["batch_id"]),
         "build.check" => {
             head && matches!(p["recipe"].as_str(), Some("login" | "todo"))
                 && (count(3)
@@ -664,6 +676,23 @@ fn workspace_allowed(method: &str, p: &Value) -> bool {
         "workspace.integrate" => count(4) && task && digest(&p["review_hash"], 64) && content,
         _ => false,
     }
+}
+
+#[test]
+fn restrict_development() {
+    let id = "12345678-1234-1234-1234-123456789abc";
+    let request = json!({"project_id":id,"head":"","plan_id":id,"revision":3});
+    assert!(allowed("build.propose", &request));
+    let mut launch = json!({"request":request,"approval":"f".repeat(64)});
+    assert!(allowed("build.launch", &launch));
+    launch["request"]["path"] = json!("other.py");
+    assert!(!allowed("build.launch", &launch));
+    assert!(!allowed("build.launch", &json!({"request":request})));
+    assert!(allowed(
+        "build.cancel",
+        &json!({"project_id":id,"batch_id":id})
+    ));
+    assert!(!allowed("build.cancel", &json!({"batch_id":id})));
 }
 
 #[test]

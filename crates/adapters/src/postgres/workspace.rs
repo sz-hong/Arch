@@ -13,7 +13,7 @@ const STALE: Failure = Rejected("workspace_stale");
 const DENIED: Failure = Rejected("workspace_denied");
 const INVALID: Failure = Rejected("invalid_request");
 
-async fn uid(tx: &Transaction<'_>) -> Result<String, Failure> {
+pub(super) async fn uid(tx: &Transaction<'_>) -> Result<String, Failure> {
     Ok(tx
         .query_one("SELECT gen_random_uuid()::text", &[])
         .await?
@@ -35,12 +35,18 @@ pub(super) async fn head(
         .ok_or(DENIED)?
         .get(0))
 }
-async fn repo(
+pub(super) async fn repo(
     tx: &Transaction<'_>,
     root: &Path,
     project: &str,
     new: bool,
 ) -> Result<Repo, Failure> {
+    // A staged engineering proposal can exist before the first Owner commit.
+    let new = new
+        && tx
+            .query_opt("SELECT FROM ws_repo WHERE project_id=$1", &[&project])
+            .await?
+            .is_none();
     let sql = if new {
         "INSERT INTO ws_repo(project_id) VALUES($1) RETURNING directory"
     } else {
@@ -126,16 +132,20 @@ pub(super) async fn read(
     Ok(json!({"content":content,"sha256":sha256(content.as_bytes())}))
 }
 
-struct Version<'a> {
-    project: &'a str,
-    base: &'a str,
-    path: &'a str,
-    text: &'a str,
-    kind: &'a str,
-    source: Option<&'a str>,
-    second: Option<&'a str>,
+pub(super) struct Version<'a> {
+    pub(super) project: &'a str,
+    pub(super) base: &'a str,
+    pub(super) path: &'a str,
+    pub(super) text: &'a str,
+    pub(super) kind: &'a str,
+    pub(super) source: Option<&'a str>,
+    pub(super) second: Option<&'a str>,
 }
-async fn publish(tx: &Transaction<'_>, repo: &Repo, v: Version<'_>) -> Result<Value, Failure> {
+pub(super) async fn publish(
+    tx: &Transaction<'_>,
+    repo: &Repo,
+    v: Version<'_>,
+) -> Result<Value, Failure> {
     text_ok(v.text).map_err(Rejected)?;
     let (oid, branch) = repo
         .commit(&uid(tx).await?, v.base, v.path, v.text, v.kind, v.second)

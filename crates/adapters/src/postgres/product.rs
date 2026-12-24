@@ -38,7 +38,8 @@ pub(super) async fn status(tx: &Transaction<'_>, project: &str) -> Result<Value,
         .iter()
         .map(|r| r.get(0))
         .collect();
-    Ok(json!({"plans":plans,"reports":reports}))
+    let batches = super::development::status(tx, project).await?;
+    Ok(json!({"plans":plans,"reports":reports,"batches":batches}))
 }
 
 pub(super) async fn linked(tx: &Transaction<'_>, plan: &str) -> Result<Value, Failure> {
@@ -178,8 +179,25 @@ fn result(
     Ok(json!({"passed":tests.iter().all(|t|t["passed"]==true),"tests":tests}))
 }
 
+pub(super) async fn test_candidate(
+    recipe: Recipe,
+    source: &str,
+    stop: tokio::sync::watch::Receiver<()>,
+) -> Result<Value, Failure> {
+    let inputs: Vec<_> = suite(recipe).into_iter().map(|c| c.1).collect();
+    let input = json!({"entry":recipe.entry(),"source":source,"inputs":inputs}).to_string();
+    let start = std::time::Instant::now();
+    let mut report = result(recipe, sandbox::product(&input, stop).await, false)?;
+    report["elapsed_ms"] = json!(start.elapsed().as_millis() as u64);
+    report["recipe"] = json!(recipe);
+    report["suite"] = json!(SUITE);
+    report["sha256"] = json!(sha256(source.as_bytes()));
+    Ok(report)
+}
+
 async fn plan_state(tx: &Transaction<'_>, b: &Build) -> Result<Option<i32>, Failure> {
     let Some(link) = &b.plan else { return Ok(None) };
+    super::development::unlocked(tx, &link.plan_id).await?;
     Ok(Some(
         tx.query_opt(
             "SELECT reworks FROM work_plan p WHERE project_id=$1 AND id=$2 AND revision=$3
@@ -224,6 +242,33 @@ async fn record(
     report: Value,
 ) -> Result<Value, Failure> {
     let reworks = plan_state(tx, b).await?;
+    let data = insert_report(tx, b, reworks, report).await?;
+    if let Some(link) = &b.plan {
+        tx.execute(
+            "UPDATE work_plan SET revision=revision+1 WHERE id=$1",
+            &[&link.plan_id],
+        )
+        .await?;
+    }
+    tx.execute(
+        "INSERT INTO receipt VALUES ($1,$2,$3,now())",
+        &[&id, &hash, &data],
+    )
+    .await?;
+    tx.query_one(
+        "SELECT append_event('build.checked',$1)",
+        &[&json!({"request_id":id,"result":data})],
+    )
+    .await?;
+    Ok(data)
+}
+
+pub(super) async fn insert_report(
+    tx: &Transaction<'_>,
+    b: &Build,
+    reworks: Option<i32>,
+    report: Value,
+) -> Result<Value, Failure> {
     let plan = b.plan.as_ref().map(|p| p.plan_id.as_str());
     let row = tx
         .query_one(
@@ -242,23 +287,6 @@ async fn record(
     let mut data = report;
     data["report_id"] = json!(row.get::<_, &str>(0));
     data["at"] = json!(row.get::<_, &str>(1));
-    if let Some(link) = &b.plan {
-        tx.execute(
-            "UPDATE work_plan SET revision=revision+1 WHERE id=$1",
-            &[&link.plan_id],
-        )
-        .await?;
-    }
-    tx.execute(
-        "INSERT INTO receipt VALUES ($1,$2,$3,now())",
-        &[&id, &hash, &data],
-    )
-    .await?;
-    tx.query_one(
-        "SELECT append_event('build.checked',$1)",
-        &[&json!({"request_id":id,"result":data})],
-    )
-    .await?;
     Ok(data)
 }
 

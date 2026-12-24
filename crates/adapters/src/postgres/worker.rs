@@ -78,7 +78,7 @@ impl RunStore for Store {
         let row = tx.query_opt(
             "SELECT r.id,r.prompt,r.max_output_tokens,
              NOT EXISTS(SELECT FROM blocked_collab_run b WHERE b.run_id=r.id)
-             AND governance_allowed(r.id) AND p.archived_at IS NULL AND m.disabled_at IS NULL AND u.status='held'
+             AND dev_allowed(r.id) AND governance_allowed(r.id) AND p.archived_at IS NULL AND m.disabled_at IS NULL AND u.status='held'
              AND EXISTS(SELECT FROM live_session s WHERE s.id=r.session_id AND s.project_id=r.project_id
                AND route_allowed(s.id,s.profile_id,r.profile_id,(SELECT revision FROM routing_decision WHERE run_id=r.id))) AS valid,
              r.project_id,r.session_id,r.profile_id,r.input_snapshot,u.reserved,m.kind,m.limits_json,
@@ -89,7 +89,7 @@ impl RunStore for Store {
              JOIN usage u ON u.run_id=r.id
              JOIN session owner ON owner.id=r.session_id
              LEFT JOIN work_attempt a ON a.run_id=r.id
-             LEFT JOIN operations_current op ON op.project_id=r.project_id AND a.run_id IS NOT NULL
+             LEFT JOIN operations_current op ON op.project_id=r.project_id AND (a.run_id IS NOT NULL OR EXISTS(SELECT FROM dev_job j WHERE j.run_id=r.id))
              WHERE r.state='queued' AND NOT EXISTS(SELECT FROM held_run h WHERE h.run_id=r.id)
              AND c.paused=0 AND op.suspended IS NOT TRUE AND (NOT $1 OR r.profile_id='mock')
              AND NOT EXISTS(SELECT 1 FROM tool_pending)
@@ -106,7 +106,9 @@ impl RunStore for Store {
                 self.changed.send_replace(());
             }
             drop(client);
-            self.research_idle().await?;
+            if !self.development_idle().await? {
+                self.research_idle().await?;
+            }
             return Ok(None);
         };
         let job = Job {

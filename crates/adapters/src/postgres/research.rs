@@ -37,7 +37,7 @@ pub(super) async fn discover(tx: &Transaction<'_>) -> Result<bool, Error> {
            AND status='settled' AND input_tokens IS NOT NULL AND output_tokens IS NOT NULL) AND NOT EXISTS(SELECT FROM work_attempt WHERE run_id=r.id)
          AND NOT EXISTS(SELECT FROM collab_turn WHERE run_id=r.id)
          AND NOT EXISTS(SELECT FROM experiment_log lab WHERE lab.run_id=r.id)
-         AND NOT EXISTS(SELECT FROM ws_edit WHERE run_id=r.id)
+         AND NOT EXISTS(SELECT FROM code_run WHERE run_id=r.id)
          AND NOT EXISTS(SELECT FROM run_context WHERE run_id=r.id AND policy->>'agent' IS NOT NULL)
         ORDER BY p.seq",
             &[],
@@ -224,7 +224,10 @@ fn results(output: Result<String, &'static str>, size: usize) -> Result<Vec<Valu
 }
 
 impl Store {
-    async fn research_slot_available(&self, tx: &Transaction<'_>) -> Result<bool, Error> {
+    pub(super) async fn research_slot_available(
+        &self,
+        tx: &Transaction<'_>,
+    ) -> Result<bool, Error> {
         Ok(!self.paused()
             && !self.mismatch
             && budget::Limits::get(tx)

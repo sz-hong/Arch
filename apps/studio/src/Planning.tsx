@@ -50,6 +50,7 @@ const states: Record<string, string> = {
   cancelling: "取消中",
 }
 const errors: Record<string, string> = {
+  development_active: "請先在開發工作區完成或取消工程交付。",
   review_unavailable: "審查人員無法執行或有未結監察風險，請人工檢查。",
   restricted_scope: "可能含敏感內容，請先確認可分享範圍。",
   risk_review: "交付標示風險，請人工複核。",
@@ -125,6 +126,7 @@ type NodeData = {
 }
 type Graph = { team_review?: boolean; goal: string; template: string; nodes: NodeData[] }
 type Plan = Graph & {
+  developing?: boolean
   briefing?: Briefing
   checks?: { recipe: string; oid: string; report_id: string; current: boolean; passed: boolean }[]
   id: string
@@ -421,7 +423,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
         const fresh = await call<Plan>("plan.get", ref)
         if (!alive) return
         update(fresh)
-        if (fresh.state === "active") timer = window.setTimeout(refresh, 1100)
+        if (fresh.state === "active" || fresh.developing) timer = window.setTimeout(refresh, 1100)
       } catch {
         if (alive) report("無法同步進度，請重新整理。")
       }
@@ -840,7 +842,10 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
                       </button>
                     )}
                     {["blocked", "approval", "review", "verified"].includes(node.state ?? "") && (
-                      <button disabled={busy || submitted || plan.reworks >= 2} onClick={() => ask("rework")}>
+                      <button
+                        disabled={busy || submitted || plan.developing || plan.reworks >= 2}
+                        onClick={() => ask("rework")}
+                      >
                         <Undo2 />
                         退回重做
                       </button>
@@ -866,15 +871,17 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
                   {terminal ? "結案紀錄" : !c.current ? "須重測" : c.passed ? "通過" : "未通過"}　
                 </span>
               ))}
-              {blockedByBuild && !terminal
-                ? "請至開發工作區連結此計畫並重測。"
-                : blocked && !terminal
-                  ? blocked
-                  : paid === 0
-                    ? "全程 Mock 模擬，僅核對流程與輸出完整性。"
-                    : delegated.length
-                      ? "已標記 " + delegated.length + " 項首輪預授權工作。條件不符時改由 Owner 核准。"
-                      : paid + " 項工作須逐次核准費用或外送。Mock 僅模擬流程。"}
+              {plan?.developing
+                ? "工程交付尚未完成，請到開發工作區查看。"
+                : blockedByBuild && !terminal
+                  ? "請至開發工作區連結此計畫並重測。"
+                  : blocked && !terminal
+                    ? blocked
+                    : paid === 0
+                      ? "全程 Mock 模擬，僅核對流程與輸出完整性。"
+                      : delegated.length
+                        ? "已標記 " + delegated.length + " 項首輪預授權工作。條件不符時改由 Owner 核准。"
+                        : paid + " 項工作須逐次核准費用或外送。Mock 僅模擬流程。"}
             </small>
             {!confirm && (
               <div className="planActions">
@@ -890,12 +897,12 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
                 ) : (
                   !terminal && (
                     <>
-                      <button disabled={busy} onClick={() => ask("cancel")}>
+                      <button disabled={busy || plan?.developing} onClick={() => ask("cancel")}>
                         取消計畫
                       </button>
                       {plan?.state === "review" && (
                         <button
-                          disabled={busy || blockedByBuild}
+                          disabled={busy || plan.developing || blockedByBuild}
                           className="primary"
                           onClick={() => ask("accept")}
                         >

@@ -47,7 +47,7 @@ FROM operations_current p CROSS JOIN LATERAL (
     SELECT coalesce(sum(u.actual),0) AS spent,
            coalesce(sum(u.reserved) FILTER(WHERE u.status IN ('held','pending')),0) AS held,
            count(*) FILTER(WHERE u.status='pending') AS pending
-    FROM work_plan w JOIN work_attempt a ON a.plan_id=w.id JOIN usage u USING(run_id)
+    FROM work_plan w JOIN plan_charge a ON a.plan_id=w.id JOIN usage u USING(run_id)
     WHERE w.project_id=p.project_id
 ) bill;
 

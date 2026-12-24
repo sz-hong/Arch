@@ -100,6 +100,7 @@
 | 階段 | 範圍 | 驗證與限制 |
 | --- | --- | --- |
 | [34 跨部門交付審查](../v0.13.0/DELIVERY.md) | 主管與 QA 規則、上游版本、交接紀錄、衝突與補件、總經理彙整 | Linux Core、schema v18、合成 HTTPS 與 Chromium 測試橋接。預設關閉，規則無法判斷事實真偽 |
+| [35 工程交付](../v0.13.0/DEVELOPMENT.md) | 工程分工、整批預留、獨立分支、隔離測試、限次修復與 Owner 驗收 | schema v19、合成 HTTPS 與 Chromium 測試橋接。限登入、Todo 兩個 Python 原型 |
 
 ## 外部整合順序提案
 

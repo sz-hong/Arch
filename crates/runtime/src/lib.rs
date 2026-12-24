@@ -115,6 +115,18 @@ pub enum Operation {
     Evidence { seq: i64 },
     #[serde(rename = "oversight.change")]
     Intervene(oversight::Directive),
+    #[serde(rename = "build.propose")]
+    ProposeDevelopment(product::Development),
+    #[serde(rename = "build.launch")]
+    LaunchDevelopment {
+        request: product::Development,
+        approval: String,
+    },
+    #[serde(rename = "build.cancel")]
+    CancelDevelopment {
+        project_id: String,
+        batch_id: String,
+    },
     #[serde(rename = "build.check")]
     CheckProduct(product::Build),
     #[serde(rename = "build.preview")]
@@ -515,6 +527,8 @@ impl Operation {
             Self::ReviewResearch(_) => Some("research.changed"),
             Self::UseAsset(_) => Some("research.used"),
             Self::Intervene(_) => Some("oversight.changed"),
+            Self::LaunchDevelopment { .. } => Some("build.launched"),
+            Self::CancelDevelopment { .. } => Some("build.cancelled"),
             Self::CheckProduct(_) => Some("build.checked"),
             Self::SaveFile(_) => Some("workspace.saved"),
             Self::StartEdit { .. } => Some("workspace.started"),

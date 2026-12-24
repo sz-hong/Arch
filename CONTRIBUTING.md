@@ -426,3 +426,19 @@ python3 -B scripts/check_organization_upgrade.py /path/to/stage33/arch-core --st
 ```
 
 測試涵蓋預覽授權、五部門交接、指標衝突、引用版本、重試、績效隔離、監察與重啟。詳見[交付手冊](docs/v0.13.0/DELIVERY.md)。
+
+## Stage 35　工程交付
+
+沿用單項建置的 Linux x86_64 測試環境。使用暫存 PostgreSQL、受管 Git、隔離 Python、合成 HTTPS 和 Chromium 測試橋接。設定 ARCH_DEVELOPMENT_SHOTS 指向既有目錄可保存分工及整合畫面。最後一項須提供可信任的 Stage 34 Core。
+
+```sh
+cargo build --locked -p arch-core
+pnpm build
+python3 -B scripts/check_development.py --studio
+python3 -B scripts/check_gateway.py --development
+python3 -B scripts/check_product.py
+python3 -B scripts/check_product_studio.py
+python3 -B scripts/check_organization_upgrade.py /path/to/stage34/arch-core --stage34
+```
+
+核對預算不足時整批撤回、跨專案拒絕、QA 凍結、版本失效、取消、重啟、付費修復只重送未通過的目標、成果預覽及驗收。測試流程與限制見[工程交付手冊](docs/v0.13.0/DEVELOPMENT.md)。

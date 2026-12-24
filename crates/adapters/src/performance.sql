@@ -73,7 +73,7 @@ LEFT JOIN team_verdict tv ON tv.run_id=r.id AND tv.outcome='pass'
 LEFT JOIN work_attempt w ON w.run_id=r.id LEFT JOIN work_node n USING(plan_id,key)
 LEFT JOIN work_plan wp ON wp.id=w.plan_id
 LEFT JOIN collab_turn t ON t.run_id=r.id LEFT JOIN collab_room room ON room.id=t.room_id
-LEFT JOIN ws_edit edit ON edit.run_id=r.id
+LEFT JOIN code_run edit ON edit.run_id=r.id
 LEFT JOIN performance_referral f ON f.run_id=r.id
 LEFT JOIN LATERAL (SELECT revision,verdict,causes,reason FROM performance_review
     WHERE run_id=r.id ORDER BY revision DESC LIMIT 1) v ON true

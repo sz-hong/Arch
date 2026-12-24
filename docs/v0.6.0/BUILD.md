@@ -1,5 +1,7 @@
 # Stage 22 受控建置、測試與互動預覽
 
+> 本頁說明單項手動流程。另可選擇 [Stage 35 工程交付](../v0.13.0/DEVELOPMENT.md)，一次核准整批分工和通過後自動整合。
+
 [工作區](WORKSPACE.md) · [五角色分工](../v0.5.0/PLANNING.md) · [測試步驟](../../CONTRIBUTING.md) · [安全邊界](../../SECURITY.md)
 
 **升級前請先停妥 Core，完整備份 PostgreSQL 及 Arch 資料目錄內的 studio 目錄。** Stage 22 啟動交易將 schema v1 至 v5 升至 v6。目前版本請參照 [Stage 23 升級說明](../v0.7.0/OVERSIGHT.md)。舊版不會檢查建置證據，因此會拒絕 v6。要回退須還原升級前的備份。

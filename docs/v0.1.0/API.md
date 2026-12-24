@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 35](../v0.13.0/DEVELOPMENT.md) 新增 build.propose、build.launch、build.cancel。workspace.status 的 products.batches 列出工程交付。plan.get 的 developing 表示該計畫目前鎖定。
+
 > [Stage 34](../v0.13.0/DELIVERY.md) plan.preview 和 plan.create 的目標物件可傳 team_review 布林值，預設關閉。plan.get 回傳總經理彙整、逐次審查與交接紀錄。
 
 > [Stage 33](../v0.12.0/GOVERNANCE.md) 新增本機 Owner 方法 governance.get、governance.set。計畫目標可明確傳入 public_goal，預設關閉。計畫預覽與 run.get 提供授權證據。

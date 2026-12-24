@@ -39,7 +39,7 @@ ORDER BY project_id,department_id,revision DESC;
 CREATE OR REPLACE VIEW governance_cost AS
 SELECT a.project_id,a.department_id,coalesce(sum(u.actual),0) AS spent,
     coalesce(sum(u.reserved) FILTER(WHERE u.status IN ('held','pending')),0) AS held
-FROM work_attempt w JOIN run r ON w.run_id=r.id JOIN usage u USING(run_id)
+FROM plan_charge w JOIN run r ON w.run_id=r.id JOIN usage u USING(run_id)
 JOIN assignment a ON a.session_id=r.session_id GROUP BY a.project_id,a.department_id;
 
 CREATE OR REPLACE VIEW governance_active AS
@@ -62,6 +62,16 @@ WHERE n.project_id=g.project_id AND n.session_id=g.session_id AND cardinality(n.
     AND NOT EXISTS(SELECT FROM oversight_open o JOIN oversight_feed e USING(seq)
         WHERE e.project_id=g.project_id AND e.risk IN ('cost','anomaly','authority','interference','emergency'));
 GRANT SELECT ON governance_current,governance_cost,governance_active,governance_ready TO arch_app;
+
+CREATE OR REPLACE FUNCTION dev_allowed(rid text) RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT NOT EXISTS(SELECT FROM dev_job WHERE run_id=rid)
+      OR EXISTS(SELECT FROM dev_job j JOIN dev_batch b ON b.id=j.batch_id
+         JOIN dev_valid v ON v.id=b.id JOIN operations_current o ON o.project_id=b.project_id
+         WHERE j.run_id=rid AND b.state='running' AND NOT o.suspended
+         AND NOT EXISTS(SELECT FROM run r JOIN usage u ON u.run_id=r.id
+            WHERE r.project_id=b.project_id AND u.status='pending'));
+$$;
+GRANT EXECUTE ON FUNCTION dev_allowed(text) TO arch_app;
 
 CREATE OR REPLACE FUNCTION governance_allowed(rid text) RETURNS boolean LANGUAGE sql STABLE AS $$
     SELECT NOT EXISTS(SELECT FROM governance_dispatch WHERE run_id=rid)
