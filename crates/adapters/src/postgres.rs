@@ -12,6 +12,7 @@ mod context;
 mod embedding;
 mod experiment;
 mod git;
+mod governance;
 mod learning;
 mod management;
 mod mcp;
@@ -115,7 +116,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=16) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=17) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -207,6 +208,9 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("routing.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("governance.sql"))
             .await
             .map_err(io::Error::other)?;
         let vector_enabled = embedding::initialize(&tx).await.map_err(io::Error::other)?;
@@ -332,6 +336,10 @@ impl Store {
                     room_id,
                 } => collaboration::get(&tx, &project_id, &room_id).await?,
                 Operation::QuoteTurn(request) => collaboration::quote(&tx, &request).await?,
+                Operation::Governance {
+                    project_id,
+                    session_id,
+                } => governance::get(&tx, &project_id, &session_id).await?,
                 Operation::Routing {
                     project_id,
                     session_id,
@@ -612,6 +620,7 @@ impl Store {
                 case_id,
                 reason,
             } => collaboration::resolve(&tx, &project_id, &case_id, &reason).await?,
+            Operation::SetGovernance(d) => governance::set(&tx, d).await?,
             Operation::SetRouting(d) => routing::set(&tx, d).await?,
             Operation::SetGoal(d) => management::goal(&tx, d).await?,
             Operation::SetStrategy(d) => management::strategy(&tx, d).await?,

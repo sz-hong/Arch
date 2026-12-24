@@ -52,6 +52,8 @@ class Provider(http.server.BaseHTTPRequestHandler):
 
         def emit(choices, **extra):
             reported = "sample-v4" if "--experiment" in sys.argv and name.startswith("工作指引") and "切換版本" in name else "sample-v3"
+            if "--governance" in sys.argv and "版本異動" in name:
+                reported = "sample-v4"
             if body["model"] == "alternate":
                 reported = "sample-v3" if "--same-report" in sys.argv else "alternate-v2"
             chunk = json.dumps(dict(choices=choices, model=reported, **extra), ensure_ascii=False)
@@ -95,6 +97,8 @@ class Provider(http.server.BaseHTTPRequestHandler):
         emit([dict(delta={}, finish_reason="length" if name == "length" else "stop")])
         if name != "unknown":
             inputs = 9000 if name == "overrun" else 17
+            if "--governance" in sys.argv and "高用量" in name:
+                inputs = 7000
             if "--autonomy" in sys.argv and name.startswith("高成本測試"):
                 inputs = 5500
             emit([], usage=dict(prompt_tokens=inputs, completion_tokens=2, total_tokens=inputs+2))
@@ -358,6 +362,10 @@ def exercise():
         endpoint = f"https://127.0.0.1:{server.server_port}/v1/chat/completions"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
+            if "--governance" in sys.argv:
+                import check_governance
+                check(home, lambda *args: check_governance.remote(*args, endpoint, bind, received, connect_studio))
+                return
             if "--routing" in sys.argv:
                 import check_routing
                 check(home, lambda *args: check_routing.remote(*args, endpoint, bind, received, connect_studio))

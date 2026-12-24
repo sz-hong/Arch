@@ -19,6 +19,7 @@ import {
 import { bytes, call, money, type Profile, type Control, type Page, type Project } from "./client"
 import "./planning.css"
 import type { Decision } from "./Routing"
+const Governance = lazy(() => import("./Governance"))
 const Routing = lazy(() => import("./Routing"))
 const Evidence = lazy(() => import("./Routing").then((m) => ({ default: m.Evidence })))
 
@@ -46,6 +47,9 @@ const states: Record<string, string> = {
   cancelling: "取消中",
 }
 const errors: Record<string, string> = {
+  department_budget: "超過部門上限，請檢查部門預算。",
+  auto_limit: "超出自主派送單次上限，請逐次核准。",
+  delegation_review: "授權失效或監察要求複核，請檢查監察紀錄。",
   route_unavailable: "沒有符合條件的模型，請重新檢查派送內容。",
   invalid_request: "請檢查目標或退回理由的長度。",
   sensitive_input: "請移除疑似機密或金鑰的文字。",
@@ -67,6 +71,7 @@ const errors: Record<string, string> = {
   organization_denied: "無法配置所需人員或模型。",
 }
 type Attempt = {
+  delegated?: boolean
   model?: string
   run_id: string
   name: string
@@ -96,6 +101,13 @@ type NodeData = {
   digest?: string
   reason?: string
   feedback?: string
+  cleared?: boolean
+  delegation?: {
+    revision: number
+    limit: number
+    period: string
+    profiles: { profile_id: string; model: string; origin: string; kind: string }[]
+  }
   routing?: string
   disabled?: boolean
   allocation?: { load: number; busy: boolean; decided: number; passed: number }
@@ -108,7 +120,7 @@ type Plan = Graph & {
   state: string
   reworks: number
 }
-type Preview = Graph & { preview_hash: string }
+type Preview = Graph & { preview_hash: string; public_goal?: boolean }
 type Summary = { plan_id: string; goal: string }
 type Quote = {
   route?: Decision
@@ -267,6 +279,7 @@ function Results({ node }: { node: NodeData }) {
           <details key={a.run_id} open={index === 0}>
             <summary>
               第 {a.attempt} 次 · {a.name} · {a.model} · {states[a.state]}
+              {a.delegated && " · 自主派送"}
             </summary>
             <small>
               任務 {a.run_id.slice(0, 8)}　
@@ -296,6 +309,8 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
   const [current, setCurrent] = useState("")
   const [plan, update] = useState<Plan>()
   const [draft, preview] = useState<Preview>()
+  const [publicGoal, declarePublic] = useState(false)
+  const [governing, govern] = useState(false)
   const [goal, write] = useState("")
   const [selected, pick] = useState("market")
   const [busy, lock] = useState(false)
@@ -313,6 +328,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
   const terminal = plan?.state === "accepted" || plan?.state === "cancelled"
   const submitted = plan?.nodes.some((n) => n.state === "submitted")
   const paid = graph?.nodes.filter((n) => n.profile_id !== "mock").length ?? 0
+  const delegated = graph?.nodes.filter((n) => n.delegation || n.cleared) ?? []
   const attempts = plan?.nodes.flatMap((n) => n.attempts ?? []) ?? []
   const sum = attempts.reduce((a, b) => a + (b.actual ?? 0), 0)
   const finished = plan?.nodes.filter((n) => n.state === "verified").length ?? 0
@@ -320,6 +336,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
   function clear() {
     ask(undefined)
     edit(false)
+    govern(false)
     setQuote(undefined)
     explain("")
     swap(false)
@@ -327,6 +344,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
   }
   function open(id: string) {
     clear()
+    declarePublic(false)
     setCurrent(id)
     update(undefined)
     preview(undefined)
@@ -394,7 +412,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
     if (!draft) return
     void work(async () => {
       const result = await call<{ plan_id: string }>("plan.create", {
-        request: { project_id, goal: draft.goal },
+        request: { project_id, goal: draft.goal, public_goal: !!draft.public_goal },
         preview_hash: draft.preview_hash,
       })
       setHistory((old) => [{ plan_id: result.plan_id, goal: draft.goal }, ...old])
@@ -531,7 +549,13 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
             onSubmit={(e) => {
               e.preventDefault()
               void work(async () =>
-                preview(await call<Preview>("plan.preview", { project_id, goal: goal.trim() })),
+                preview(
+                  await call<Preview>("plan.preview", {
+                    project_id,
+                    goal: goal.trim(),
+                    public_goal: publicGoal,
+                  }),
+                ),
               )
             }}
           >
@@ -544,8 +568,20 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
               placeholder="例如，為小型電商設計訂閱費用試算器，包含年繳方案。"
               rows={5}
               value={goal}
-              onChange={(e) => write(e.target.value)}
+              onChange={(e) => {
+                write(e.target.value)
+                declarePublic(false)
+              }}
             />
+            <label className="planCheck govPublic">
+              <input
+                type="checkbox"
+                checked={publicGoal}
+                disabled={busy || !goal.trim()}
+                onChange={(e) => declarePublic(e.target.checked)}
+              />
+              目標可公開，允許已授權的市場與研發員工自動外送首輪工作
+            </label>
             <div className="planActions">
               <small>{bytes(goal)} / 1024 bytes</small>
               <button
@@ -585,6 +621,35 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
               </>
             )}
           </div>
+          {draft?.public_goal && (
+            <div className="govPreview">
+              <strong>
+                {delegated.length
+                  ? "確認啟動後，以下工作可直接付費外送"
+                  : "沒有符合預授權條件的工作，遠端派送仍須逐次核准"}
+              </strong>
+              {delegated.map((n) => (
+                <div key={n.key}>
+                  {n.department} · {n.name} · 單次上限 {money(n.delegation!.limit)} · {n.delegation!.period}{" "}
+                  UTC
+                  <small>
+                    {n
+                      .delegation!.profiles.map(
+                        (p) =>
+                          p.model +
+                          " · " +
+                          (p.kind === "responses" ? "Responses" : "Chat") +
+                          " · " +
+                          p.origin +
+                          " · " +
+                          p.profile_id.slice(0, 8),
+                      )
+                      .join(" ／ ")}
+                  </small>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="planMain">
             <Diagram
               graph={graph}
@@ -635,10 +700,44 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
                   </dd>
                 </dl>
                 {node.feedback && <p>退回理由　{node.feedback}</p>}
-                {node.reason && <p role="alert">工作受阻　{node.reason}</p>}
+                {node.reason && (
+                  <p role="alert">
+                    {node.state === "approval" ? "待核准" : "工作受阻"}　{errors[node.reason] ?? node.reason}
+                  </p>
+                )}
+                {plan && node.session_id && !project.archived && !confirm && (
+                  <>
+                    <button
+                      disabled={busy}
+                      aria-expanded={governing}
+                      onClick={() => {
+                        edit(false)
+                        govern(!governing)
+                      }}
+                    >
+                      {governing ? "收合部門預算" : "部門預算與授權"}
+                    </button>
+                    {governing && (
+                      <Suspense fallback="讀取部門預算…">
+                        <Governance
+                          key={node.session_id}
+                          project_id={project_id}
+                          session_id={node.session_id}
+                        />
+                      </Suspense>
+                    )}
+                  </>
+                )}
                 {plan && node.session_id && !node.profile_id.startsWith("mock") && !confirm && (
                   <>
-                    <button disabled={busy} aria-expanded={editing} onClick={() => edit(!editing)}>
+                    <button
+                      disabled={busy}
+                      aria-expanded={editing}
+                      onClick={() => {
+                        govern(false)
+                        edit(!editing)
+                      }}
+                    >
                       {editing ? "收合模型路由" : "模型路由"}
                     </button>
                     {editing && (
@@ -711,7 +810,9 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
                   ? blocked
                   : paid === 0
                     ? "全程 Mock 模擬，僅核對流程與輸出完整性。"
-                    : paid + " 項工作須逐次核准費用或外送。Mock 僅模擬流程。"}
+                    : delegated.length
+                      ? "已標記 " + delegated.length + " 項首輪預授權工作。條件不符時改由 Owner 核准。"
+                      : paid + " 項工作須逐次核准費用或外送。Mock 僅模擬流程。"}
             </small>
             {!confirm && (
               <div className="planActions">
@@ -721,7 +822,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
                       修改目標
                     </button>
                     <button disabled={busy} className="primary" onClick={create}>
-                      確認分工並啟動
+                      {delegated.length ? "確認分工並授權外送" : "確認分工並啟動"}
                     </button>
                   </>
                 ) : (

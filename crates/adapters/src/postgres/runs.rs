@@ -221,6 +221,11 @@ pub(super) async fn get(tx: &Transaction<'_>, project: &str, rid: &str) -> Resul
     let row = tx.query_opt(
         "SELECT jsonb_build_object('state',state,'run_id',id,'error_code',error_code,
          'agent_steps',coalesce((SELECT jsonb_agg(info ORDER BY step) FROM agent_history WHERE run_id=r.id),'[]'::jsonb),
+         'delegation',(SELECT jsonb_build_object('revision',g.revision,'limit',g.auto_limit,'cap',g.cap,
+              'period',g.period,'reason',g.reason,'preview_hash',c.preview_hash,'approval',d.approval)
+              FROM governance_dispatch d JOIN governance_policy g USING(revision)
+              JOIN work_attempt w USING(run_id) JOIN governance_clearance c USING(plan_id,key,revision)
+              WHERE d.run_id=r.id),
          'routing',(SELECT d.evidence || jsonb_build_object('reason',p.reason)
              FROM routing_decision d JOIN routing_policy p USING(revision) WHERE d.run_id=r.id),
          'context',(SELECT manifest FROM run_context WHERE run_id=r.id),

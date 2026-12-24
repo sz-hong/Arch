@@ -1,0 +1,53 @@
+.governance,
+.govMandate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  line-height: 1.6;
+}
+.governance {
+  margin: 14px 0 22px;
+}
+.governance header,
+.governance label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.governance input:not([type="checkbox"]) {
+  width: min(190px, 100%);
+}
+.govBalance {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(98px, 1fr));
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.govBalance div,
+.govMandate {
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px;
+}
+.govBalance small {
+  display: block;
+}
+.govBalance div:last-child,
+.governance [role="status"] {
+  color: var(--mint);
+}
+.governance progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--violet);
+}
+.govMandate .planCheck {
+  justify-content: flex-start;
+  margin: 0;
+}
+.govMandate .planCheck input {
+  accent-color: var(--violet);
+}

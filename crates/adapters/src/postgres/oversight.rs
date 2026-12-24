@@ -49,7 +49,7 @@ pub(super) async fn feed(tx: &Transaction<'_>, q: Feed) -> Result<Value, Failure
          WHEN 'gm' THEN f.role='gm' OR f.gm_id IS NOT NULL
          WHEN 'active' THEN f.kind='run.queued' AND f.state IN ('queued','running','cancelling')
          WHEN 'controls' THEN f.kind LIKE 'oversight.%' OR f.kind IN ('system.paused','system.resumed')
-         WHEN 'cost' THEN f.kind LIKE 'usage.%' OR f.kind IN ('limits.changed','budget.rejected','run.provider','run.model_observed') OR f.risk='pending'
+         WHEN 'cost' THEN f.kind LIKE 'usage.%' OR f.kind IN ('limits.changed','budget.rejected','run.provider','run.model_observed') OR f.kind LIKE 'governance.%' OR f.risk='pending'
          WHEN 'build' THEN f.kind LIKE 'workspace.%' OR f.kind='build.checked'
          ELSE true END ORDER BY f.seq DESC LIMIT 31",
         &[&q.before_seq,&q.project_id,&q.agent_id,&q.department_id,&q.profile_id,&scope]).await?;

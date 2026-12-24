@@ -396,3 +396,18 @@ python3 -B scripts/check_organization_upgrade.py /path/to/stage31/arch-core --st
 ```
 
 最後一項使用可信任的 Stage 31 執行檔。指定 ARCH_ROUTING_SHOTS 目錄可保存畫面。涵蓋版本過期、總經理凍結、專案預算、兩種協議、憑證失敗、重新報價、升級、費用釋放及履歷排序。詳見[手冊](docs/v0.12.0/ROUTING.md)。
+
+## Stage 33　自主派送與成本治理
+
+沿用 Stage 32 的 Linux 測試環境與隔離合成資料，另可設定 ARCH_GOVERNANCE_SHOTS 保存預算與預覽畫面。
+
+```sh
+cargo build --locked -p arch-core
+pnpm build
+python3 -B scripts/check_gateway.py --governance --studio
+python3 -B scripts/check_gateway.py --routing
+python3 -B scripts/check_planning_studio.py
+python3 -B scripts/check_organization_upgrade.py /path/to/stage32/arch-core --stage32
+```
+
+最後一項使用可信任的 Stage 32 Core，核對既有派任、舊版建立計畫收據、預設關閉及降版保護。測試包含預算與版本拒絕、預留釋放、首輪限制、供應商回報異動、八成警示、監察攔截及重啟。詳見[操作手冊](docs/v0.12.0/GOVERNANCE.md)。

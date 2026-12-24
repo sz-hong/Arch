@@ -65,9 +65,19 @@ pub(super) async fn preview(tx: &Transaction<'_>, goal: &Goal) -> Result<Value, 
         {
             node["allocation"] = r.get("allocation");
         }
+        if goal.public_goal
+            && step.needs.is_empty()
+            && arch_runtime::governance::low_risk(&goal.goal, step.key)
+            && let Some(session) = field(3)
+        {
+            node["delegation"] = super::governance::preview(tx, session).await?;
+        }
         nodes.push(node);
     }
     let mut result = json!({"project_id":project,"goal":goal.goal,"template":kind,"org_revision":revision,"nodes":nodes});
+    if goal.public_goal {
+        result["public_goal"] = json!(true);
+    }
     result["preview_hash"] = json!(sha256(result.to_string().as_bytes()));
     Ok(result)
 }
@@ -147,6 +157,13 @@ pub(super) async fn create(tx: &Transaction<'_>, goal: Goal, hash: &str) -> Resu
             .collect();
         tx.execute("INSERT INTO work_node(plan_id,project_id,key,position,title,brief,needs,session_id,lead_id)
             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",&[&plan,&project,&text("key"),&(i as i32),&text("title"),&text("brief"),&needs,&session,&lead]).await?;
+        if let Some(revision) = node["delegation"]["revision"].as_i64() {
+            tx.execute(
+                "INSERT INTO governance_clearance VALUES($1,$2,$3,$4)",
+                &[&plan, &text("key"), &revision, &hash],
+            )
+            .await?;
+        }
         tx.query_one(
             "SELECT plan_event('plan.delegated',$1)",
             &[&json!({"plan_id":plan,"project_id":project,
@@ -186,7 +203,9 @@ pub(super) async fn get(tx: &Transaction<'_>, id: &Reference) -> Result<Value, F
     let rows=tx.query("SELECT to_jsonb(n)||jsonb_build_object('department',d.name,'name',e.name,'lead',l.name,
          'profile_id',x.profile_id,'disabled',m.disabled_at IS NOT NULL AND NOT EXISTS(SELECT FROM routing_pool z WHERE z.session_id=x.session_id),'model',m.model,
          'routing',coalesce((SELECT mode FROM routing_current z WHERE z.session_id=x.session_id),'fixed'),
+         'cleared',EXISTS(SELECT FROM governance_clearance c WHERE c.plan_id=n.plan_id AND c.key=n.key),
          'attempts',coalesce((SELECT jsonb_agg(jsonb_build_object('run_id',r.id,'state',r.state,
+            'delegated',EXISTS(SELECT FROM governance_dispatch d WHERE d.run_id=r.id),
             'session_id',r.session_id,'attempt',a.attempt,'usage',u.status,'actual',u.actual,'reserved',u.reserved,
             'profile_id',r.profile_id,'model',(SELECT model FROM profile WHERE id=r.profile_id),'error',r.error_code,'name',author.name,'output',left(r.output,4096),'truncated',length(r.output)>4096)
              ORDER BY a.attempt) FROM work_attempt a JOIN run r ON r.id=a.run_id JOIN usage u ON u.run_id=r.id
@@ -458,9 +477,76 @@ async fn transition(
     Ok(())
 }
 
+// Run exactly once at readiness. A refusal falls back to explicit review.
+// Never retain a partial reservation or a decision without its run.
+async fn delegated(
+    tx: &Transaction<'_>,
+    project: &str,
+    plan: &str,
+    key: &str,
+    mismatch: bool,
+) -> Result<(), Error> {
+    tx.batch_execute("SAVEPOINT auto_job").await?;
+    let attempt: Result<_, Failure> = async {
+        if mismatch || budget::overrun(tx).await? {
+            return Err(Rejected("reconciliation_required"));
+        }
+        let grant = tx
+            .query_opt(
+                "SELECT g.revision,g.route_revision,g.auto_limit,p.goal FROM governance_ready g
+            JOIN work_plan p ON p.id=g.plan_id WHERE g.plan_id=$1 AND g.key=$2",
+                &[&plan, &key],
+            )
+            .await?
+            .ok_or(Rejected("delegation_review"))?;
+        if !arch_runtime::governance::low_risk(grant.get(3), key) {
+            return Err(Rejected("delegation_review"));
+        }
+        let job = prepare(tx, project, plan, key).await?;
+        if job.attempt != 1
+            || job.policy.route_revision != Some(grant.get(1))
+            || sensitive(&job.prompt)
+        {
+            return Err(Rejected("delegation_review"));
+        }
+        let (estimate, approval) = estimate_job(tx, project, plan, key, &job).await?;
+        if estimate.cost > grant.get::<_, i64>(2) {
+            return Err(Rejected("auto_limit"));
+        }
+        super::governance::admit(tx, project, &job.session, estimate.cost).await?;
+        let run = enqueue(tx, project, plan, key, job, estimate.approval.as_deref()).await?;
+        tx.execute(
+            "INSERT INTO governance_dispatch VALUES($1,$2,$3)",
+            &[&run, &grant.get::<_, i64>(0), &approval],
+        )
+        .await?;
+        Ok(run)
+    }
+    .await;
+    if attempt.is_err() {
+        tx.batch_execute("ROLLBACK TO auto_job").await?;
+    }
+    tx.batch_execute("RELEASE auto_job").await?;
+    let (run, code) = match attempt {
+        Ok(r) => (Some(r), "delegated"),
+        Err(Rejected(code)) => (None, code),
+        Err(Failure::Database) => (None, "storage_error"),
+    };
+    tx.query_one(
+        "SELECT governance_check($1,$2,$3,$4)",
+        &[&plan, &key, &run, &code],
+    )
+    .await?;
+    if run.is_some() {
+        transition(tx, plan, key, "submitted", None, None).await
+    } else {
+        transition(tx, plan, key, "approval", Some(code), None).await
+    }
+}
+
 // Called by the single durable scheduler, including after restart. Polling
 // plan.get is read-only and is never needed for the graph to progress.
-pub(super) async fn advance(tx: &Transaction<'_>) -> Result<bool, Error> {
+pub(super) async fn advance(tx: &Transaction<'_>, mismatch: bool) -> Result<bool, Error> {
     if tx
         .query_opt("SELECT 1 FROM work_plan WHERE state='active' LIMIT 1", &[])
         .await?
@@ -511,9 +597,9 @@ pub(super) async fn advance(tx: &Transaction<'_>) -> Result<bool, Error> {
             "project_id":row.get::<_,&str>(1),"revision":row.get::<_,i32>(2)})]).await?;
         changed=true;
     }
-    // Keep local work on the same queue as direct conversations. Nothing paid
-    // is submitted from this path, even after a crash or a profile change.
-    let ready=tx.query("SELECT n.plan_id,n.project_id,n.key,s.profile_id,m.disabled_at IS NOT NULL AND NOT EXISTS(SELECT FROM routing_pool z WHERE z.session_id=s.id)
+    // Paid work requires an immutable Owner clearance created with this plan.
+    let ready=tx.query("SELECT n.plan_id,n.project_id,n.key,s.profile_id,m.disabled_at IS NOT NULL AND NOT EXISTS(SELECT FROM routing_pool z WHERE z.session_id=s.id),
+        n.attempt=0 AND EXISTS(SELECT FROM governance_clearance c WHERE c.plan_id=n.plan_id AND c.key=n.key)
         FROM work_node n JOIN work_plan p ON p.id=n.plan_id JOIN live_session s ON s.id=n.session_id
         JOIN profile m ON m.id=s.profile_id CROSS JOIN company c
         JOIN operations_current op ON op.project_id=p.project_id AND NOT op.suspended
@@ -528,7 +614,11 @@ pub(super) async fn advance(tx: &Transaction<'_>) -> Result<bool, Error> {
         if row.get::<_, bool>(4) {
             transition(tx, plan, key, "blocked", Some("profile_disabled"), None).await?;
         } else if row.get::<_, &str>(3) != "mock" {
-            transition(tx, plan, key, "approval", None, None).await?;
+            if row.get::<_, bool>(5) {
+                delegated(tx, project, plan, key, mismatch).await?;
+            } else {
+                transition(tx, plan, key, "approval", None, None).await?;
+            }
         } else {
             // Failed insertions (including busy sessions) may already have
             // created a reservation. Never persist a partial attempt.
@@ -643,7 +733,7 @@ pub(super) async fn decide(
             .ok_or(STALE)?;
             let job = prepare(tx, project, plan, &node).await?;
             let (estimate, expected) = estimate_job(tx, project, plan, &node, &job).await?;
-            super::operations::admit(tx, project, estimate.cost).await?;
+            super::governance::admit(tx, project, &job.session, estimate.cost).await?;
             if expected != approval {
                 return Err(Rejected("approval_required"));
             }

@@ -11,6 +11,7 @@ const reason: Record<string, string> = {
   tier: "能力不足",
   quality: "近期品質偏低",
   budget_exceeded: "公司餘額不足",
+  department_budget: "超過部門上限",
   project_budget: "超過專案上限",
   project_suspended: "專案暫停",
   context_limit: "超出視窗",
@@ -163,7 +164,7 @@ export default function Routing({
       {data && (
         <>
           <strong>派任授權 · v{data.policy.revision}</strong>
-          <small>適用這名員工在本專案的所有計畫。外送前仍需逐次核准。</small>
+          <small>適用這名員工在本專案的所有計畫。路由改版會使自主派送授權失效。</small>
           {data.policy.reason && <small>上次變更　{data.policy.reason}</small>}
           <label>
             選擇策略

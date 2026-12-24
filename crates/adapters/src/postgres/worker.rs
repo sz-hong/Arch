@@ -65,7 +65,7 @@ impl RunStore for Store {
             self.wake.notify_one();
         }
         let inspected = !self.paused() && super::management::due(&tx).await?;
-        let changed = super::planning::advance(&tx).await? || inspected;
+        let changed = super::planning::advance(&tx, self.mismatch).await? || inspected;
         let limits = budget::Limits::get(&tx).await?;
         if limits.gate(self.pressure()).is_some() {
             tx.commit().await?;
@@ -78,7 +78,7 @@ impl RunStore for Store {
         let row = tx.query_opt(
             "SELECT r.id,r.prompt,r.max_output_tokens,
              NOT EXISTS(SELECT FROM blocked_collab_run b WHERE b.run_id=r.id)
-             AND p.archived_at IS NULL AND m.disabled_at IS NULL AND u.status='held'
+             AND governance_allowed(r.id) AND p.archived_at IS NULL AND m.disabled_at IS NULL AND u.status='held'
              AND EXISTS(SELECT FROM live_session s WHERE s.id=r.session_id AND s.project_id=r.project_id
                AND route_allowed(s.id,s.profile_id,r.profile_id,(SELECT revision FROM routing_decision WHERE run_id=r.id))) AS valid,
              r.project_id,r.session_id,r.profile_id,r.input_snapshot,u.reserved,m.kind,m.limits_json,

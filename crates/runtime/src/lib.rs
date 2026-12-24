@@ -3,6 +3,7 @@ pub mod agent;
 pub mod collaboration;
 pub mod context;
 pub mod experiment;
+pub mod governance;
 pub mod learning;
 pub mod management;
 pub mod mcp;
@@ -181,6 +182,13 @@ pub enum Operation {
         case_id: String,
         reason: String,
     },
+    #[serde(rename = "governance.get")]
+    Governance {
+        project_id: String,
+        session_id: String,
+    },
+    #[serde(rename = "governance.set")]
+    SetGovernance(governance::Policy),
     #[serde(rename = "routing.get")]
     Routing {
         project_id: String,
@@ -519,6 +527,7 @@ impl Operation {
             Self::CompleteRoom { .. } => Some("collab.completed"),
             Self::Appeal { .. } => Some("appeal.filed"),
             Self::Ruling { .. } => Some("appeal.resolved"),
+            Self::SetGovernance(_) => Some("governance.changed"),
             Self::SetRouting(_) => Some("routing.changed"),
             Self::SetGoal(_) => Some("management.goal"),
             Self::SetStrategy(_) => Some("management.strategy"),

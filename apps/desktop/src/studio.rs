@@ -104,6 +104,19 @@ fn allowed(method: &str, params: &Value) -> bool {
         "collab.open" | "collab.list" | "collab.get" | "collab.quote" | "collab.send"
         | "collab.collect" | "collab.decide" | "collab.complete" | "appeal.file"
         | "appeal.list" | "appeal.resolve" => collaboration_allowed(method, params),
+        "governance.get" => scope && params.as_object().is_some_and(|o| o.len() == 2),
+        "governance.set" => {
+            scope
+                && params.as_object().is_some_and(|o| o.len() == 8)
+                && params["revision"].is_u64()
+                && params["auto_limit"].is_u64()
+                && params["route_revision"].is_u64()
+                && params.get("cap").is_some_and(|v| v.is_null() || v.is_u64())
+                && params["period"].as_str().is_some_and(|s| s.len() == 7)
+                && params["reason"]
+                    .as_str()
+                    .is_some_and(|s| !s.trim().is_empty() && s.len() <= 512)
+        }
         "routing.get" | "routing.set" => routing_allowed(method, params),
         "management.get"
         | "management.goal"
@@ -882,6 +895,23 @@ fn operations_cannot_grant_or_start_work() {
     assert!(!allowed("operations.transfer", &d));
 }
 
+#[test]
+fn authority_requires_explicit_scope() {
+    let id = "01234567-89ab-cdef-0123-456789abcdef";
+    let mut p = json!({"project_id":id,"session_id":id,"revision":0,"cap":900,"auto_limit":100,"route_revision":3,"period":"2026-12","reason":"核准"});
+    assert!(allowed("governance.set", &p));
+    p["approval"] = json!("fake");
+    assert!(!allowed("governance.set", &p));
+    assert!(allowed(
+        "plan.preview",
+        &json!({"project_id":id,"goal":"x","public_goal":true})
+    ));
+    assert!(!allowed(
+        "plan.preview",
+        &json!({"project_id":id,"goal":"x","public_goal":1})
+    ));
+}
+
 fn plan_allowed(method: &str, p: &Value) -> bool {
     let count = |v: &Value, n| v.as_object().is_some_and(|o| o.len() == n);
     let label = |v: &Value, max| v.as_str().is_some_and(|s| (1..=max).contains(&s.len()));
@@ -889,7 +919,11 @@ fn plan_allowed(method: &str, p: &Value) -> bool {
         v.as_str()
             .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
     };
-    let goal = |v: &Value| count(v, 2) && uuid(&v["project_id"]) && label(&v["goal"], 1024);
+    let goal = |v: &Value| {
+        (count(v, 2) || count(v, 3) && v["public_goal"].is_boolean())
+            && uuid(&v["project_id"])
+            && label(&v["goal"], 1024)
+    };
     let node = |v: &Value| {
         matches!(
             v.as_str(),

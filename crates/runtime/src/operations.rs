@@ -15,7 +15,9 @@ pub struct Policy {
     pub reason: String,
 }
 
-fn required_cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<i64>, D::Error> {
+pub(crate) fn required_cap<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<i64>, D::Error> {
     Option::deserialize(d)
 }
 

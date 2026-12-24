@@ -1,5 +1,5 @@
 //! A mandate belongs to one assignment, never to an entire employee or project.
-use super::{Failure, budget, operations, oversight, performance, runs};
+use super::{Failure, budget, governance, oversight, performance, runs};
 use Failure::Rejected;
 use arch_runtime::{
     context::Policy,
@@ -171,7 +171,7 @@ pub(super) async fn select(
                     if e.cost > available {
                         Some("budget_exceeded")
                     } else {
-                        match operations::admit(tx, t.project, e.cost).await {
+                        match governance::admit(tx, t.project, t.session, e.cost).await {
                             Ok(()) => {
                                 let rank = routing::rank(mode, e.cost, score, ms);
                                 if best.is_none_or(|b| rank < b) {

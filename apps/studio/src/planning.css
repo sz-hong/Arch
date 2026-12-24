@@ -342,3 +342,25 @@ dialog:has(.planning) .dialogBody > header {
     width: 70px;
   }
 }
+.govPublic {
+  text-align: left;
+  line-height: 1.65;
+  margin-top: 10px;
+}
+.govPublic input {
+  accent-color: var(--violet);
+  flex-shrink: 0;
+}
+.govPreview {
+  padding: 12px 22px;
+  background: var(--hint);
+  line-height: 1.6;
+  max-height: 20dvh;
+  overflow: auto;
+}
+.govPreview strong {
+  color: var(--warm);
+}
+.govPreview small {
+  display: block;
+}
