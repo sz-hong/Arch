@@ -411,3 +411,18 @@ python3 -B scripts/check_organization_upgrade.py /path/to/stage32/arch-core --st
 ```
 
 最後一項使用可信任的 Stage 32 Core，核對既有派任、舊版建立計畫收據、預設關閉及降版保護。測試包含預算與版本拒絕、預留釋放、首輪限制、供應商回報異動、八成警示、監察攔截及重啟。詳見[操作手冊](docs/v0.12.0/GOVERNANCE.md)。
+
+## Stage 34　跨部門交付審查
+
+沿用 Stage 33 的隔離 Linux 環境。設定 ARCH_DELIVERY_SHOTS 可保存衝突與交接畫面。下列升級測試使用可信任的 Stage 33 Core。
+
+```sh
+cargo build --locked -p arch-core
+pnpm build
+python3 -B scripts/check_planning.py
+python3 -B scripts/check_gateway.py --delivery --studio
+python3 -B scripts/check_gateway.py --governance --studio
+python3 -B scripts/check_organization_upgrade.py /path/to/stage33/arch-core --stage33
+```
+
+測試涵蓋預覽授權、五部門交接、指標衝突、引用版本、重試、績效隔離、監察與重啟。詳見[交付手冊](docs/v0.13.0/DELIVERY.md)。

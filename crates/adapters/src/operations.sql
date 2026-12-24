@@ -75,6 +75,7 @@ CROSS JOIN LATERAL (
         LEFT JOIN LATERAL (SELECT verdict,causes FROM performance_review WHERE run_id=r.id ORDER BY revision DESC LIMIT 1) v ON true
         WHERE r.session_id=s.id AND r.profile_id=s.profile_id AND m.kind<>'mock'
           AND a.key=d.template AND a.attempt=1 AND r.state='completed' AND u.status='settled'
+          AND (v.verdict IS NOT NULL OR NOT EXISTS(SELECT FROM team_verdict t WHERE t.run_id=r.id AND t.outcome='pass'))
           AND (v.verdict='pass' OR (v.verdict='return' AND v.causes <@ ARRAY['agent','knowledge','model','skill'])
             OR (v.verdict IS NULL AND n.state='verified' AND n.attempt=a.attempt))
         ORDER BY r.created_at DESC,r.id LIMIT 10

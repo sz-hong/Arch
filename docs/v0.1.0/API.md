@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 34](../v0.13.0/DELIVERY.md) plan.preview 和 plan.create 的目標物件可傳 team_review 布林值，預設關閉。plan.get 回傳總經理彙整、逐次審查與交接紀錄。
+
 > [Stage 33](../v0.12.0/GOVERNANCE.md) 新增本機 Owner 方法 governance.get、governance.set。計畫目標可明確傳入 public_goal，預設關閉。計畫預覽與 run.get 提供授權證據。
 
 > [Stage 32](../v0.12.0/ROUTING.md) 新增本機 Owner 方法 routing.get、routing.set。plan.quote 附帶候選證據，無可用模型時 approval 為 null。run.get 可追溯個別決策。

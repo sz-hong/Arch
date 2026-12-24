@@ -31,7 +31,14 @@ impl Policy {
 // Positive Owner classification is also required. This guard catches common
 // mistakes but cannot infer the legal classification of arbitrary text.
 pub fn low_risk(goal: &str, node: &str) -> bool {
-    if !matches!(node, "market" | "research") || goal.len() > 512 || sensitive(goal) {
+    if !matches!(node, "market" | "research") || goal.len() > 512 {
+        return false;
+    }
+    safe_text(goal)
+}
+
+pub fn safe_text(goal: &str) -> bool {
+    if sensitive(goal) {
         return false;
     }
     let text: String = goal

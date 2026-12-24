@@ -30,6 +30,7 @@ const scopes = [
   ["controls", "介入紀錄", Gavel],
 ] as const
 const risks: Record<string, string> = {
+  delivery: "交付待複核",
   delegation: "總經理自動改派待複查",
   research: "研發驗證失敗",
   training: "部門考核失敗",
@@ -49,6 +50,7 @@ const names: Record<string, string> = {
   "experiment.created": "研發建立配置分支",
   "experiment.queued": "實驗派送",
   "experiment.decided": "實驗審核與版本決策",
+  "team.reviewed": "跨部門交付審查",
   "governance.changed": "Owner 更新部門額度與派送授權",
   "governance.checked": "監察核對自主派送",
   "governance.alert": "監察攔截後續自主派送",

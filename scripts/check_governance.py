@@ -209,7 +209,7 @@ def studio(cli, connect):
         click("新增計畫")
         text = panel.get_by_label("專案目標")
         text.fill("評估月繳訂閱方案的公開市場需求")
-        consent = panel.get_by_role("checkbox")
+        consent = panel.get_by_role("checkbox", name="目標可公開")
         expect(consent).not_to_be_checked()
         consent.check()
         text.fill("評估訂閱產品上市與公開市場需求")

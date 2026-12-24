@@ -4,11 +4,15 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 > 已有 [v0.1.0 工程骨架](docs/v0.1.0/ENGINEERING.md)、背景 Core、經身分驗證的本機握手及受管 PostgreSQL 專案與對話儲存。[Arch Studio](docs/v0.1.0/STUDIO.md) 與原生 CLI 支援免費 Mock、計費模擬與 [Chat Completions 與 Responses 文字串流 HTTPS 端點](docs/v0.1.0/STUDIO.md)，可預留公司月預算、核對用量、按主機負載調度、取消及重播事件。參閱[建置步驟](CONTRIBUTING.md)。正式 Agent 執行引擎尚未完成。
 
+## v0.13.0 開發進度
+
+[Stage 34 跨部門交付審查](docs/v0.13.0/DELIVERY.md)讓 Owner 在新計畫啟用主管與 QA 的本機規則。總經理彙整[數值分歧](docs/v0.13.0/images/conflict.png)與補件，並記錄[上游版本及分享範圍](docs/v0.13.0/images/handoff.png)。啟用後仍由 Owner 裁決風險、核准付費補件與最終驗收。
+
+**升級前先停妥 Core，備份 PostgreSQL 與 Arch 資料目錄下的 studio。** 本版將 schema v1 至 v17 升至 v18，回退須還原升級前的備份。
+
 ## v0.12.0 開發進度
 
 [Stage 33 自主派送與成本治理](docs/v0.12.0/GOVERNANCE.md)支援[部門預算與當月授權](docs/v0.12.0/images/budget.png)。Owner 在[計畫預覽](docs/v0.12.0/images/clearance.png)核對公開目標與模型範圍後，可讓已授權的市場或研發專員自動派送首輪工作。預設關閉，異常費用與回報模型變更會交由監察追蹤。
-
-**升級前先停妥 Core，備份 PostgreSQL 與 Arch 資料目錄下的 studio。** 本版將 schema v1 至 v16 升至 v17，回退須還原升級前的備份。
 
 [Stage 32 計畫模型路由](docs/v0.12.0/ROUTING.md)支援[逐項派任授權](docs/v0.12.0/images/policy.png)。總經理依任務難度、同類工作紀錄、健康與預留金額選擇模型，Owner 可在[外送預覽](docs/v0.12.0/images/routing.png)查看候選與排除原因。新增 Responses 單一文字訊息串流。預設沿用派任模型，未預授權的工作仍須逐次核准。
 

@@ -9,6 +9,7 @@ mod agent;
 mod budget;
 mod collaboration;
 mod context;
+mod delivery;
 mod embedding;
 mod experiment;
 mod git;
@@ -116,7 +117,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=17) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=18) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -186,6 +187,9 @@ impl Store {
         tx.batch_execute(include_str!("experiment.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("delivery.sql"))
+            .await
+            .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("performance.sql"))
             .await
             .map_err(io::Error::other)?;
@@ -213,6 +217,12 @@ impl Store {
         tx.batch_execute(include_str!("governance.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.execute(
+            "UPDATE schema_migration SET version=18 WHERE version=17",
+            &[],
+        )
+        .await
+        .map_err(io::Error::other)?;
         let vector_enabled = embedding::initialize(&tx).await.map_err(io::Error::other)?;
         let mismatch = tx.query_one(
             "SELECT EXISTS(SELECT 1 FROM budget b LEFT JOIN (

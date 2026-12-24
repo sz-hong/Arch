@@ -82,6 +82,16 @@ def scenario(request, cli, restart):
     audit = request("audit", "org.audit")["items"]
     assert any(e["plan_id"] == reference["plan_id"] and e["decision_kind"] == "accept" for e in audit)
     assert "補反例" not in str(audit) and goal["goal"] not in str(audit)
+    # Opting into team review keeps simulations distinct and only hands off digests.
+    team = dict(**goal, team_review=True)
+    draft = request("preview", "plan.preview", **team)
+    plan = request("team", "plan.create", request=team, preview_hash=draft["preview_hash"])
+    team_ref = dict(project_id=a, plan_id=plan["plan_id"])
+    simulated = wait(request, team_ref, lambda x: x["state"] == "review")
+    assert simulated["briefing"]["simulated"] == 5 and simulated["briefing"]["passed"] == 0
+    assert simulated["briefing"]["handoffs"] == 5
+    assert all(h["mode"] == "digest" for n in simulated["nodes"] for h in n["attempts"][0]["handoffs"])
+    request("accept-team", "plan.decide", **team_ref, revision=simulated["revision"], action=dict(kind="accept"))
     request("off", "limits.set", period=request("s", "system.status")["period"], max_active=0, limit_usd_micro=100000)
     draft = request("preview", "plan.preview", **goal)
     reference["plan_id"] = request("second", "plan.create", request=goal, preview_hash=draft["preview_hash"])["plan_id"]

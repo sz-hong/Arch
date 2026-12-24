@@ -36,7 +36,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
         received.append(body["messages"])
         assert self.path == "/v1/chat/completions"
         assert self.headers["Authorization"] == "Bearer " + KEY
-        assert (body["model"] == "sample" or ("--autonomy" in sys.argv and body["model"] == "alternate")) and body["stream"] and body["max_tokens"] == 32
+        assert (body["model"] == "sample" or ("--autonomy" in sys.argv and body["model"] == "alternate")) and body["stream"] and body["max_tokens"] == (1024 if "--delivery" in sys.argv else 32)
         if name in ("401", "429", "307", "503"):
             self.send_response(int(name))
             self.send_header("Location", "/redirect")
@@ -60,6 +60,9 @@ class Provider(http.server.BaseHTTPRequestHandler):
             self.wfile.write(("data: " + chunk + "\r\n\r\n").encode())
 
         content = KEY if name == "echo" else "茶🍵"
+        if "--delivery" in sys.argv:
+            from check_delivery import delivery
+            content = delivery(name)
         if "--autonomy" in sys.argv:
             if "未授權私人資料" in name:
                 content = "拒絕"
@@ -362,6 +365,10 @@ def exercise():
         endpoint = f"https://127.0.0.1:{server.server_port}/v1/chat/completions"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
+            if "--delivery" in sys.argv:
+                import check_delivery
+                check(home, lambda *args: check_delivery.remote(*args, endpoint, bind, received, connect_studio))
+                return
             if "--governance" in sys.argv:
                 import check_governance
                 check(home, lambda *args: check_governance.remote(*args, endpoint, bind, received, connect_studio))

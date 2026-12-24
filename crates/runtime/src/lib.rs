@@ -2,6 +2,7 @@
 pub mod agent;
 pub mod collaboration;
 pub mod context;
+pub mod delivery;
 pub mod experiment;
 pub mod governance;
 pub mod learning;

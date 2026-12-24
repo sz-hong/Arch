@@ -906,6 +906,10 @@ fn authority_requires_explicit_scope() {
         "plan.preview",
         &json!({"project_id":id,"goal":"x","public_goal":true})
     ));
+    let mut goal = json!({"project_id":id,"goal":"x","public_goal":false,"team_review":true});
+    assert!(allowed("plan.preview", &goal));
+    goal["outcome"] = json!("pass");
+    assert!(!allowed("plan.preview", &goal));
     assert!(!allowed(
         "plan.preview",
         &json!({"project_id":id,"goal":"x","public_goal":1})
@@ -920,8 +924,12 @@ fn plan_allowed(method: &str, p: &Value) -> bool {
             .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
     };
     let goal = |v: &Value| {
-        (count(v, 2) || count(v, 3) && v["public_goal"].is_boolean())
-            && uuid(&v["project_id"])
+        v.as_object().is_some_and(|o| {
+            o.iter().all(|(k, val)| {
+                matches!(k.as_str(), "project_id" | "goal")
+                    || (matches!(k.as_str(), "public_goal" | "team_review") && val.is_boolean())
+            })
+        }) && uuid(&v["project_id"])
             && label(&v["goal"], 1024)
     };
     let node = |v: &Value| {

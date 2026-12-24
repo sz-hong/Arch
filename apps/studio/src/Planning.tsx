@@ -19,6 +19,9 @@ import {
 import { bytes, call, money, type Profile, type Control, type Page, type Project } from "./client"
 import "./planning.css"
 import type { Decision } from "./Routing"
+import type { Briefing, Receipt } from "./Delivery"
+const Delivery = lazy(() => import("./Delivery"))
+const Report = lazy(() => import("./Delivery").then((m) => ({ default: m.Report })))
 const Governance = lazy(() => import("./Governance"))
 const Routing = lazy(() => import("./Routing"))
 const Evidence = lazy(() => import("./Routing").then((m) => ({ default: m.Evidence })))
@@ -47,6 +50,14 @@ const states: Record<string, string> = {
   cancelling: "取消中",
 }
 const errors: Record<string, string> = {
+  review_unavailable: "審查人員無法執行或有未結監察風險，請人工檢查。",
+  restricted_scope: "可能含敏感內容，請先確認可分享範圍。",
+  risk_review: "交付標示風險，請人工複核。",
+  metric_conflict: "部門回報的同名指標數值不一致，請裁決或退回。",
+  invalid_delivery: "交付格式有誤，請核對原文。",
+  missing_evidence: "摘要、依據、限制或指標不完整。",
+  qa_mismatch: "驗證步驟或上游版本不符。",
+  source_integrity: "上游版本無法驗證。",
   department_budget: "超過部門上限，請檢查部門預算。",
   auto_limit: "超出自主派送單次上限，請逐次核准。",
   delegation_review: "授權失效或監察要求複核，請檢查監察紀錄。",
@@ -70,7 +81,7 @@ const errors: Record<string, string> = {
   agent_suspended: "總經理已凍結，請至監察與決策查看。",
   organization_denied: "無法配置所需人員或模型。",
 }
-type Attempt = {
+type Attempt = Receipt & {
   delegated?: boolean
   model?: string
   run_id: string
@@ -112,8 +123,9 @@ type NodeData = {
   disabled?: boolean
   allocation?: { load: number; busy: boolean; decided: number; passed: number }
 }
-type Graph = { goal: string; template: string; nodes: NodeData[] }
+type Graph = { team_review?: boolean; goal: string; template: string; nodes: NodeData[] }
 type Plan = Graph & {
+  briefing?: Briefing
   checks?: { recipe: string; oid: string; report_id: string; current: boolean; passed: boolean }[]
   id: string
   revision: number
@@ -282,13 +294,23 @@ function Results({ node }: { node: NodeData }) {
               {a.delegated && " · 自主派送"}
             </summary>
             <small>
-              任務 {a.run_id.slice(0, 8)}　
+              任務 {a.run_id.slice(0, 8)}
+              {"　"}
               {a.usage === "pending"
                 ? "待對帳"
                 : a.actual == null
                   ? "預留 " + money(a.reserved)
                   : "已結算 " + money(a.actual)}
             </small>
+            {(a.review || !!a.handoffs?.length) && (
+              <Suspense fallback="讀取交接紀錄…">
+                <Delivery
+                  receipt={a}
+                  released={index === 0 && node.state === "verified"}
+                  qaNode={node.key === "qa"}
+                />
+              </Suspense>
+            )}
             {a.error && <p role="alert">{a.error}</p>}
             {a.output && (
               <pre>
@@ -309,6 +331,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
   const [current, setCurrent] = useState("")
   const [plan, update] = useState<Plan>()
   const [draft, preview] = useState<Preview>()
+  const [teamReview, enableTeam] = useState(false)
   const [publicGoal, declarePublic] = useState(false)
   const [governing, govern] = useState(false)
   const [goal, write] = useState("")
@@ -345,6 +368,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
   function open(id: string) {
     clear()
     declarePublic(false)
+    enableTeam(false)
     setCurrent(id)
     update(undefined)
     preview(undefined)
@@ -412,7 +436,12 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
     if (!draft) return
     void work(async () => {
       const result = await call<{ plan_id: string }>("plan.create", {
-        request: { project_id, goal: draft.goal, public_goal: !!draft.public_goal },
+        request: {
+          project_id,
+          goal: draft.goal,
+          public_goal: !!draft.public_goal,
+          team_review: !!draft.team_review,
+        },
         preview_hash: draft.preview_hash,
       })
       setHistory((old) => [{ plan_id: result.plan_id, goal: draft.goal }, ...old])
@@ -554,6 +583,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
                     project_id,
                     goal: goal.trim(),
                     public_goal: publicGoal,
+                    team_review: teamReview,
                   }),
                 ),
               )
@@ -571,6 +601,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
               onChange={(e) => {
                 write(e.target.value)
                 declarePublic(false)
+                enableTeam(false)
               }}
             />
             <label className="planCheck govPublic">
@@ -581,6 +612,15 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
                 onChange={(e) => declarePublic(e.target.checked)}
               />
               目標可公開，允許已授權的市場與研發員工自動外送首輪工作
+            </label>
+            <label className="planCheck govPublic">
+              <input
+                type="checkbox"
+                checked={teamReview}
+                disabled={busy || !goal.trim()}
+                onChange={(e) => enableTeam(e.target.checked)}
+              />
+              啟用跨部門交付審查，允許主管與 QA 依規則核對並分享摘要、限制和指標
             </label>
             <div className="planActions">
               <small>{bytes(goal)} / 1024 bytes</small>
@@ -650,6 +690,27 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
               ))}
             </div>
           )}
+          {draft?.team_review && (
+            <div className="govPreview">
+              <strong>跨部門交付審查 · arch.delivery.v1</strong>
+              <div>
+                僅直接下游可引用通過的摘要、限制和指標。規則檢查格式與版本，無法確認內容真偽。衝突與最終驗收交由
+                Owner，付費補件須重新核准。
+              </div>
+            </div>
+          )}
+          {plan?.briefing && (
+            <Suspense fallback="彙整中…">
+              <Report
+                data={plan.briefing}
+                locked={busy || !!confirm}
+                select={(key) => {
+                  clear()
+                  pick(key)
+                }}
+              />
+            </Suspense>
+          )}
           <div className="planMain">
             <Diagram
               graph={graph}
@@ -702,7 +763,8 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
                 {node.feedback && <p>退回理由　{node.feedback}</p>}
                 {node.reason && (
                   <p role="alert">
-                    {node.state === "approval" ? "待核准" : "工作受阻"}　{errors[node.reason] ?? node.reason}
+                    {node.state === "approval" ? "待核准" : node.state === "review" ? "待複核" : "工作受阻"}　
+                    {errors[node.reason] ?? node.reason}
                   </p>
                 )}
                 {plan && node.session_id && !project.archived && !confirm && (

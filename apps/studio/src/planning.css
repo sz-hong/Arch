@@ -364,3 +364,47 @@ dialog:has(.planning) .dialogBody > header {
 .govPreview small {
   display: block;
 }
+.teamReport,
+.teamReceipt {
+  background: var(--hint);
+  line-height: 1.65;
+}
+.teamReport,
+.teamReport strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.teamReport {
+  flex-wrap: wrap;
+  padding: 10px 22px;
+  column-gap: 16px;
+}
+.teamReport strong,
+.teamReceipt strong {
+  color: var(--violet);
+}
+.teamReport b {
+  margin-left: auto;
+}
+.teamReport button {
+  text-align: left;
+  white-space: normal;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  background: var(--surface);
+}
+.teamReport button,
+.teamReceipt b {
+  color: var(--warm);
+}
+.teamReceipt {
+  margin-top: 8px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--violet);
+}
+.teamReceipt small {
+  display: block;
+}

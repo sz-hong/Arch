@@ -27,6 +27,7 @@ GRANT EXECUTE ON FUNCTION oversight_event(jsonb) TO arch_app;
 CREATE OR REPLACE FUNCTION oversight_risk(k text, d jsonb) RETURNS text
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
     SELECT CASE
+        WHEN k='team.reviewed' AND d->>'action' IN ('owner','blocked') THEN 'delivery'
         WHEN k='governance.alert' THEN 'anomaly'
         WHEN k='management.moved' THEN 'delegation'
         WHEN k='management.checked' AND d->>'action'='inspection_failed' THEN 'anomaly'
@@ -76,8 +77,8 @@ SELECT e.seq,e.at,e.kind,e.actor,oversight_risk(e.kind,e.payload_json) AS risk,
     d->>'policy' AS policy,d->>'sha256' AS sha256,d->>'passed' AS passed,
     d->>'step' AS step,d->>'revision' AS revision,d->>'evidence' AS evidence,
     d->>'cost_usd_micro' AS step_cost,d->>'model_source' AS model_source,
-    c.id AS case_id,CASE WHEN e.kind='plan.progress' THEN d->>'reason' END AS node_reason,
-    CASE WHEN e.kind='plan.progress' THEN d->>'digest' END AS digest,d->>'study_id' AS study_id
+    c.id AS case_id,CASE WHEN e.kind IN ('plan.progress','team.reviewed') THEN d->>'reason' END AS node_reason,
+    CASE WHEN e.kind IN ('plan.progress','team.reviewed') THEN d->>'digest' END AS digest,d->>'study_id' AS study_id
 FROM event e
 CROSS JOIN LATERAL (SELECT coalesce(e.payload_json->'result',e.payload_json) AS d) data
 LEFT JOIN oversight_case c ON c.id=d->>'case_id'

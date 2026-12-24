@@ -10,6 +10,8 @@ pub struct Goal {
     // Preserve pre-v17 plan.create receipt hashes when no consent was given.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub public_goal: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub team_review: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]

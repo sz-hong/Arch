@@ -47,10 +47,10 @@ SELECT r.project_id,r.session_id,r.id AS run_id,ev.seq,r.created_at,r.state,r.er
           AND t.run_id IS NULL AND edit.run_id IS NULL THEN
           substring(left(r.output,64) FROM '^\[proposal:(skill|model|context|workflow|memory|prompt)\](?:[[:space:]]|$)') END AS proposal,
        f.research_session,
-       coalesce(v.verdict,CASE WHEN r.state='completed' AND w.attempt=n.attempt AND n.state='verified'
+       coalesce(v.verdict,CASE WHEN r.state='completed' AND w.attempt=n.attempt AND n.state='verified' AND tv.run_id IS NULL
                         AND p.kind<>'mock' THEN 'pass' END) AS outcome,
        CASE WHEN v.verdict IS NOT NULL THEN 'owner'
-            WHEN r.state='completed' AND w.attempt=n.attempt AND n.state='verified'
+            WHEN r.state='completed' AND w.attempt=n.attempt AND n.state='verified' AND tv.run_id IS NULL
                         AND p.kind<>'mock' THEN 'plan' END AS verifier,
        sk.name AS skill,sk.version AS skill_version,
        c.manifest->>'system_sha256' AS system_hash,c.manifest->>'input_sha256' AS input_hash,
@@ -69,6 +69,7 @@ LEFT JOIN run_context c ON c.run_id=r.id
 LEFT JOIN skill_binding sb ON sb.binding_id=c.policy->>'skill_binding_id' AND sb.session_id=r.session_id
 LEFT JOIN skill_version sk ON sk.skill_id=sb.skill_id
 LEFT JOIN tool_grant gr ON gr.id=c.policy#>>'{agent,grant_id}' AND gr.session_id=r.session_id
+LEFT JOIN team_verdict tv ON tv.run_id=r.id AND tv.outcome='pass'
 LEFT JOIN work_attempt w ON w.run_id=r.id LEFT JOIN work_node n USING(plan_id,key)
 LEFT JOIN work_plan wp ON wp.id=w.plan_id
 LEFT JOIN collab_turn t ON t.run_id=r.id LEFT JOIN collab_room room ON room.id=t.room_id
