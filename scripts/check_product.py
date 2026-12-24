@@ -16,10 +16,10 @@ TODO = (EXAMPLES / "todo.py").read_text()
 BAD = "def login(account, code):\n    return True\n"
 
 
-def setup(r):
+def setup(r, objective="完成登入與 Todo 互動原型"):
     project = r("p", "project.create", name="Orbit Studio")["project_id"]
     r("session", "session.create", project_id=project)
-    goal = dict(project_id=project, goal="完成登入與 Todo 互動原型")
+    goal = dict(project_id=project, goal=objective)
     preview = r("preview", "plan.preview", **goal)
     plan = r("create", "plan.create", request=goal, preview_hash=preview["preview_hash"])
     r("start", "system.resume", reason="test")

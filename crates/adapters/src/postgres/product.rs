@@ -28,10 +28,14 @@ pub(super) async fn status(tx: &Transaction<'_>, project: &str) -> Result<Value,
         .iter()
         .map(|r| r.get(0))
         .collect();
+    let bundle_plans:Vec<Value>=tx.query(
+        "SELECT jsonb_build_object('plan_id',id,'goal',left(goal,80),'revision',revision,'template',template)
+         FROM work_plan WHERE project_id=$1 AND template IN ('product.v1','pricing.v1','research.v1')
+         AND state='review' ORDER BY created_at DESC LIMIT 64",&[&project]).await?.iter().map(|r|r.get(0)).collect();
     let reports: Vec<Value> = tx
         .query(
             "SELECT c.report || jsonb_build_object('report_id',c.id,'at',c.created_at)
-        FROM product_check c WHERE c.project_id=$1 ORDER BY c.seq DESC LIMIT 20",
+        FROM product_check c WHERE c.project_id=$1 AND recipe<>'project' ORDER BY c.seq DESC LIMIT 20",
             &[&project],
         )
         .await?
@@ -39,18 +43,28 @@ pub(super) async fn status(tx: &Transaction<'_>, project: &str) -> Result<Value,
         .map(|r| r.get(0))
         .collect();
     let batches = super::development::status(tx, project).await?;
-    Ok(json!({"plans":plans,"reports":reports,"batches":batches}))
+    let project_report: Option<Value> = tx
+        .query_opt(
+            "SELECT report || jsonb_build_object('report_id',id,'at',created_at)
+        FROM product_check WHERE project_id=$1 AND recipe='project' ORDER BY seq DESC LIMIT 1",
+            &[&project],
+        )
+        .await?
+        .map(|r| r.get(0));
+    Ok(
+        json!({"bundle_plans":bundle_plans,"project_report":project_report,"plans":plans,"reports":reports,"batches":batches}),
+    )
 }
 
 pub(super) async fn linked(tx: &Transaction<'_>, plan: &str) -> Result<Value, Failure> {
     let items:Vec<Value>=tx.query("SELECT DISTINCT ON (c.recipe)
         jsonb_build_object('recipe',c.recipe,'oid',c.oid,'report_id',c.id,'passed',c.report->'passed',
-         'current',c.reworks=p.reworks AND c.report->>'suite'=$2
+         'current',c.reworks=p.reworks AND c.report->>'suite'=CASE WHEN c.recipe='project' THEN $3 ELSE $2 END
           AND NOT EXISTS(SELECT FROM product_check f WHERE f.project_id=c.project_id AND f.recipe=c.recipe
               AND f.seq>c.seq AND f.report->>'passed'='false') AND c.oid=(
            SELECT oid FROM ws_version WHERE project_id=c.project_id AND kind<>'agent' ORDER BY seq DESC LIMIT 1))
         FROM product_check c JOIN work_plan p ON c.plan_id=p.id
-        WHERE c.plan_id=$1 ORDER BY c.recipe,c.seq DESC",&[&plan,&SUITE]).await?.iter().map(|r|r.get(0)).collect();
+        WHERE c.plan_id=$1 ORDER BY c.recipe,c.seq DESC",&[&plan,&SUITE,&super::bundle::SUITE]).await?.iter().map(|r|r.get(0)).collect();
     Ok(json!(items))
 }
 
@@ -196,14 +210,29 @@ pub(super) async fn test_candidate(
 }
 
 async fn plan_state(tx: &Transaction<'_>, b: &Build) -> Result<Option<i32>, Failure> {
-    let Some(link) = &b.plan else { return Ok(None) };
+    check_plan(tx, &b.project_id, b.plan.as_ref(), false).await
+}
+pub(super) async fn check_plan(
+    tx: &Transaction<'_>,
+    project: &str,
+    plan: Option<&arch_runtime::product::Link>,
+    bundle: bool,
+) -> Result<Option<i32>, Failure> {
+    let Some(link) = plan else { return Ok(None) };
     super::development::unlocked(tx, &link.plan_id).await?;
     Ok(Some(
         tx.query_opt(
             "SELECT reworks FROM work_plan p WHERE project_id=$1 AND id=$2 AND revision=$3
-         AND template='product.v1' AND state='review' AND 5=(SELECT count(*) FROM work_node n
+         AND (template='product.v1' OR ($4 AND template IN ('pricing.v1','research.v1')))
+         AND (NOT $4 OR EXISTS(
+           SELECT FROM work_node e JOIN work_node q ON q.plan_id=e.plan_id
+           JOIN live_session es ON es.id=e.session_id
+           JOIN live_session qs ON qs.id=q.session_id AND qs.agent_id<>es.agent_id
+           JOIN department qa ON qa.id=qs.department_id AND qa.template='qa'
+           WHERE e.plan_id=p.id AND e.key='engineering' AND q.key='qa'))
+         AND state='review' AND 5=(SELECT count(*) FROM work_node n
          WHERE n.plan_id=p.id AND n.state='verified' AND n.digest IS NOT NULL)",
-            &[&b.project_id, &link.plan_id, &link.revision],
+            &[&project, &link.plan_id, &link.revision, &bundle],
         )
         .await?
         .ok_or(PLAN)?
@@ -269,19 +298,31 @@ pub(super) async fn insert_report(
     reworks: Option<i32>,
     report: Value,
 ) -> Result<Value, Failure> {
-    let plan = b.plan.as_ref().map(|p| p.plan_id.as_str());
+    save_report(
+        tx,
+        &b.project_id,
+        &b.head,
+        b.recipe.entry(),
+        b.plan.as_ref().map(|p| p.plan_id.as_str()),
+        reworks,
+        report,
+    )
+    .await
+}
+pub(super) async fn save_report(
+    tx: &Transaction<'_>,
+    project: &str,
+    head: &str,
+    recipe: &str,
+    plan: Option<&str>,
+    reworks: Option<i32>,
+    report: Value,
+) -> Result<Value, Failure> {
     let row = tx
         .query_one(
             "INSERT INTO product_check(project_id,oid,recipe,plan_id,reworks,report)
         VALUES($1,$2,$3,$4,$5,$6) RETURNING id,created_at::text",
-            &[
-                &b.project_id,
-                &b.head,
-                &b.recipe.entry(),
-                &plan,
-                &reworks,
-                &report,
-            ],
+            &[&project, &head, &recipe, &plan, &reworks, &report],
         )
         .await?;
     let mut data = report;

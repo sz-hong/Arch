@@ -1,5 +1,6 @@
 //! Ports are owned by the application, implemented in adapters.
 pub mod agent;
+pub mod bundle;
 pub mod collaboration;
 pub mod context;
 pub mod delivery;
@@ -115,6 +116,17 @@ pub enum Operation {
     Evidence { seq: i64 },
     #[serde(rename = "oversight.change")]
     Intervene(oversight::Directive),
+    #[serde(rename = "build.project")]
+    BuildProject(bundle::ProjectBuild),
+    #[serde(rename = "build.run")]
+    RunProject(bundle::RunProject),
+    #[serde(rename = "workspace.compare")]
+    CompareWorkspace(bundle::Restore),
+    #[serde(rename = "workspace.restore")]
+    RestoreWorkspace {
+        request: bundle::Restore,
+        approval: String,
+    },
     #[serde(rename = "build.propose")]
     ProposeDevelopment(product::Development),
     #[serde(rename = "build.launch")]
@@ -530,6 +542,8 @@ impl Operation {
             Self::LaunchDevelopment { .. } => Some("build.launched"),
             Self::CancelDevelopment { .. } => Some("build.cancelled"),
             Self::CheckProduct(_) => Some("build.checked"),
+            Self::BuildProject(_) => Some("build.checked"),
+            Self::RestoreWorkspace { .. } => Some("workspace.restored"),
             Self::SaveFile(_) => Some("workspace.saved"),
             Self::StartEdit { .. } => Some("workspace.started"),
             Self::StageEdit(_) => Some("workspace.staged"),

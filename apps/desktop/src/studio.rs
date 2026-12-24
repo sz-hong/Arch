@@ -90,7 +90,11 @@ fn allowed(method: &str, params: &Value) -> bool {
             true
         }
         "run.start" | "run.estimate" => run_allowed(params),
-        "build.propose"
+        "build.project"
+        | "build.run"
+        | "workspace.compare"
+        | "workspace.restore"
+        | "build.propose"
         | "build.launch"
         | "build.cancel"
         | "build.check"
@@ -585,6 +589,11 @@ fn workspace_allowed(method: &str, p: &Value) -> bool {
         v.as_str()
             .is_some_and(|s| s.len() == n && s.bytes().all(|c| c.is_ascii_hexdigit()))
     };
+    if method == "workspace.restore" {
+        return count(2)
+            && digest(&p["approval"], 64)
+            && workspace_allowed("workspace.compare", &p["request"]);
+    }
     if method == "build.launch" {
         return count(2)
             && digest(&p["approval"], 64)
@@ -599,19 +608,59 @@ fn workspace_allowed(method: &str, p: &Value) -> bool {
         return false;
     }
     let task = uuid(&p["task_id"]);
-    let path = p["path"].as_str().is_some_and(|s| {
-        (1..=240).contains(&s.len())
-            && s.split('/').all(|part| {
-                !part.is_empty()
-                    && !part.starts_with(['.', '-'])
-                    && part
-                        .chars()
-                        .all(|c| c.is_alphanumeric() || "_-. ".contains(c))
-            })
-    });
+    let valid_path = |value: &Value| {
+        value.as_str().is_some_and(|s| {
+            (1..=240).contains(&s.len())
+                && s.split('/').all(|part| {
+                    !part.is_empty()
+                        && !part.starts_with(['.', '-'])
+                        && part
+                            .chars()
+                            .all(|c| c.is_alphanumeric() || "_-. ".contains(c))
+                })
+        })
+    };
+    let path = valid_path(&p["path"]);
     let head = digest(&p["head"], 40);
     let content = p["content"].as_str().is_some_and(|s| s.len() <= 32768);
     match method {
+        "workspace.compare" => count(3) && head && digest(&p["target"], 40),
+        "build.run" => {
+            count(4)
+                && head
+                && uuid(&p["report_id"])
+                && p["input"].as_str().is_some_and(|s| s.len() <= 8192)
+        }
+        "build.project" => {
+            (head || p["head"] == "")
+                && (count(3)
+                    || count(4)
+                        && p["plan"].as_object().is_some_and(|m| m.len() == 2)
+                        && uuid(&p["plan"]["plan_id"])
+                        && p["plan"]["revision"].is_u64())
+                && p["changes"].as_array().is_some_and(|changes| {
+                    changes.len() <= 24
+                        && changes.iter().all(|c| {
+                            c.as_object().is_some_and(|m| {
+                                m.keys().all(|k| {
+                                    matches!(
+                                        k.as_str(),
+                                        "path" | "original" | "content" | "remove" | "proposal"
+                                    )
+                                })
+                            }) && valid_path(&c["path"])
+                                && c["content"].as_str().is_some_and(|v| v.len() <= 32768)
+                                && (c["original"].is_null()
+                                    || c["original"].as_str().is_some_and(|v| v.len() <= 32768))
+                                && c.get("remove").is_none_or(Value::is_boolean)
+                                && c.get("proposal").is_none_or(|a| {
+                                    a.as_object().is_some_and(|m| m.len() == 2)
+                                        && uuid(&a["task_id"])
+                                        && digest(&a["review_hash"], 64)
+                                })
+                        })
+                })
+        }
         "build.propose" => {
             count(4) && uuid(&p["plan_id"]) && p["revision"].is_u64() && (head || p["head"] == "")
         }
@@ -676,6 +725,29 @@ fn workspace_allowed(method: &str, p: &Value) -> bool {
         "workspace.integrate" => count(4) && task && digest(&p["review_hash"], 64) && content,
         _ => false,
     }
+}
+
+#[test]
+fn restrict_project_build() {
+    let id = "12345678-1234-1234-1234-123456789abc";
+    let mut body = json!({"project_id":id,"head":"","changes":[{"path":"src/main.py","content":"","original":null}]});
+    assert!(allowed("build.project", &body));
+    body["changes"][0]["path"] = json!("../lib.py");
+    assert!(!allowed("build.project", &body));
+    body["changes"][0]["path"] = json!("arch.json");
+    body["changes"][0]["command"] = json!("build");
+    assert!(!allowed("build.project", &body));
+    let request = json!({"project_id":id,"head":"a".repeat(40),"target":"b".repeat(40)});
+    assert!(allowed("workspace.compare", &request));
+    assert!(!allowed("workspace.restore", &request));
+    assert!(allowed(
+        "workspace.restore",
+        &json!({"request":request,"approval":"1".repeat(64)})
+    ));
+    assert!(allowed(
+        "build.run",
+        &json!({"project_id":id,"head":"a".repeat(40),"report_id":id,"input":"{}"})
+    ));
 }
 
 #[test]

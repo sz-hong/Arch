@@ -39,6 +39,26 @@ def restrict():
         os._exit(70)
 
 
+def install(modules, entry):
+    # Create a fresh in-memory import table after seccomp is active. No sys.path
+    # lookup, package installer, persistent cache or file access is needed.
+    code = {m["name"]: compile(m["source"], m["name"], "exec", dont_inherit=True)
+            for m in modules}
+    loaded = {}
+
+    def load(name, globals=None, locals=None, fromlist=(), level=0):
+        if level or name not in code:
+            raise ImportError()
+        if name not in loaded:
+            module = type(sys)(name)
+            loaded[name] = module
+            module.__builtins__ = dict(vars(sys.modules["builtins"]), __import__=load)
+            exec(code[name], vars(module))
+        return loaded[name]
+
+    return lambda: load(entry).run
+
+
 def main():
     try:
         restrict()
@@ -48,20 +68,29 @@ def main():
     ns = {"__name__": "candidate"}
     stage = "compile"
     try:
-        code = compile(payload["source"], "<candidate>", "exec", dont_inherit=True)
-        stage = "runtime"
-        exec(code, ns)
-        fn = ns[payload["entry"]]
+        if "modules" in payload:
+            start = install(payload["modules"], payload["entry"])
+            stage = "runtime"
+            fn = start()
+        else:
+            code = compile(payload["source"], "<candidate>", "exec", dont_inherit=True)
+            stage = "runtime"
+            exec(code, ns)
+            fn = ns[payload["entry"]]
         values = [fn(*args) for args in payload["inputs"]]
         data = json.dumps({"values": values}, allow_nan=False, ensure_ascii=False)
     except BaseException as exc:
         line = getattr(exc, "lineno", 0) if stage == "compile" else 0
+        module = getattr(exc, "filename", None) if stage == "compile" else None
+        names = {m["name"] for m in payload.get("modules", [])}
         trace = exc.__traceback__
         while trace:
-            if trace.tb_frame.f_code.co_filename == "<candidate>":
+            name = trace.tb_frame.f_code.co_filename
+            if name == "<candidate>" or name in names:
                 line = trace.tb_lineno
+                module = name
             trace = trace.tb_next
-        data = json.dumps({"error": stage, "line": line or 0})
+        data = json.dumps({"error": stage, "line": line or 0, "module": module})
     sys.stdout.buffer.write(data.encode("utf-8"))
     sys.stdout.buffer.flush()
     os._exit(0)

@@ -7,6 +7,7 @@ use std::{
 };
 mod agent;
 mod budget;
+mod bundle;
 mod collaboration;
 mod context;
 mod delivery;
@@ -118,7 +119,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=19) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=20) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -233,6 +234,9 @@ impl Store {
         )
         .await
         .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("bundle.sql"))
+            .await
+            .map_err(io::Error::other)?;
         let vector_enabled = embedding::initialize(&tx).await.map_err(io::Error::other)?;
         let mismatch = tx.query_one(
             "SELECT EXISTS(SELECT 1 FROM budget b LEFT JOIN (
@@ -294,6 +298,9 @@ impl Store {
         ) {
             return self.product(id, op).await;
         }
+        if matches!(op, Operation::BuildProject(_) | Operation::RunProject(_)) {
+            return self.bundle(id, op).await;
+        }
         if let Operation::UseAsset(d) = &op {
             return self.use_asset(id, &op, d, None).await;
         }
@@ -343,6 +350,9 @@ impl Store {
                     head,
                     path,
                 } => workspace::read(&tx, &self.root, &project_id, &head, &path).await?,
+                Operation::CompareWorkspace(d) => {
+                    bundle::restore(&tx, &self.root, &d, None).await?
+                }
                 Operation::ProposeDevelopment(d) => {
                     development::propose(&tx, &self.root, &d).await?
                 }
@@ -621,6 +631,10 @@ impl Store {
                 project_id,
                 batch_id,
             } => development::cancel(&tx, &project_id, &batch_id).await?,
+            Operation::RestoreWorkspace {
+                request: d,
+                approval,
+            } => bundle::restore(&tx, &self.root, &d, Some(&approval)).await?,
             Operation::SaveFile(save) => workspace::save(&tx, &self.root, save).await?,
             Operation::StartEdit { request, approval } => {
                 workspace::start(&tx, &self.root, request, &approval, self.mismatch).await?

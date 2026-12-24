@@ -39,6 +39,8 @@ type Report = {
   tests: { name: string; passed: boolean }[]
 }
 export type Products = {
+  bundle_plans: { plan_id: string; revision: number; goal: string; template: string }[]
+  project_report: import("./ProjectBuild").Report | null
   batches: Batch[]
   plans: { plan_id: string; revision: number; goal: string; engineer: string }[]
   reports: Report[]
@@ -55,6 +57,7 @@ type Props = {
   dirty: (path: string) => boolean
   work: (fn: () => Promise<void>) => Promise<void>
   refresh: () => Promise<void>
+  bundle: () => void
   back: () => void
   edit: (path: string, initial: string) => void
   repair: (path: string, session: string, instruction: string) => void
@@ -216,6 +219,7 @@ export function BuildPanel({
   refresh,
   edit,
   back,
+  bundle,
   repair,
   people,
 }: Props) {
@@ -273,6 +277,10 @@ export function BuildPanel({
         <button className="bpBack" disabled={busy} onClick={back}>
           <ArrowLeft />
           返回工作區
+        </button>
+        <button className="bpDispatch" disabled={busy} onClick={bundle}>
+          <Code2 />
+          多檔案專案
         </button>
         <button className="bpDispatch" disabled={busy} onClick={() => develop(true)}>
           <Workflow />

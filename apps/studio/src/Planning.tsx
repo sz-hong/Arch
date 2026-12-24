@@ -867,7 +867,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
             <small>
               {plan?.checks?.map((c) => (
                 <span key={c.recipe} title={c.report_id}>
-                  {c.recipe}.py · {c.oid.slice(0, 8)} ·{" "}
+                  {c.recipe === "project" ? "專案建置" : c.recipe + ".py"} · {c.oid.slice(0, 8)} ·{" "}
                   {terminal ? "結案紀錄" : !c.current ? "須重測" : c.passed ? "通過" : "未通過"}　
                 </span>
               ))}

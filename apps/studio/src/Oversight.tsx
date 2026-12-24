@@ -144,6 +144,7 @@ const names: Record<string, string> = {
   "collab.collected": "收集意見",
   "collab.decided": "協作決議",
   "collab.completed": "協作完成",
+  "workspace.restored": "還原專案版本",
   "workspace.saved": "儲存程式版本",
   "workspace.started": "派送修改",
   "workspace.staged": "建立修改分支",

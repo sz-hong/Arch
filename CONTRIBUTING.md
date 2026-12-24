@@ -442,3 +442,20 @@ python3 -B scripts/check_organization_upgrade.py /path/to/stage34/arch-core --st
 ```
 
 核對預算不足時整批撤回、跨專案拒絕、QA 凍結、版本失效、取消、重啟、付費修復只重送未通過的目標、成果預覽及驗收。測試流程與限制見[工程交付手冊](docs/v0.13.0/DEVELOPMENT.md)。
+
+## Stage 36　多檔案專案
+
+沿用 Stage 35 的非 root Linux x86_64 環境。測試使用拋棄式 PostgreSQL、受管 Git、合成訂單、Mock 員工與 Chromium 測試橋接。設定 ARCH_BUNDLE_SHOTS 指向既有目錄可保存建置與還原畫面。升級測試須使用可信任的 Stage 35 Core。
+
+```sh
+cargo build --locked -p arch-core
+pnpm build
+python3 -B scripts/check_bundle.py --studio
+python3 -B scripts/check_workspace.py
+python3 -B scripts/check_development.py --studio
+python3 -B scripts/check_product.py
+python3 -B scripts/check_product_studio.py
+python3 -B scripts/check_organization_upgrade.py /path/to/stage35/arch-core --stage35
+```
+
+涵蓋跨模組匯入、依賴核對、錯誤行號、資源上限、跨專案拒絕、獨立 QA 凍結、兩名員工的分支整合、版本還原與重新驗收。詳見[操作手冊](docs/v0.13.0/PROJECTS.md)。

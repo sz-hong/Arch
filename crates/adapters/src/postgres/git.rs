@@ -3,6 +3,7 @@
 use super::Failure::{self, Rejected};
 use arch_runtime::workspace::{MAX_FILES, path_ok};
 use std::{
+    collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
     process::Stdio,
@@ -158,19 +159,7 @@ impl Repo {
         if head.is_empty() {
             return Ok(vec![]);
         }
-        if !oid(head) {
-            return Err(BAD);
-        }
-        let raw = self.git(&["ls-tree", "-rz", head]).await?;
-        let mut paths = Vec::new();
-        for entry in raw.split_terminator('\0') {
-            let (info, path) = entry.split_once('\t').ok_or(BAD)?;
-            if !info.starts_with("100644 blob ") || !path_ok(path) || paths.len() >= MAX_FILES {
-                return Err(BAD);
-            }
-            paths.push(path.to_owned());
-        }
-        Ok(paths)
+        Ok(self.inventory(head).await?.into_keys().collect())
     }
     pub async fn read(&self, head: &str, path: &str) -> Result<String, Failure> {
         if !oid(head) || !path_ok(path) {
@@ -208,35 +197,117 @@ impl Repo {
         {
             return Err(Rejected("workspace_path"));
         }
-        let index = self.dir.join(format!("index-{id}"));
-        let blob = self
-            .run(&["hash-object", "-w", "--stdin"], Some(text), None, false)
-            .await?
-            .0;
-        if !oid(blob.trim()) {
+        let tree = self.write_tree(id, base, [(path, Some(text))]).await?;
+        self.publish_tree(id, base, &tree, kind, second.into_iter())
+            .await
+    }
+
+    pub async fn inventory(&self, head: &str) -> Result<BTreeMap<String, String>, Failure> {
+        if !oid(head) {
             return Err(BAD);
         }
-        let read = if base.is_empty() { "--empty" } else { base };
-        self.run(&["read-tree", read], None, Some(&index), false)
-            .await?;
-        self.run(
-            &[
-                "update-index",
-                "--add",
-                "--cacheinfo",
-                &format!("100644,{},{}", blob.trim(), path),
-            ],
-            None,
-            Some(&index),
-            false,
-        )
-        .await?;
-        let tree = self
-            .run(&["write-tree"], None, Some(&index), false)
+        let mut result = BTreeMap::new();
+        for entry in self
+            .git(&["ls-tree", "-rz", head])
             .await?
-            .0;
-        fs::remove_file(&index).map_err(|_| IO)?;
-        if !oid(tree.trim()) {
+            .split_terminator('\0')
+        {
+            let (info, path) = entry.split_once('\t').ok_or(BAD)?;
+            let hash = info.strip_prefix("100644 blob ").ok_or(BAD)?;
+            if !oid(hash) || !path_ok(path) || result.len() >= MAX_FILES {
+                return Err(BAD);
+            }
+            result.insert(path.to_owned(), hash.to_owned());
+        }
+        Ok(result)
+    }
+
+    pub async fn restore_tree(
+        &self,
+        id: &str,
+        base: &str,
+        target: &str,
+    ) -> Result<(String, String), Failure> {
+        if !oid(target) {
+            return Err(BAD);
+        }
+        let tree = self
+            .git(&["rev-parse", &format!("{target}^{{tree}}")])
+            .await?;
+        self.publish_tree(id, base, tree.trim(), "restore", std::iter::empty())
+            .await
+    }
+
+    pub async fn write_tree<'a>(
+        &self,
+        id: &str,
+        base: &str,
+        changes: impl IntoIterator<Item = (&'a str, Option<&'a str>)>,
+    ) -> Result<String, Failure> {
+        if !uuid(id) || (!base.is_empty() && !oid(base)) {
+            return Err(BAD);
+        }
+        let index = self.dir.join(format!("index-{id}"));
+        let result = async {
+            let read = if base.is_empty() { "--empty" } else { base };
+            self.run(&["read-tree", read], None, Some(&index), false)
+                .await?;
+            for (path, value) in changes {
+                if !path_ok(path) {
+                    return Err(BAD);
+                }
+                let Some(text) = value else {
+                    self.run(
+                        &["update-index", "-z", "--index-info"],
+                        Some(&format!(
+                            "0 0000000000000000000000000000000000000000\t{path}\0"
+                        )),
+                        Some(&index),
+                        false,
+                    )
+                    .await?;
+                    continue;
+                };
+                let blob = self
+                    .run(&["hash-object", "-w", "--stdin"], Some(text), None, false)
+                    .await?
+                    .0;
+                if !oid(blob.trim()) {
+                    return Err(BAD);
+                }
+                self.run(
+                    &[
+                        "update-index",
+                        "--add",
+                        "--cacheinfo",
+                        &format!("100644,{},{}", blob.trim(), path),
+                    ],
+                    None,
+                    Some(&index),
+                    false,
+                )
+                .await?;
+            }
+            Ok(self
+                .run(&["write-tree"], None, Some(&index), false)
+                .await?
+                .0
+                .trim()
+                .to_owned())
+        }
+        .await;
+        let _ = fs::remove_file(&index);
+        result
+    }
+    pub async fn publish_tree<'a>(
+        &self,
+        id: &str,
+        base: &str,
+        tree: &str,
+        kind: &str,
+        others: impl Iterator<Item = &'a str>,
+    ) -> Result<(String, String), Failure> {
+        if !uuid(id) || (!base.is_empty() && !oid(base)) || !oid(tree) {
             return Err(BAD);
         }
         let message = format!("Arch {kind} {id}");
@@ -244,7 +315,10 @@ impl Repo {
         if !base.is_empty() {
             args.extend(["-p", base]);
         }
-        if let Some(other) = second {
+        for other in others {
+            if !oid(other) {
+                return Err(BAD);
+            }
             args.extend(["-p", other]);
         }
         let commit = self.git(&args).await?.trim().to_owned();

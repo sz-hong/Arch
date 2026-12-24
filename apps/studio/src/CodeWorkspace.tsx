@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import {
   ArrowLeft,
   Check,
@@ -21,6 +21,7 @@ import { bytes, call, money, type Control, type Project, type Session } from "./
 import { BuildPanel, type Products } from "./BuildPanel"
 import "./code.css"
 
+const ProjectBuild = lazy(() => import("./ProjectBuild"))
 export type Draft = { path: string; text: string; original: string | null }
 type Version = { oid: string; path: string; kind: "save" | "agent" | "integrate"; branch: string }
 type Task = {
@@ -38,7 +39,8 @@ type Task = {
   rejected: boolean
   integrated: string | null
 }
-type Status = {
+export type Status = {
+  stacks: string[]
   products: Products
   available: boolean
   directory: string | null
@@ -83,6 +85,10 @@ type Quote = {
 type Props = { project: Project; sessions: Session[]; control: Control; drafts: Map<string, Draft> }
 const labels = { save: "儲存", agent: "提案", integrate: "整合" }
 const errors: Record<string, string> = {
+  dependency_mismatch: "依賴檔與 arch.json 的 SHA-256 不符。請確認來源與鎖定版本。",
+  invalid_manifest: "請確認 arch.json 的執行環境、入口、模組名稱與測試格式。",
+  missing_module: "找不到 arch.json 或其中宣告的檔案。",
+  invalid_selection_json: "請輸入有效的 JSON。",
   development_active: "請先在「工程交付」完成或取消本批工作。",
   development_denied: "請確認本案有足夠的工程人員與獨立 QA，並檢查派任與模型。",
   unsupported_goal: "目前限含登入或 Todo 的產品計畫。",
@@ -110,7 +116,7 @@ const errors: Record<string, string> = {
   context_limit: "請縮小所選範圍。",
   approval_required: "預覽已過期，請重新核對。",
   busy: "員工有其他工作進行中。",
-  workspace_limit: "待處理提案已達上限，請先完成審查。",
+  workspace_limit: "提案或建置內容超過上限，請縮小範圍。",
   merge_conflict: "請先清除衝突標記。",
   paused: "公司已暫停派送。",
 }
@@ -191,6 +197,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
   const project_id = project.project_id
   const people = sessions.filter((s) => s.employee && !s.employee.ended)
   const key = (p: string) => project_id + "/" + p
+  const [bundle, showBundle] = useState(false)
   const [building, showBuild] = useState(false)
   const [status, setStatus] = useState<Status>()
   const [file, setFile] = useState<Draft>()
@@ -227,6 +234,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
   const read = async (p: string, oid: string) =>
     (await call<{ content: string }>("workspace.read", { project_id, path: p, head: oid })).content
   function reset() {
+    showBundle(false)
     showBuild(false)
     preview(undefined)
     compare(undefined)
@@ -926,8 +934,29 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
         <p>本版需要 Linux 與 /usr/bin/git。</p>
       ) : (
         status &&
-        (building ? (
+        (bundle ? (
+          <Suspense fallback="讀取多檔案專案…">
+            <ProjectBuild
+              project_id={project_id}
+              status={status}
+              drafts={drafts}
+              busy={busy}
+              paused={control.paused}
+              work={work}
+              back={() => {
+                showBundle(false)
+                report("")
+              }}
+              edit={(target) => void work(() => load(target))}
+              refresh={async () => setStatus(await call<Status>("workspace.status", { project_id }))}
+            />
+          </Suspense>
+        ) : building ? (
           <BuildPanel
+            bundle={() => {
+              report("")
+              showBundle(true)
+            }}
             project_id={project_id}
             head={status.head}
             source={path}
@@ -940,7 +969,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
             work={work}
             back={() => {
               if (head !== status.head) {
-                void work(() => load(path || undefined))
+                void work(() => load(status.files.includes(path) ? path : undefined))
                 return
               }
               showBuild(false)

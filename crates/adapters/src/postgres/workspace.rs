@@ -88,7 +88,7 @@ pub(super) async fn status(
         JOIN assignment x ON x.session_id=r.session_id JOIN employee e ON e.agent_id=x.agent_id
         LEFT JOIN live_session s ON s.id=x.session_id LEFT JOIN ws_rejected z ON z.run_id=r.id
         LEFT JOIN ws_version v ON v.source_run=r.id AND v.kind='agent'
-        LEFT JOIN ws_version i ON i.source_run=r.id AND i.kind='integrate'
+        LEFT JOIN ws_merged i ON i.run_id=r.id
         WHERE w.project_id=$1 ORDER BY (i.oid IS NULL AND z.run_id IS NULL) DESC,r.created_at DESC LIMIT 64",
         &[&project]).await?.iter().map(|r|r.get(0)).collect();
     let location = tx
@@ -103,7 +103,7 @@ pub(super) async fn status(
         .as_ref()
         .map(|r| format!("studio/{}", r.get::<_, &str>(0)));
     Ok(
-        json!({"products":super::product::status(tx,project).await?,"head":current,"branch":branch,"directory":directory,"files":files,"versions":versions,"tasks":tasks,
+        json!({"stacks":arch_runtime::bundle::stacks(&files),"products":super::product::status(tx,project).await?,"head":current,"branch":branch,"directory":directory,"files":files,"versions":versions,"tasks":tasks,
         "available":cfg!(target_os="linux")&&Path::new("/usr/bin/git").is_file()}),
     )
 }
@@ -292,7 +292,7 @@ pub(super) async fn start(
         .query_one(
             "SELECT count(*) FROM ws_edit w WHERE project_id=$1
         AND NOT EXISTS(SELECT FROM ws_rejected WHERE run_id=w.run_id)
-        AND NOT EXISTS(SELECT FROM ws_version WHERE source_run=w.run_id AND kind='integrate')",
+        AND NOT EXISTS(SELECT FROM ws_merged WHERE run_id=w.run_id)",
             &[&e.project_id],
         )
         .await?
@@ -342,7 +342,7 @@ async fn pending(tx: &Transaction<'_>, t: &Task) -> Result<tokio_postgres::Row, 
         LEFT JOIN ws_version v ON v.source_run=w.run_id AND v.kind='agent'
         WHERE w.run_id=$1 AND w.project_id=$2 AND r.state='completed' AND u.status='settled'
         AND NOT EXISTS(SELECT FROM ws_rejected WHERE run_id=r.id)
-        AND NOT EXISTS(SELECT FROM ws_version WHERE source_run=r.id AND kind='integrate')",
+        AND NOT EXISTS(SELECT FROM ws_merged WHERE run_id=r.id)",
         &[&t.task_id, &t.project_id],
     )
     .await?
@@ -398,6 +398,9 @@ pub(super) async fn review(tx: &Transaction<'_>, root: &Path, t: &Task) -> Resul
     let current = head(tx, &t.project_id, true).await?;
     let repo = repo(tx, root, &t.project_id, false).await?;
     let original = repo.read(base, path).await?;
+    if !repo.files(&current).await?.iter().any(|p| p == path) {
+        return Err(STALE);
+    }
     let owner = repo.read(&current, path).await?;
     let agent = repo.read(proposal, path).await?;
     let diff = repo.diff(base, proposal, path).await?;
@@ -450,7 +453,7 @@ pub(super) async fn integrate(
 
 pub(super) async fn reject(tx: &Transaction<'_>, t: &Task) -> Result<Value, Failure> {
     tx.query_opt("INSERT INTO ws_rejected(run_id) SELECT run_id FROM ws_edit WHERE project_id=$1 AND run_id=$2
-        AND NOT EXISTS(SELECT FROM ws_version WHERE source_run=$2 AND kind='integrate')
+        AND NOT EXISTS(SELECT FROM ws_merged WHERE run_id=$2)
         ON CONFLICT DO NOTHING RETURNING run_id",&[&t.project_id,&t.task_id]).await?.ok_or(STALE)?;
     runs::cancel(tx, &t.project_id, &t.task_id).await?;
     Ok(json!({"project_id":t.project_id,"run_id":t.task_id}))

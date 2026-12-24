@@ -1,0 +1,13 @@
+{
+  "runtime": "python-json-v1",
+  "entry": "main",
+  "modules": ["src/main.py", "src/pricing.py"],
+  "dependencies": [
+    {"path": "vendor/shipping.py", "sha256": "6634ac7a0c86e88c81b846d054fe3c4c74696be2501f8104ff78c98fb9861372"}
+  ],
+  "tests": [
+    {"name": "空購物車", "input": {"items": []}, "expected": {"subtotal": 0, "shipping": 0, "total": 0}},
+    {"name": "一般運費", "input": {"items": [{"price": 120, "quantity": 2}]}, "expected": {"subtotal": 240, "shipping": 60, "total": 300}},
+    {"name": "滿千免運", "input": {"items": [{"price": 500, "quantity": 2}]}, "expected": {"subtotal": 1000, "shipping": 0, "total": 1000}}
+  ]
+}
