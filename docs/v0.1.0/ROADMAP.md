@@ -102,6 +102,7 @@
 | [34 跨部門交付審查](../v0.13.0/DELIVERY.md) | 主管與 QA 規則、上游版本、交接紀錄、衝突與補件、總經理彙整 | Linux Core、schema v18、合成 HTTPS 與 Chromium 測試橋接。預設關閉，規則無法判斷事實真偽 |
 | [35 工程交付](../v0.13.0/DEVELOPMENT.md) | 工程分工、整批預留、獨立分支、隔離測試、限次修復與 Owner 驗收 | schema v19、合成 HTTPS 與 Chromium 測試橋接。限登入、Todo 兩個 Python 原型 |
 | [36 多檔案專案](../v0.13.0/PROJECTS.md) | 合併跨檔案變更、隔離測試、執行預覽與整版還原 | schema v20、Linux 與 Chromium 測試橋接。僅執行 Python JSON 函式，依賴須在專案內鎖定 |
+| [37 多語言執行與 Web 預覽](../v0.13.0/WEB.md) | 隔離執行 JS、TS 及 Python，入口試修、表單預覽、啟停與請求紀錄 | schema v21、Linux x86_64 與 Chromium 測試橋接。限同步 JSON 函式與本機依賴 |
 
 ## 外部整合順序提案
 

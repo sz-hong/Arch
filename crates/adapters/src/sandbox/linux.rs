@@ -366,3 +366,114 @@ pub(crate) async fn product(
     )
     .await
 }
+
+// The trusted addon is embedded in Core, never loaded from a project, PATH or
+// a writable plugin directory. Pass a sealed, anonymous fd only to this child.
+fn node_guard() -> Result<File, &'static str> {
+    use std::io::Write;
+    // SAFETY: constant C string, checked return value, sole owner of new fd.
+    let fd = unsafe {
+        libc::memfd_create(
+            c"arch-guard".as_ptr(),
+            libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING,
+        )
+    };
+    if fd < 0 {
+        return Err(UNAVAILABLE);
+    }
+    // SAFETY: memfd_create succeeded and ownership has not been transferred.
+    let mut guard = unsafe { File::from_raw_fd(fd) };
+    guard
+        .write_all(include_bytes!(concat!(env!("OUT_DIR"), "/guard.node")))
+        .map_err(|_| UNAVAILABLE)?;
+    let seals = libc::F_SEAL_GROW | libc::F_SEAL_SHRINK | libc::F_SEAL_WRITE | libc::F_SEAL_SEAL;
+    // SAFETY: fd is live, seals are scalar flags.
+    if unsafe { libc::fcntl(fd, libc::F_ADD_SEALS, seals) } != 0 {
+        return Err(UNAVAILABLE);
+    }
+    Ok(guard)
+}
+
+pub(crate) async fn node(
+    input: &str,
+    typescript: bool,
+    stop: watch::Receiver<()>,
+) -> Result<String, &'static str> {
+    let path = std::env::var_os("ARCH_NODE_BIN")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| "/usr/bin/node".into());
+    if !path.is_absolute() || !path.is_file() {
+        return Err("node_unavailable");
+    }
+    let guard = node_guard()?;
+    let fd = guard.as_raw_fd();
+    let parent = std::process::id() as i32;
+    let mut cmd = Command::new(&path);
+    cmd.env_clear()
+        .env("MALLOC_ARENA_MAX", "2")
+        .current_dir("/")
+        .kill_on_drop(true)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .args([
+            "--disable-wasm-trap-handler",
+            "--wasm-max-mem-pages=1024",
+            "--single-threaded",
+            "--max-old-space-size=48",
+            "--no-warnings",
+            "-e",
+            include_str!("node.cjs"),
+        ])
+        .arg(format!("/proc/self/fd/{fd}"))
+        .arg(if typescript { "ts" } else { "js" });
+    // SAFETY: only scalar syscalls after fork. Close all inherited non-stdio
+    // descriptors on exec, except the sealed guard. Recheck the original parent.
+    unsafe {
+        cmd.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0
+                || libc::getppid() != parent
+                || libc::syscall(
+                    libc::SYS_close_range,
+                    3u32,
+                    u32::MAX,
+                    libc::CLOSE_RANGE_CLOEXEC,
+                ) != 0
+                || libc::fcntl(fd, libc::F_SETFD, 0) != 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let child = cmd.spawn().map_err(|_| UNAVAILABLE)?;
+    drop(guard);
+    let pid = child.id().ok_or(UNAVAILABLE)?;
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(WALL_MS);
+    let memory = async {
+        loop {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+            let Ok(stat) = fs_status(pid) else { continue };
+            if stat > 128 * 1024 {
+                return Err("memory_limit");
+            }
+        }
+    };
+    tokio::select! {
+        result=supervise(child,input,16384,stop,deadline,deadline+Duration::from_secs(1))=>result,
+        result=memory=>result,
+    }
+}
+fn fs_status(pid: u32) -> io::Result<usize> {
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status"))?;
+    Ok(status
+        .lines()
+        .find_map(|s| {
+            s.strip_prefix("VmRSS:")?
+                .split_whitespace()
+                .next()?
+                .parse()
+                .ok()
+        })
+        .unwrap_or_default())
+}

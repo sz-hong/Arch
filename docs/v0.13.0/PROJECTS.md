@@ -1,5 +1,7 @@
 # Stage 36　多檔案專案建置
 
+> [Stage 37](WEB.md) 延伸本頁流程，加入 Node.js、TypeScript、本機試修及 Web 預覽。
+
 Owner 可將工作區草稿與已審查的員工分支放進同一批，先在本機執行跨檔案測試。全部通過後，Arch 才建立一個新的 Owner 提交，並保留每個員工分支的來源。也可以單獨測試目前版本。建置、比對、執行預覽與還原不呼叫模型。
 
 本階段支援以 Python 函式接收並回傳 JSON 的專案。技術棧標籤依已提交檔名與副檔名辨識 Python、Node.js、TypeScript、JavaScript、Rust、Go 和 Web。標籤僅供辨識。執行環境只有 python-json-v1，沒有任意 shell、線上套件安裝、常駐伺服器或部署。

@@ -1,5 +1,6 @@
-//! Test a bounded, in-memory Python project before publishing one Git tree.
+//! Test a bounded, in-memory project before publishing one Git tree.
 //! Expected values stay in Core. The child receives only declared modules and inputs.
+pub(super) mod web;
 use super::{Failure, Store, product, sha256, workspace};
 use crate::sandbox;
 use Failure::Rejected;
@@ -115,6 +116,7 @@ struct Manifest {
     modules: Vec<String>,
     dependencies: Vec<Dependency>,
     tests: Vec<Example>,
+    web: Option<Web>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -130,11 +132,52 @@ struct Example {
     expected: Value,
 }
 
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Web {
+    title: String,
+    description: String,
+    submit: String,
+    highlight: Option<String>,
+    fields: Vec<Field>,
+}
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Field {
+    key: String,
+    label: String,
+    value: Value,
+}
+impl Web {
+    fn valid(&self) -> bool {
+        let label = |s: &str| !s.trim().is_empty() && s.len() <= 240 && text_ok(s).is_ok();
+        let mut keys = BTreeSet::new();
+        label(&self.title)
+            && label(&self.description)
+            && label(&self.submit)
+            && self.highlight.as_deref().is_none_or(label)
+            && (1..=12).contains(&self.fields.len())
+            && self.fields.iter().all(|f| {
+                label(&f.label)
+                    && f.key.len() <= 48
+                    && f.key.starts_with(|c: char| c.is_ascii_alphabetic())
+                    && f.key
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                    && keys.insert(&f.key)
+                    && (f.value.is_number()
+                        || f.value
+                            .as_str()
+                            .is_some_and(|v| v.len() <= 256 && text_ok(v).is_ok()))
+            })
+    }
+}
+
 fn module_name(path: &str) -> Result<&str, Failure> {
     let name = path
         .rsplit('/')
         .next()
-        .and_then(|s| s.strip_suffix(".py"))
+        .and_then(|s| s.rsplit_once('.').map(|v| v.0))
         .ok_or(MANIFEST)?;
     if !path_ok(path)
         || !name.starts_with(|c: char| c.is_ascii_alphabetic())
@@ -150,7 +193,13 @@ impl Manifest {
     fn parse(text: &str) -> Result<Self, Failure> {
         let m: Self = serde_json::from_str(text).map_err(|_| MANIFEST)?;
         let mut names = BTreeSet::new();
-        if m.runtime != SUITE
+        let extension = match m.runtime.as_str() {
+            SUITE => ".py",
+            "node-json-v1" => ".js",
+            "typescript-json-v1" => ".ts",
+            _ => return Err(MANIFEST),
+        };
+        if m.web.as_ref().is_some_and(|w| !w.valid())
             || !(1..=16).contains(&m.tests.len())
             || m.modules.is_empty()
             || m.modules.len() + m.dependencies.len() > 24
@@ -165,7 +214,10 @@ impl Manifest {
         }
         let mut seen = BTreeSet::new();
         for path in &m.modules {
-            if path.starts_with("vendor/") || !seen.insert(module_name(path)?) {
+            if !path.ends_with(extension)
+                || path.starts_with("vendor/")
+                || !seen.insert(module_name(path)?)
+            {
                 return Err(MANIFEST);
             }
         }
@@ -173,7 +225,10 @@ impl Manifest {
             return Err(MANIFEST);
         }
         for dep in &m.dependencies {
-            if !dep.path.starts_with("vendor/") || !seen.insert(module_name(&dep.path)?) {
+            if !dep.path.ends_with(extension)
+                || !dep.path.starts_with("vendor/")
+                || !seen.insert(module_name(&dep.path)?)
+            {
                 return Err(MANIFEST);
             }
         }
@@ -313,6 +368,51 @@ async fn prepare(tx: &Transaction<'_>, root: &Path, d: &ProjectBuild) -> Result<
 }
 
 impl Bundle {
+    async fn execute(
+        &self,
+        input: &str,
+        stop: tokio::sync::watch::Receiver<()>,
+    ) -> Result<String, &'static str> {
+        match self.manifest.runtime.as_str() {
+            SUITE => sandbox::product(input, stop).await,
+            "node-json-v1" => sandbox::node(input, false, stop).await,
+            "typescript-json-v1" => sandbox::node(input, true, stop).await,
+            _ => Err("sandbox_unavailable"),
+        }
+    }
+    // Try a single, deterministic entry-point fix. Never alter the submitted
+    // snapshot, vendor code or expected answers. The Owner reviews a new draft.
+    async fn diagnose(&self, stop: tokio::sync::watch::Receiver<()>) -> Option<Value> {
+        let index = self
+            .modules
+            .iter()
+            .position(|m| m["name"] == self.manifest.entry)?;
+        let source = self.modules[index]["source"].as_str()?;
+        let fixes: &[(&str, &str)] = if self.manifest.runtime == SUITE {
+            &[("def Run(", "def run("), ("def main(", "def run(")]
+        } else {
+            &[
+                ("module.export.run", "module.exports.run"),
+                ("exports.Run", "exports.run"),
+                ("exports.main", "exports.run"),
+            ]
+        };
+        let (from, to) = fixes.iter().find(|(from, _)| {
+            source.matches(from).count() == 1 && source.lines().any(|l| l.starts_with(from))
+        })?;
+        let corrected = source.replacen(from, to, 1);
+        text_ok(&corrected).ok()?;
+        let mut request: Value = serde_json::from_str(&self.input(None).ok()?).ok()?;
+        request["modules"][index]["source"] = json!(corrected);
+        let input = request.to_string();
+        if input.len() > 262144 {
+            return None;
+        }
+        let ret = self.execute(&input, stop).await;
+        (self.result(ret, false).ok()?["passed"] == true)
+            .then(|| json!({"index":index,"from":from,"to":to,"verified":true}))
+    }
+
     fn input(&self, preview: Option<Value>) -> Result<String, Failure> {
         let inputs: Vec<_> = match preview {
             Some(value) => vec![json!([value])],
@@ -344,7 +444,9 @@ impl Bundle {
             }
         };
         let body = match output {
-            Err(e @ ("sandbox_unavailable" | "worker_interrupted")) => return Err(Rejected(e)),
+            Err(e @ ("node_unavailable" | "sandbox_unavailable" | "worker_interrupted")) => {
+                return Err(Rejected(e));
+            }
             Err(e) => return fail(e),
             Ok(body) => body,
         };
@@ -447,7 +549,7 @@ async fn check_preview(
     digest: &str,
 ) -> Result<(), Failure> {
     tx.query_opt("SELECT FROM product_check c WHERE project_id=$1 AND oid=$2 AND id=$3 AND recipe='project'
-        AND report->>'suite'=$4 AND report->>'passed'='true' AND report->>'sha256'=$5
+        AND report->>'suite' IN ($4,'node-json-v1','typescript-json-v1') AND report->>'passed'='true' AND report->>'sha256'=$5
         AND NOT EXISTS(SELECT FROM product_check f WHERE f.project_id=c.project_id AND f.recipe=c.recipe AND f.seq>c.seq)",
         &[&d.project_id,&d.head,&report,&SUITE,&digest]).await?.ok_or(Rejected("build_required"))?;
     Ok(())
@@ -455,6 +557,9 @@ async fn check_preview(
 
 impl Store {
     pub(super) async fn bundle(&self, id: &str, op: Operation) -> Result<Value, Failure> {
+        // Cap the optional retry including time already spent reading the
+        // workspace. Reserve 600 ms of the IPC deadline for rechecks and commit.
+        let repair_deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(2400);
         let hash = sha256(&serde_json::to_vec(&op).map_err(|_| INVALID)?);
         let (d, preview) = match op {
             Operation::BuildProject(d) => (d, None),
@@ -518,7 +623,16 @@ impl Store {
         tx.commit().await?;
         drop(client);
         let start = std::time::Instant::now();
-        let output = sandbox::product(&input, stop.clone()).await;
+        let output = bundle.execute(&input, stop.clone()).await;
+        let mut report = bundle.result(output, preview.is_some())?;
+        if preview.is_none()
+            && report["error"] == "runtime"
+            && !stop.has_changed().unwrap_or(true)
+            && let Ok(Some(repair)) =
+                tokio::time::timeout_at(repair_deadline, bundle.diagnose(stop.clone())).await
+        {
+            report["repair"] = repair;
+        }
         let elapsed = start.elapsed().as_millis() as u64;
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
@@ -526,9 +640,9 @@ impl Store {
             return Err(Rejected("worker_interrupted"));
         }
         current(&tx, p, &d.head).await?;
-        if let Some((report, _)) = preview {
-            check_preview(&tx, &d, &report, &bundle.digest).await?;
-            return bundle.result(output, true);
+        if let Some((report_id, _)) = preview {
+            check_preview(&tx, &d, &report_id, &bundle.digest).await?;
+            return Ok(report);
         }
         if tx.query_opt(
             "SELECT FROM receipt WHERE request_id=$1 UNION ALL SELECT FROM tool_pending WHERE request_id=$1",
@@ -541,7 +655,6 @@ impl Store {
             return Err(STALE);
         }
         let plan = d.plan.as_ref().map(|p| p.plan_id.as_str());
-        let mut report = bundle.result(output, false)?;
         let applied = !d.changes.is_empty() && report["passed"] == true;
         let oid = if applied {
             publish(&tx, &self.root, &d, &bundle.parents).await?
@@ -555,7 +668,7 @@ impl Store {
             .collect();
         let Value::Object(metadata) = json!({
             "project_id":p,"oid":oid,"base":d.head,"plan_id":plan,
-            "recipe":"project","suite":SUITE,"sha256":bundle.digest,"elapsed_ms":elapsed,
+            "recipe":"project","suite":bundle.manifest.runtime,"sha256":bundle.digest,"elapsed_ms":elapsed,
             "modules":bundle.manifest.modules.len(),"dependencies":bundle.manifest.dependencies.len(),
             "applied":applied,"changes":d.changes.len(),"tasks":attempts
         }) else {
@@ -604,4 +717,24 @@ fn manifest_rejects_ambiguous_or_external_modules() {
         assert!(Manifest::parse(&sample.replace("src/pricing.py", path)).is_err());
     }
     assert!(Manifest::parse(&sample.replace("python-json-v1", "shell")).is_err());
+}
+
+#[test]
+fn web_manifest_locks_language_and_form_schema() {
+    let sample = include_str!("../../../../examples/web/arch.json");
+    assert!(Manifest::parse(sample).is_ok());
+    for (before, after) in [
+        ("main.ts", "main.js"),
+        ("delivery.ts", "delivery.py"),
+        ("quantity", "price"),
+        ("price", "__proto__"),
+        ("320", "false"),
+        (
+            "\"submit\":",
+            "\"action\":\"https://example.invalid\",\"submit\":",
+        ),
+    ] {
+        let changed = sample.replacen(before, after, 1);
+        assert!(Manifest::parse(&changed).is_err(), "{after}");
+    }
 }

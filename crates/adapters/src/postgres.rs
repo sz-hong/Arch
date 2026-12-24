@@ -50,6 +50,7 @@ pub struct Store {
     embeddings: std::sync::OnceLock<embedding::Manager>,
     vector_enabled: bool,
     client: Mutex<Client>,
+    web: Mutex<bundle::web::Sessions>,
     product_slot: Mutex<()>,
     stop_product: tokio::sync::watch::Sender<()>,
     root: std::path::PathBuf,
@@ -119,7 +120,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=20) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=21) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -237,6 +238,12 @@ impl Store {
         tx.batch_execute(include_str!("bundle.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.execute(
+            "UPDATE schema_migration SET version=21 WHERE version=20",
+            &[],
+        )
+        .await
+        .map_err(io::Error::other)?;
         let vector_enabled = embedding::initialize(&tx).await.map_err(io::Error::other)?;
         let mismatch = tx.query_one(
             "SELECT EXISTS(SELECT 1 FROM budget b LEFT JOIN (
@@ -252,6 +259,7 @@ impl Store {
         let client = connect(cfg.user("arch_app").password(app_secret)).await?;
         Ok(Self {
             client: Mutex::new(client),
+            web: Mutex::default(),
             product_slot: Mutex::new(()),
             stop_product: tokio::sync::watch::channel(()).0,
             embeddings: Default::default(),
@@ -274,7 +282,11 @@ impl Store {
         self.paused.load(Ordering::Acquire)
     }
 
-    pub async fn execute(&self, id: &str, op: Operation) -> Result<Value, &'static str> {
+    pub async fn execute(
+        self: &std::sync::Arc<Self>,
+        id: &str,
+        op: Operation,
+    ) -> Result<Value, &'static str> {
         let check = matches!(op, Operation::CheckKey { .. });
         let data = self.apply(id, op).await.map_err(|e| match e {
             Failure::Rejected(code) => code,
@@ -291,7 +303,13 @@ impl Store {
         Ok(data)
     }
 
-    async fn apply(&self, id: &str, op: Operation) -> Result<Value, Failure> {
+    async fn apply(self: &std::sync::Arc<Self>, id: &str, op: Operation) -> Result<Value, Failure> {
+        if matches!(
+            op,
+            Operation::StartWeb { .. } | Operation::StopWeb { .. } | Operation::WebStatus { .. }
+        ) {
+            return self.preview_service(op).await;
+        }
         if matches!(
             op,
             Operation::CheckProduct(_) | Operation::PreviewProduct(_)

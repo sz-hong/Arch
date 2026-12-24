@@ -116,6 +116,19 @@ pub enum Operation {
     Evidence { seq: i64 },
     #[serde(rename = "oversight.change")]
     Intervene(oversight::Directive),
+    #[serde(rename = "web.start")]
+    StartWeb {
+        project_id: String,
+        head: String,
+        report_id: String,
+    },
+    #[serde(rename = "web.status")]
+    WebStatus { project_id: String },
+    #[serde(rename = "web.stop")]
+    StopWeb {
+        project_id: String,
+        session_id: String,
+    },
     #[serde(rename = "build.project")]
     BuildProject(bundle::ProjectBuild),
     #[serde(rename = "build.run")]

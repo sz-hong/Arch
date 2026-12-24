@@ -459,3 +459,19 @@ python3 -B scripts/check_organization_upgrade.py /path/to/stage35/arch-core --st
 ```
 
 涵蓋跨模組匯入、依賴核對、錯誤行號、資源上限、跨專案拒絕、獨立 QA 凍結、兩名員工的分支整合、版本還原與重新驗收。詳見[操作手冊](docs/v0.13.0/PROJECTS.md)。
+
+## Stage 37　多語言建置與本機 Web 預覽
+
+沿用 Stage 36 的測試環境，另備 C 編譯器、libseccomp.so.2 和 .node-version 指定的 Node.js。Core 預設使用 /usr/bin/node。若安裝於其他位置，請在啟動 Core 前設定 ARCH_NODE_BIN，確認它是可信的絕對路徑。請勿從專案的 node_modules 選取執行檔。
+
+```sh
+export ARCH_NODE_BIN="$(command -v node)"
+cargo build --locked -p arch-core
+pnpm build
+pnpm test
+python3 -B scripts/check_web.py --studio
+python3 -B scripts/check_bundle.py --studio
+python3 -B scripts/check_organization_upgrade.py /path/to/stage36/arch-core --stage36
+```
+
+測試使用拋棄式資料庫、合成訂單、真實本機 HTTP 服務與 Chromium 測試橋接。設定 ARCH_WEB_SHOTS 指向既有目錄可保存桌面與手機寬度畫面。升級測試須提供可信的 Stage 36 執行檔。正式資料升級前先停妥 Core，同時備份 PostgreSQL 和 studio。詳見[預覽手冊](docs/v0.13.0/WEB.md)。

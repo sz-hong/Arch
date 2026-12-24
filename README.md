@@ -6,13 +6,15 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 ## v0.13.0 開發進度
 
+[Stage 37 多語言執行與 Web 預覽](docs/v0.13.0/WEB.md)支援 Node.js、TypeScript 與 Python 同步 JSON 函式。Owner 可套用本機驗證過的入口修復，在 Studio [試用訂單網站](docs/v0.13.0/images/web.png)，切換[手機寬度及查看執行紀錄](docs/v0.13.0/images/terminal.png)。限本機固定表單與專案內鎖定的依賴。
+
 [Stage 36 多檔案專案](docs/v0.13.0/PROJECTS.md)可一起測試工作區草稿與多個員工分支，通過後一次提交。從[購物車試算](docs/v0.13.0/images/project.png)開始，試用自己的 Python 模組、雜湊鎖定的本機依賴及 JSON 案例。可在[還原預覽](docs/v0.13.0/images/restore.png)核對整版變更，保留原始歷史。
 
 [Stage 35 工程交付](docs/v0.13.0/DEVELOPMENT.md)可從待驗收的產品計畫建立登入與 Todo 兩個 Python 原型。Owner [核准分工與費用](docs/v0.13.0/images/dispatch.png)後，工程人員分支工作，QA 在本機隔離測試。整批通過才[整合到 Owner 版本](docs/v0.13.0/images/integrated.png)。付費修復及最終驗收仍需 Owner 核准。
 
 [Stage 34 跨部門交付審查](docs/v0.13.0/DELIVERY.md)讓 Owner 在新計畫啟用主管與 QA 的本機規則。總經理彙整[數值分歧](docs/v0.13.0/images/conflict.png)與補件，並記錄[上游版本及分享範圍](docs/v0.13.0/images/handoff.png)。啟用後仍由 Owner 裁決風險、核准付費補件與最終驗收。
 
-**升級前先停妥 Core，備份 PostgreSQL 與 Arch 資料目錄下的 studio。** 本版將 schema v1 至 v19 升至 v20，回退須還原升級前的備份。
+**升級前先停妥 Core，備份 PostgreSQL 與 Arch 資料目錄下的 studio。** 本版將 schema v1 至 v20 升至 v21，回退須還原升級前的備份。
 
 ## v0.12.0 開發進度
 

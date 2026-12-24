@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import {
   ArrowLeft,
   Box,
   CheckCircle2,
   CircleX,
   FileCode2,
+  Globe,
   History,
   Layers,
   Play,
@@ -18,6 +19,15 @@ import main from "../../../examples/quote/src/main.py?raw"
 import pricing from "../../../examples/quote/src/pricing.py?raw"
 import shipping from "../../../examples/quote/vendor/shipping.py?raw"
 import "./projectBuild.css"
+import webManifest from "../../../examples/web/arch.json?raw"
+import webMain from "../../../examples/web/src/main.ts?raw"
+import delivery from "../../../examples/web/vendor/delivery.ts?raw"
+const WebPreview = lazy(() => import("./WebPreview"))
+const webSample: Record<string, string> = {
+  "arch.json": webManifest,
+  "src/main.ts": webMain,
+  "vendor/delivery.ts": delivery,
+}
 
 const sample: Record<string, string> = {
   "arch.json": manifest,
@@ -33,6 +43,8 @@ type Change = {
   proposal?: { task_id: string; review_hash: string }
 }
 export type Report = {
+  suite: string
+  repair?: { index: number; from: string; to: string; verified: boolean }
   oid: string
   report_id?: string
   plan_id?: string
@@ -63,7 +75,7 @@ type Props = {
   edit: (path: string) => void
 }
 const reasons: Record<string, string> = {
-  compile: "Python 語法錯誤",
+  compile: "模組語法錯誤",
   runtime: "無法載入模組或執行 run",
   worker_failed: "觸及資源或隔離限制",
   worker_timeout: "執行逾時",
@@ -78,6 +90,7 @@ function parse(text: string) {
     const names = spec.tests.map((t: { name: unknown }) => String(t.name))
     const paths = [...spec.modules, ...spec.dependencies.map((d: { path: unknown }) => d.path)].map(String)
     return {
+      runtime: String(spec.runtime ?? ""),
       names,
       paths,
       input: JSON.stringify(spec.tests[1]?.input ?? spec.tests[0]?.input ?? {}, null, 2),
@@ -105,6 +118,7 @@ export default function ProjectBuild({
       .filter(([k]) => k.startsWith(prefix))
       .map(([, d]) => ({ path: d.path, original: d.original, content: d.text })),
   )
+  const [web, openWeb] = useState(false)
   const [planId, link] = useState("")
   const [saved, remember] = useState("")
   const [attempt, show] = useState<Report>()
@@ -156,10 +170,25 @@ export default function ProjectBuild({
     output(undefined)
     type(undefined)
   }
-  function seed() {
-    const next = Object.entries(sample).map(([path, content]) => ({ path, content, original: null }))
+  function seed(template: Record<string, string>) {
+    const next = Object.entries(template).map(([path, content]) => ({ path, content, original: null }))
     for (const c of next) drafts.set(prefix + c.path, { path: c.path, text: c.content, original: null })
     revise([...changes, ...next])
+  }
+  function fix() {
+    const repair = report?.repair
+    const path = repair && spec?.paths[repair.index]
+    if (!path || !repair || !repair.verified || report.oid !== head) return
+    void work(async () => {
+      const existing = changed(path)
+      const source = existing?.content ?? (await read(path))
+      if (!source.includes(repair.from)) throw Error("workspace_stale")
+      const content = source.replace(repair.from, repair.to)
+      const item = existing ? { ...existing, content } : { path, original: source, content }
+      if (!existing?.proposal) drafts.set(prefix + path, { path, text: content, original: item.original })
+      revise([...changes.filter((c) => c.path !== path), item])
+      say("已套用修復草稿，請核對變更並重新測試。")
+    })
   }
   function toggle(task_id: string) {
     if (changes.some((c) => c.proposal?.task_id === task_id)) {
@@ -238,6 +267,21 @@ export default function ProjectBuild({
       await refresh()
     })
   }
+  const last = products.project_report
+  if (web && last?.report_id && last.oid === head && last.passed)
+    return (
+      <Suspense fallback="載入預覽…">
+        <WebPreview
+          project_id={project_id}
+          head={head}
+          report_id={last.report_id}
+          busy={busy}
+          paused={paused}
+          back={() => openWeb(false)}
+          work={work}
+        />
+      </Suspense>
+    )
   return (
     <div className="bp projectBuild">
       <aside>
@@ -257,8 +301,14 @@ export default function ProjectBuild({
         <small>
           {head ? "Owner " + head.slice(0, 8) : "尚無提交"} · {files.length} 個檔案
         </small>
+        {Object.keys(webSample).every((p) => !paths.includes(p)) && (
+          <button disabled={busy || active} className="bpDispatch" onClick={() => seed(webSample)}>
+            <Globe />
+            載入 Web 範例草稿
+          </button>
+        )}
         {Object.keys(sample).every((p) => !paths.includes(p)) && (
-          <button disabled={busy || active} className="bpDispatch" onClick={seed}>
+          <button disabled={busy || active} className="bpDispatch" onClick={() => seed(sample)}>
             <Box />
             載入報價範例草稿
           </button>
@@ -377,7 +427,7 @@ export default function ProjectBuild({
         ) : (
           <>
             <div className="bpNote">
-              <b>Python · JSON 函式</b>
+              <b>{spec?.runtime || "Python · Node.js · TypeScript"}</b>
               <small>由 arch.json 指定入口與案例。依賴經 SHA-256 核對後載入記憶體。僅限本機隔離執行。</small>
             </div>
             <label>
@@ -464,6 +514,16 @@ export default function ProjectBuild({
                     {report.line ? "第 " + report.line + " 行" : ""}
                   </p>
                 )}
+                {report.oid === head && report.repair?.verified && (
+                  <>
+                    <small>
+                      本機試修已通過全部案例。{report.repair.from} → {report.repair.to}
+                    </small>
+                    <button className="bpDispatch" disabled={busy} onClick={fix}>
+                      套用已驗證修復
+                    </button>
+                  </>
+                )}
                 {report.oid === head &&
                   report.tests.map((t) => (
                     <div className="bpCase" key={t.index} data-ok={t.passed}>
@@ -482,6 +542,12 @@ export default function ProjectBuild({
           <Play />
           執行預覽
         </h3>
+        {last?.report_id && last.passed && last.oid === head && (
+          <button className="bpDispatch" disabled={busy} onClick={() => openWeb(true)}>
+            <Globe />
+            開啟 Web 預覽
+          </button>
+        )}
         <small>輸入合成 JSON，請勿使用敏感資料。每次執行都會重新載入模組。</small>
         <textarea
           aria-label="專案輸入"

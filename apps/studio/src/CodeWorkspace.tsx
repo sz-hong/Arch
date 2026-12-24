@@ -86,6 +86,10 @@ type Props = { project: Project; sessions: Session[]; control: Control; drafts: 
 const labels = { save: "儲存", agent: "提案", integrate: "整合" }
 const errors: Record<string, string> = {
   dependency_mismatch: "依賴檔與 arch.json 的 SHA-256 不符。請確認來源與鎖定版本。",
+  node_unavailable: "找不到 Node.js 24，請核對 Core 的 ARCH_NODE_BIN。",
+  web_unavailable: "無法啟動本機服務。",
+  web_limit: "最多同時預覽四個專案，請先停止其他預覽。",
+  web_stale: "服務或版本已變更，請重新整理後再試。",
   invalid_manifest: "請確認 arch.json 的執行環境、入口、模組名稱與測試格式。",
   missing_module: "找不到 arch.json 或其中宣告的檔案。",
   invalid_selection_json: "請輸入有效的 JSON。",
@@ -98,7 +102,7 @@ const errors: Record<string, string> = {
   rework_limit: "已達修復上限，請取消本批交付再處理。",
   build_required: "請重新執行目前版本的測試。",
   plan_stale: "計畫狀態已變更，請重新整理再選擇計畫。",
-  sandbox_unavailable: "隔離程序無法啟動。需要 Linux x86_64、Python 3 及 libseccomp。",
+  sandbox_unavailable: "隔離程序無法啟動。需要 Linux x86_64、libseccomp 及對應的執行引擎。",
   worker_interrupted: "工作已中止，請檢查公司派送及資源限制。",
   preview_failed: "預覽失敗，請檢查回傳資料或重新測試。",
   workspace_stale: "基準版本已變更。請重新整理後再核對，草稿已保留。",

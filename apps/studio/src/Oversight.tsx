@@ -135,6 +135,8 @@ const names: Record<string, string> = {
   "build.repair": "免費模擬修復",
   "build.failed": "工程交付受阻",
   "build.integrated": "工程交付已整合",
+  "build.web_started": "啟動本機 Web 預覽",
+  "build.web_stopped": "停止本機 Web 預覽",
   "build.checked": "建置驗證",
   "run.model_observed": "模型決策",
   "plan.decided": "計畫裁決",

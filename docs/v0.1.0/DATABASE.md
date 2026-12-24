@@ -1,5 +1,7 @@
 # 單機資料與交易
 
+> [Stage 37](../v0.13.0/WEB.md) 啟動交易將 schema v1 至 v20 升至 v21。升級前請停妥 Core 並備份 PostgreSQL 與 studio。沿用 product_check 報告的 suite，僅記錄預覽啟停事件，預覽網址、原始碼快取及請求紀錄只存在記憶體。
+
 > [Stage 36](../v0.13.0/PROJECTS.md) 啟動交易將 schema v1 至 v19 升至 v20。先停妥 Core 並備份 PostgreSQL 與 studio。[多檔案版本關係](../../crates/adapters/src/bundle.sql)保留同一提交的多個員工來源，product_check 增加 project 類別。
 
 > [Stage 35](../v0.13.0/DEVELOPMENT.md) 啟動交易將 schema v1 至 v18 升至 v19。停妥 Core 並備份 PostgreSQL 與 studio 後再升級。[工程資料表](../../crates/adapters/src/development.sql)保存批次、嘗試、候選及 QA 結果。

@@ -90,7 +90,10 @@ fn allowed(method: &str, params: &Value) -> bool {
             true
         }
         "run.start" | "run.estimate" => run_allowed(params),
-        "build.project"
+        "web.start"
+        | "web.status"
+        | "web.stop"
+        | "build.project"
         | "build.run"
         | "workspace.compare"
         | "workspace.restore"
@@ -624,6 +627,9 @@ fn workspace_allowed(method: &str, p: &Value) -> bool {
     let head = digest(&p["head"], 40);
     let content = p["content"].as_str().is_some_and(|s| s.len() <= 32768);
     match method {
+        "web.start" => count(3) && head && uuid(&p["report_id"]),
+        "web.stop" => count(2) && uuid(&p["session_id"]),
+        "web.status" => count(1),
         "workspace.compare" => count(3) && head && digest(&p["target"], 40),
         "build.run" => {
             count(4)
@@ -725,6 +731,21 @@ fn workspace_allowed(method: &str, p: &Value) -> bool {
         "workspace.integrate" => count(4) && task && digest(&p["review_hash"], 64) && content,
         _ => false,
     }
+}
+
+#[test]
+fn restrict_web() {
+    let id = "12345678-1234-1234-1234-123456789abc";
+    let mut web = json!({"project_id":id,"head":"a".repeat(40),"report_id":id});
+    assert!(allowed("web.start", &web));
+    web["port"] = json!(8080);
+    assert!(!allowed("web.start", &web));
+    assert!(allowed("web.status", &json!({"project_id":id})));
+    assert!(!allowed("web.stop", &json!({"project_id":id})));
+    assert!(allowed(
+        "web.stop",
+        &json!({"project_id":id,"session_id":id})
+    ));
 }
 
 #[test]

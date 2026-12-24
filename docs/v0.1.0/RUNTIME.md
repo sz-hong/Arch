@@ -1,5 +1,7 @@
 # Agent 執行與故障恢復
 
+> [Stage 37](../v0.13.0/WEB.md) 支援 python-json-v1、node-json-v1 和 typescript-json-v1。Core 提供本機固定網頁，每次執行以隔離程序載入已驗證的版本，執行前後重查授權與報告。
+
 > [Stage 36](../v0.13.0/PROJECTS.md) 以 arch.json 宣告 Python 模組、鎖定依賴及案例。受限程序載入記憶體模組，Core 比對預期答案，重查分支與基準後整批提交。
 
 > [Stage 35](../v0.13.0/DEVELOPMENT.md) 工程工作沿用執行佇列，QA 取得空閒名額後在本機隔離測試。以固定目標整批更新版本，保留 Owner 驗收。

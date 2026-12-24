@@ -1,0 +1,23 @@
+{
+  "runtime": "typescript-json-v1",
+  "entry": "main",
+  "modules": ["src/main.ts"],
+  "dependencies": [
+    {"path": "vendor/delivery.ts", "sha256": "fd9d140a6dce462ec1da7173a63070b7644132db622b197c083690a6198ac598"}
+  ],
+  "web": {
+    "title": "訂單試算",
+    "description": "單筆滿 1,000 元免運，未滿加收 60 元。",
+    "fields": [
+      {"key": "price", "label": "商品單價（元）", "value": 320},
+      {"key": "quantity", "label": "購買件數", "value": 2}
+    ],
+    "highlight": "應付金額",
+    "submit": "計算訂單"
+  },
+  "tests": [
+    {"name": "一般運費", "input": {"price": 320, "quantity": 2}, "expected": {"商品小計": 640, "運費": 60, "應付金額": 700}},
+    {"name": "滿千免運", "input": {"price": 500, "quantity": 2}, "expected": {"商品小計": 1000, "運費": 0, "應付金額": 1000}},
+    {"name": "無效件數", "input": {"price": 20, "quantity": 0}, "expected": {"提示": "請填寫有效單價與正整數件數"}}
+  ]
+}
