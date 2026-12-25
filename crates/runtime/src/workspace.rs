@@ -12,6 +12,8 @@ pub struct Deployment {
     pub head: String,
     pub previous: String,
     pub targets: serde_json::Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget: Option<crate::release::Budget>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]

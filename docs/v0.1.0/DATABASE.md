@@ -1,5 +1,7 @@
 # 單機資料與交易
 
+> [Stage 41 發布中心](../v0.13.0/RELEASE.md)。主庫 v25 新增 ws_deployment.budget、release_target 與唯增的 release_log。快照內容在 Git，憑證在系統鑰匙圈。升級前備份整個叢集、database.key 和 studio。
+
 > [Stage 40 部署環境](../v0.13.0/DEPLOYMENT.md)與[通用後端](../v0.13.0/BACKEND.md)。主庫升級至 v24，新增 ws_deployment 和 ws_version.deployment_oid。升級前請停妥 Core，備份整個 PostgreSQL 叢集、database.key 和 studio。
 
 > [Stage 39](../v0.13.0/ORDERS.md) 主庫 schema v1 至 v22 升至 v23。訂單另建專案專用 database 和角色，獨立遷移至訂單 schema v2。升級前停妥 Core，備份整個 PostgreSQL 叢集、database.key 和 studio。

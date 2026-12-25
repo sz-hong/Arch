@@ -8,7 +8,7 @@ import tempfile
 import check_storage
 
 # With no stage flag the original upgrade fixture targets Stage 17.
-STAGES = {f"--stage{n}": n for n in range(18, 40)}
+STAGES = {f"--stage{n}": n for n in range(18, 41)}
 STAGE = STAGES.get(sys.argv[2], 0) if len(sys.argv) == 3 else 17
 HAS_MEETING = STAGE >= 20
 HAS_WORKSPACE = STAGE >= 21
@@ -39,6 +39,9 @@ def before(request, cli, restart):
         current = request("prior", "plan.get", project_id=pid, plan_id=plan["plan_id"])
         request("room", "collab.open", project_id=pid, kind="meeting", agenda="原有會議",
                 members=[m["session_id"] for m in current["nodes"][:2]], minutes=15)
+    if STAGE >= 40:
+        from check_deployment import configure
+        configure(request,pid)
     if HAS_WORKSPACE:
         request("old-code", "workspace.save", project_id=pid, head="", path="old.py", content="x = 42")
     if HAS_POLICY:
@@ -138,9 +141,12 @@ def verify(request, cli, restart):
     else:
         assert status["head"] == ""
     from check_deployment import configure
-    assert status["deployment"]["current"] is None
-    request("blocked","workspace.save","deployment_required",project_id=pid,head=status["head"],path="new.py",content="test")
-    configure(request,pid,status["head"])
+    if STAGE >= 40:
+        assert status["deployment"]["current"]["targets"]["frontend"] == "Vercel"
+    else:
+        assert status["deployment"]["current"] is None
+        request("blocked","workspace.save","deployment_required",project_id=pid,head=status["head"],path="new.py",content="test")
+        configure(request,pid,status["head"])
     version = request("save", "workspace.save", project_id=pid, head=status["head"], path="demo.txt", content="升級完成")
     restart(clean=True)
     assert request("ws", "workspace.status", project_id=pid)["head"] == version["oid"]

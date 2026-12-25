@@ -1,0 +1,172 @@
+.rel {
+  line-height: 1.65;
+  background: var(--bg);
+}
+.relHead,
+.relHead button,
+.rel h3,
+.relActions,
+.relRow,
+.rel label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.relHead {
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 22px;
+}
+.relHead h2 {
+  font-size: 17px;
+  color: var(--text);
+  margin: 0 10px;
+}
+.relHead button:last-child {
+  margin-left: auto;
+}
+.rel svg {
+  width: 16px;
+  height: 16px;
+  color: var(--violet);
+}
+.rel code,
+.rel small {
+  font: 12px monospace;
+  letter-spacing: 0.05em;
+  color: var(--violet);
+}
+.relGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.relGrid section {
+  min-width: 0;
+  padding: clamp(18px, 2.5vw, 35px);
+}
+.relGrid section + section {
+  background: var(--side);
+  border-left: 1px solid var(--line);
+}
+.rel fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.rel h3 {
+  font-size: 17px;
+  color: var(--text);
+  margin: 5px 0 13px;
+}
+.rel p {
+  color: var(--sub);
+  margin: 7px 0 16px;
+}
+.rel label {
+  justify-content: space-between;
+  margin: 7px 0;
+}
+.rel select,
+.rel input:not([type="checkbox"]) {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+.rel fieldset > label :is(select, input) {
+  width: 68%;
+}
+.relPick,
+.relBox,
+.rel dl,
+.rel details {
+  padding: 12px 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 12px 0 18px;
+}
+.relPick {
+  max-height: 155px;
+  overflow: auto;
+  padding: 6px 14px;
+}
+.relPick label {
+  justify-content: flex-start;
+  cursor: pointer;
+  font-family: monospace;
+}
+.relPick input,
+.deploy input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--violet);
+}
+.rel fieldset h3:not(:first-of-type) {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.relActions {
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.rel button.primary {
+  background: var(--mint);
+  color: var(--bg);
+  font-weight: 700;
+  padding: 10px 15px;
+}
+.rel button:disabled {
+  opacity: 0.52;
+}
+.rel summary {
+  cursor: pointer;
+  color: var(--text);
+  font-family: monospace;
+}
+.rel pre {
+  white-space: pre-wrap;
+  max-height: 250px;
+  overflow: auto;
+}
+.rel dl {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 10px;
+}
+.rel dd {
+  margin: 0;
+  font: 13px/1.65 monospace;
+}
+.relRow {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.rel time {
+  margin-left: auto;
+  color: var(--sub);
+}
+.rel .relConfirm {
+  display: grid;
+  color: var(--text);
+}
+.rel [role="alert"] {
+  color: #ea935c;
+}
+@media (max-width: 780px) {
+  .relGrid {
+    display: block;
+  }
+  .relHead {
+    gap: 6px;
+    padding: 8px;
+  }
+  .relHead h2 {
+    margin: 0;
+  }
+}

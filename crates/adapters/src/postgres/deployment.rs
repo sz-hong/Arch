@@ -59,6 +59,16 @@ pub(super) async fn confirm(
     d: Deployment,
 ) -> Result<Value, Failure> {
     validate(&d.targets)?;
+    if let Some(b) = &d.budget
+        && arch_runtime::release::estimate(b.costs, &d.targets)
+            .is_none_or(|v| v > u64::from(b.limit))
+    {
+        return Err(Rejected("release_budget"));
+    }
+    if tx.query_opt("SELECT FROM (SELECT state FROM release_log WHERE project_id=$1 ORDER BY revision DESC LIMIT 1) l WHERE state->>'pending'='true'", &[&d.project_id]).await?.is_some(){
+        return Err(Rejected("release_step"));
+    }
+    let budget = json!(d.budget);
     let p = &d.project_id;
     let source = workspace::head(tx, p, false).await?;
     if source != d.head {
@@ -86,7 +96,7 @@ pub(super) async fn confirm(
     let revision = current["revision"].as_i64().unwrap_or(0) as i32 + 1;
     let repo = workspace::repo(tx, root, p, false).await?;
     let file = serde_json::to_string_pretty(
-        &json!({"project_id":p,"revision":revision,"source_head":source,"targets":d.targets}),
+        &json!({"project_id":p,"revision":revision,"source_head":source,"targets":d.targets,"budget":budget}),
     )
     .unwrap()
         + "\n";
@@ -100,6 +110,8 @@ pub(super) async fn confirm(
             None,
         )
         .await?;
-    tx.execute("INSERT INTO ws_deployment(project_id,revision,oid,branch,source_head,targets) VALUES($1,$2,$3,$4,$5,$6)",&[p,&revision,&oid,&branch,&source,&d.targets]).await?;
-    Ok(json!({"project_id":p,"oid":oid,"branch":branch,"revision":revision,"targets":d.targets}))
+    tx.execute("INSERT INTO ws_deployment(project_id,revision,oid,branch,source_head,targets,budget) VALUES($1,$2,$3,$4,$5,$6,$7)",&[p,&revision,&oid,&branch,&source,&d.targets,&budget]).await?;
+    Ok(
+        json!({"project_id":p,"oid":oid,"branch":branch,"revision":revision,"targets":d.targets,"budget":budget}),
+    )
 }

@@ -71,6 +71,7 @@ jobs:
           python -B scripts/check_orders.py --studio
           python -B scripts/check_deployment.py --studio
           python -B scripts/check_backend.py --studio
+          python -B scripts/check_release.py --studio
           python -B scripts/check_bundle.py --studio
           python -B scripts/check_development.py --studio
           python -B scripts/check_gateway.py --development

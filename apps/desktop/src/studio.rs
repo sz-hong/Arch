@@ -57,6 +57,37 @@ fn run_allowed(params: &Value) -> bool {
 
 // Core owns scope, expiry, schema validation and billing. Keep the webview
 // subset explicit, including the only synthetic input allowed for MCP probes.
+fn release_budget(p: &Value) -> bool {
+    let cents = |v: &Value| v.as_u64().is_some_and(|c| u32::try_from(c).is_ok());
+    cents(&p["limit"])
+        && p["costs"]
+            .as_array()
+            .is_some_and(|a| a.len() == 5 && a.iter().all(cents))
+}
+fn release_plan(p: &Value) -> bool {
+    p.as_object().is_some_and(|m| m.len() == 9)
+        && uuid(&p["project_id"])
+        && release_budget(p)
+        && ["head", "source"].iter().all(|k| {
+            p[k].as_str()
+                .is_some_and(|v| v.len() == 40 && v.bytes().all(|b| b.is_ascii_hexdigit()))
+        })
+        && matches!(p["provider"].as_str(), Some("local" | "github" | "gitlab"))
+        && ["repository", "vercel"].iter().all(|k| {
+            p[k].as_str().is_some_and(|v| {
+                v.len() <= 201
+                    && v.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b))
+            })
+        })
+        && p["files"].as_array().is_some_and(|files| {
+            (1..=16).contains(&files.len())
+                && files
+                    .iter()
+                    .all(|v| v.as_str().is_some_and(|s| (1..=240).contains(&s.len())))
+        })
+}
+
 fn allowed(method: &str, params: &Value) -> bool {
     if !params.is_object() {
         return false;
@@ -105,8 +136,39 @@ fn allowed(method: &str, params: &Value) -> bool {
                         })
                 })
         }
+        "release.inspect" => {
+            uuid(&params["project_id"])
+                && params.as_object().unwrap().len() == 2
+                && params["revision"].is_i64()
+        }
+        "release.status" => uuid(&params["project_id"]) && params.as_object().unwrap().len() == 1,
+        "release.plan" => release_plan(params),
+        "release.open" => {
+            params.as_object().unwrap().len() == 2
+                && release_plan(&params["request"])
+                && params["approval"]
+                    .as_str()
+                    .is_some_and(|v| v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
+        }
+        "release.act" => {
+            params.as_object().unwrap().len() == 4
+                && uuid(&params["project_id"])
+                && params["revision"].is_i64()
+                && matches!(
+                    params["action"].as_str(),
+                    Some("approve" | "reject" | "deploy" | "check" | "rollback")
+                )
+                && params["confirmation"]
+                    .as_str()
+                    .is_some_and(|s| s.len() <= 64)
+        }
         "deployment.confirm" => {
-            params.as_object().is_some_and(|o| o.len() == 4)
+            params
+                .as_object()
+                .is_some_and(|o| o.len() == 4 + usize::from(o.contains_key("budget")))
+                && params.get("budget").is_none_or(|b| {
+                    b.as_object().is_some_and(|o| o.len() == 2) && release_budget(b)
+                })
                 && uuid(&params["project_id"])
                 && ["head", "previous"].iter().all(|key| {
                     params[key].as_str().is_some_and(|s| {
@@ -1486,4 +1548,21 @@ fn restrict_frontend_draft() {
     p["actions"] = json!([]);
     p["url"] = json!("file:///tmp");
     assert!(!allowed("frontend.preview", &p));
+}
+
+#[test]
+fn release_approval_is_bounded() {
+    let p = "aaaaa000-0000-0000-0000-000000000000";
+    let mut plan = json!({"project_id":p,"provider":"github","repository":"arch/demo","vercel":"","files":["index.html"],"head":"a".repeat(40),"source":"a".repeat(40),"costs":[0,0,0,0,0],"limit":100});
+    assert!(allowed("release.plan", &plan));
+    assert!(allowed(
+        "release.open",
+        &json!({"request":plan,"approval":"0".repeat(64)})
+    ));
+    plan["token"] = json!("forbidden");
+    assert!(!allowed("release.plan", &plan));
+    let mut op = json!({"project_id":p,"revision":1,"action":"deploy","confirmation":""});
+    assert!(allowed("release.act", &op));
+    op["action"] = json!("merge");
+    assert!(!allowed("release.act", &op));
 }

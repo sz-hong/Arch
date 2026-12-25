@@ -102,3 +102,34 @@
     width: 60%;
   }
 }
+.monthly {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+  margin: 8px 0 16px;
+}
+.monthly label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 0;
+  border: 0;
+}
+.monthly input {
+  min-width: 0;
+  width: 56%;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 7px;
+  border-radius: 6px;
+  color: var(--text);
+}
+.monthly strong {
+  grid-column: 1/-1;
+  color: var(--mint);
+  font-variant-numeric: tabular-nums;
+}
+.monthly [role="alert"] {
+  color: #e98a62;
+}

@@ -135,6 +135,25 @@ async fn run() -> io::Result<()> {
     let paused = arch_runtime::is_paused(&arch_adapters::Offline);
     let version = env!("CARGO_PKG_VERSION");
     match std::env::args().nth(1).as_deref() {
+        Some(mode @ ("--bind-release-key" | "--forget-release-key")) => {
+            let args = std::env::args().skip(2).collect::<Vec<_>>();
+            let [project, environment, provider, target] = args.as_slice() else {
+                return Err(io::Error::other("expected PROJECT ENV PROVIDER TARGET"));
+            };
+            let account =
+                arch_adapters::vault::release_binding(project, environment, provider, target)
+                    .map_err(io::Error::other)?;
+            if mode == "--bind-release-key" {
+                eprintln!("{project} · {environment} · {provider} · {target}");
+                let key = zeroize::Zeroizing::new(rpassword::prompt_password("Token (hidden): ")?);
+                arch_adapters::vault::store(&account, &key).map_err(io::Error::other)?;
+                println!("Credential saved")
+            } else {
+                arch_adapters::vault::remove(&account).map_err(io::Error::other)?;
+                println!("Credential removed")
+            }
+            Ok(())
+        }
         Some(mode @ ("--bind-key" | "--forget-key")) => {
             let id = std::env::args().nth(2).ok_or(io::ErrorKind::InvalidInput)?;
             let req = json!({"v":1,"id":"vault","method":"profile.get","params":{"profile_id":id}});

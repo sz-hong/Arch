@@ -4,6 +4,8 @@
 
 ![Studio 中的跨平台部署決策與 Git 確認](images/deployment.png)
 
+> [Stage 41 發布中心](RELEASE.md)另提供部署預算、遠端 Git 審查與 Vercel 靜態發布。以下描述 Stage 40 的基線。環境設定本身仍不會連線。
+
 ## 第一次開發
 
 1. 建立專案。Core 會在 Arch 資料目錄的 studio 下建立獨立的 Git 裸版本庫。現有 Linux 工程環境需要 /usr/bin/git。建庫失敗時不會確認專案建立。

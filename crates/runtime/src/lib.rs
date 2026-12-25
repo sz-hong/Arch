@@ -18,6 +18,7 @@ pub mod performance;
 pub mod planning;
 pub mod product;
 pub mod profile;
+pub mod release;
 pub mod research;
 pub mod resources;
 pub mod routing;
@@ -208,6 +209,19 @@ pub enum Operation {
     CheckProduct(product::Build),
     #[serde(rename = "build.preview")]
     PreviewProduct(product::Preview),
+    #[serde(rename = "release.inspect")]
+    ReleaseInspect { project_id: String, revision: i64 },
+    #[serde(rename = "release.status")]
+    ReleaseStatus { project_id: String },
+    #[serde(rename = "release.plan")]
+    ReleasePlan(release::Plan),
+    #[serde(rename = "release.open")]
+    ReleaseOpen {
+        request: release::Plan,
+        approval: String,
+    },
+    #[serde(rename = "release.act")]
+    ReleaseAction(release::Action),
     #[serde(rename = "deployment.confirm")]
     ConfirmDeployment(workspace::Deployment),
     #[serde(rename = "workspace.status")]
@@ -611,6 +625,8 @@ impl Operation {
             Self::CheckProduct(_) => Some("build.checked"),
             Self::BuildProject(_) => Some("build.checked"),
             Self::RestoreWorkspace { .. } => Some("workspace.restored"),
+            Self::ReleaseOpen { .. } => Some("build.release_opened"),
+            Self::ReleaseAction(_) => Some("build.release_action"),
             Self::ConfirmDeployment(_) => Some("workspace.deployment_confirmed"),
             Self::SaveFile(_) => Some("workspace.saved"),
             Self::StartEdit { .. } => Some("workspace.started"),

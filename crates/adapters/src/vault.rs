@@ -48,3 +48,21 @@ pub(crate) async fn load(account: String) -> Result<Zeroizing<String>, &'static 
         .map_err(|_| "vault_unavailable")?
         .map_err(|_| "vault_unavailable")?
 }
+
+pub fn release_binding(
+    project: &str,
+    environment: &str,
+    provider: &str,
+    target: &str,
+) -> Result<String, &'static str> {
+    if project.len() != 36
+        || !project.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+        || !matches!(environment, "development" | "staging" | "production")
+        || !arch_runtime::release::destination(provider, target)
+    {
+        return Err("invalid_release");
+    }
+    Ok(crate::postgres::sha256(
+        format!("release-v1\0{project}\0{environment}\0{provider}\0{target}").as_bytes(),
+    ))
+}

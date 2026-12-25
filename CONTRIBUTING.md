@@ -530,3 +530,19 @@ python3 -B scripts/check_web.py --studio
 ```
 
 測試使用臨時 Git、PostgreSQL、合成資料和本機模型模擬器。設定 ARCH_BACKEND_SHOTS 指向既有目錄可保留部署目標、遷移和表單截圖。測試中的供應商名稱只作為設定資料，不會操作相應雲端帳戶。gateway 測試需要獨立 D-Bus、測試用 keyring 及本機 TLS 環境。
+
+## Stage 41　發布中心
+
+沿用 Stage 40 非 root Linux 建置與測試環境。使用可信的上一版 Core 和臨時資料目錄測試升級。請先完成建置再啟動驗證。
+
+```sh
+pnpm build
+pnpm test
+cargo build --locked -p arch-core
+cargo test --workspace --locked
+python3 -B scripts/check_release.py --studio
+python3 -B scripts/check_deployment.py --studio
+python3 -B scripts/check_organization_upgrade.py /path/to/stage40/arch-core --stage40
+```
+
+[發布中心](docs/v0.13.0/RELEASE.md)的 Rust 測試模擬 GitHub、GitLab、Vercel 回應。整合測試使用臨時 Git、PostgreSQL、Mock 員工與不可用的測試鑰匙圈，不需要任何供應商權杖。Studio 測試只預覽遠端請求，實際發布流程選本機演練。ARCH_RELEASE_SHOTS 可指定截圖目錄。

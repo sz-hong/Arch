@@ -328,6 +328,7 @@ impl Repo {
         let role = match kind {
             "agent" => "agent",
             "deployment" => "deployment",
+            "review" => "review",
             _ => "owner",
         };
         let branch = format!("{role}/{id}");

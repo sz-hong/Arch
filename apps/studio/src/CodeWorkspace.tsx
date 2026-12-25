@@ -22,10 +22,12 @@ import { BuildPanel, type Products } from "./BuildPanel"
 import Deployment, { type DeploymentState } from "./Deployment"
 import "./code.css"
 
+const Release = lazy(() => import("./Release"))
 const ProjectBuild = lazy(() => import("./ProjectBuild"))
 export type Draft = { path: string; text: string; original: string | null }
 type Version = { oid: string; path: string; kind: "save" | "agent" | "integrate"; branch: string }
 type Task = {
+  base: string
   task_id: string
   name: string
   path: string
@@ -88,6 +90,14 @@ type Props = { project: Project; sessions: Session[]; control: Control; drafts: 
 const labels = { save: "儲存", agent: "提案", integrate: "整合" }
 const errors: Record<string, string> = {
   dependency_mismatch: "依賴檔與 arch.json 的 SHA-256 不符。請確認來源與鎖定版本。",
+  invalid_release: "請核對來源、檔案、版本庫名稱及預算，並先處理衝突標記。",
+  release_budget: "超過部署預算，請重新評估月費。",
+  release_stale: "送審內容或狀態已改變，請重新整理並核對。",
+  release_isolation: "這個 Vercel 專案已綁定其他專案或環境。",
+  release_static: "請選取已整合的 public/index.html 及 public/ 內的靜態文字檔。",
+  release_ci: "請先確認遠端 CI 已通過。",
+  release_step: "目前狀態無法進行這項操作，請先確認發布進度。",
+  production_confirmation: "請輸入此版本的正式環境確認文字。",
   invalid_deployment: "請為各項服務選擇部署目標，至少啟用一項。",
   deployment_required: "請先確認部署環境。",
   deployment_stale: "部署設定已更新，請重新整理後確認。",
@@ -228,6 +238,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
   const key = (p: string) => project_id + "/" + p
   const [settings, configure] = useState(false)
   const [bundle, showBundle] = useState(false)
+  const [releasing, showRelease] = useState(false)
   const [building, showBuild] = useState(false)
   const [status, setStatus] = useState<Status>()
   const [file, setFile] = useState<Draft>()
@@ -920,7 +931,8 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
       onKeyDown={(e) => {
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
           e.preventDefault()
-          if (!building && !review && !old && !busy && !settings && status?.deployment.current) save()
+          if (!releasing && !building && !review && !old && !busy && !settings && status?.deployment.current)
+            save()
         }
       }}
     >
@@ -931,14 +943,24 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
           <GitBranch />
           {status?.branch?.slice(0, 14) ?? "尚無版本"}
         </span>
-        {!building && !settings && status?.deployment.current && (
+        {!releasing && !building && !settings && status?.deployment.current && (
           <>
+            <button
+              disabled={busy || unavailable || !!review || !!old}
+              onClick={() => {
+                report("")
+                notify("")
+                showRelease(true)
+              }}
+            >
+              發布中心
+            </button>
             <button disabled={busy || !!review || !!old} onClick={() => configure(true)}>
               部署環境 · v{status.deployment.current.revision}
             </button>
           </>
         )}
-        {!building && !settings && status?.deployment.current && (
+        {!releasing && !building && !settings && status?.deployment.current && (
           <button
             className="cwBuild"
             disabled={busy || unavailable || !!review || !!old}
@@ -981,11 +1003,12 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
             state={status.deployment}
             busy={busy}
             cancel={() => configure(false)}
-            confirm={(targets) =>
+            confirm={(targets, budget) =>
               void work(async () => {
                 await call("deployment.confirm", {
                   project_id,
                   targets,
+                  ...(budget ? { budget } : {}),
                   head: status.head,
                   previous: status.deployment.current?.oid ?? "",
                 })
@@ -995,6 +1018,20 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
               })
             }
           />
+        ) : releasing ? (
+          <Suspense fallback="讀取發布紀錄…">
+            <Release
+              key={project_id + status.deployment.current.oid + status.head}
+              project_id={project_id}
+              status={status}
+              work={work}
+              busy={busy}
+              back={() => {
+                showRelease(false)
+                report("")
+              }}
+            />
+          </Suspense>
         ) : bundle ? (
           <Suspense fallback="讀取多檔案專案…">
             <ProjectBuild

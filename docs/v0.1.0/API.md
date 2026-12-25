@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 41 發布中心](../v0.13.0/RELEASE.md)。新增 release.status、plan、open、inspect、act。deployment.confirm 可附各服務預算。非同步遠端操作請以 status 查詢最終結果。
+
 > [Stage 40 部署環境](../v0.13.0/DEPLOYMENT.md)與[通用後端](../v0.13.0/BACKEND.md)。新增 deployment.confirm 和 backend.design、plan、start、status、token、call、stop。workspace.status 提供目標清單與目前決策。
 
 > [Stage 39](../v0.13.0/ORDERS.md) 新增 orders.start、orders.status、orders.ticket 和 orders.stop。僅 Owner 可從本機協議簽發一次性試用登入碼。
