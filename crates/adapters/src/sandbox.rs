@@ -61,6 +61,6 @@ pub(crate) async fn product(_: &str, _: watch::Receiver<()>) -> Result<String, &
 pub(crate) use linux::node;
 
 #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-pub(crate) async fn node(_: &str, _: bool, _: watch::Receiver<()>) -> Result<String, &'static str> {
+pub(crate) async fn node(_: &str, _: &str, _: watch::Receiver<()>) -> Result<String, &'static str> {
     Err("sandbox_unavailable")
 }

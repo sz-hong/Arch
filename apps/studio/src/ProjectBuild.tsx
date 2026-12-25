@@ -22,6 +22,20 @@ import "./projectBuild.css"
 import webManifest from "../../../examples/web/arch.json?raw"
 import webMain from "../../../examples/web/src/main.ts?raw"
 import delivery from "../../../examples/web/vendor/delivery.ts?raw"
+import frontConfig from "../../../examples/frontend/arch.json?raw"
+import frontApp from "../../../examples/frontend/src/App.tsx?raw"
+import frontDrink from "../../../examples/frontend/src/Drink.tsx?raw"
+import frontMenu from "../../../examples/frontend/src/menu.ts?raw"
+import frontStyle from "../../../examples/frontend/src/theme.css?raw"
+
+const frontSample = {
+  "arch.json": frontConfig,
+  "src/App.tsx": frontApp,
+  "src/Drink.tsx": frontDrink,
+  "src/menu.ts": frontMenu,
+  "src/theme.css": frontStyle,
+}
+const Frontend = lazy(() => import("./Frontend"))
 const WebPreview = lazy(() => import("./WebPreview"))
 const webSample: Record<string, string> = {
   "arch.json": webManifest,
@@ -35,7 +49,7 @@ const sample: Record<string, string> = {
   "src/pricing.py": pricing,
   "vendor/shipping.py": shipping,
 }
-type Change = {
+export type Change = {
   path: string
   content: string
   original: string | null
@@ -75,6 +89,7 @@ type Props = {
   edit: (path: string) => void
 }
 const reasons: Record<string, string> = {
+  frontend_tree: "請核對元件標籤、按鈕識別碼與回傳文字。",
   compile: "模組語法錯誤",
   runtime: "無法載入模組或執行 run",
   worker_failed: "觸及資源或隔離限制",
@@ -87,10 +102,25 @@ const operations: Record<string, string> = { add: "新增", remove: "移除", mo
 function parse(text: string) {
   try {
     const spec = JSON.parse(text)
+    if (
+      spec.runtime === "react-vite-v1" &&
+      (!Array.isArray(spec.tests) ||
+        !spec.tests.every(
+          (t: { name: unknown; input: unknown; expected: unknown }) =>
+            typeof t.name === "string" && Array.isArray(t.input) && typeof t.expected === "string",
+        ) ||
+        !spec.npm ||
+        typeof spec.npm !== "object" ||
+        !Object.values(spec.npm).every((v) => typeof v === "string"))
+    )
+      return null
     const names = spec.tests.map((t: { name: unknown }) => String(t.name))
     const paths = [...spec.modules, ...spec.dependencies.map((d: { path: unknown }) => d.path)].map(String)
     return {
       runtime: String(spec.runtime ?? ""),
+      tests: spec.tests,
+      style: spec.style,
+      npm: spec.npm,
       names,
       paths,
       input: JSON.stringify(spec.tests[1]?.input ?? spec.tests[0]?.input ?? {}, null, 2),
@@ -118,6 +148,7 @@ export default function ProjectBuild({
       .filter(([k]) => k.startsWith(prefix))
       .map(([, d]) => ({ path: d.path, original: d.original, content: d.text })),
   )
+  const [front, openFront] = useState(false)
   const [web, openWeb] = useState(false)
   const [planId, link] = useState("")
   const [saved, remember] = useState("")
@@ -268,6 +299,36 @@ export default function ProjectBuild({
     })
   }
   const last = products.project_report
+  const react = spec?.runtime === "react-vite-v1"
+  if (front && react)
+    return (
+      <Suspense fallback="載入前端工作台…">
+        <Frontend
+          project_id={project_id}
+          head={head}
+          changes={changes}
+          files={[...spec.paths, ...(typeof spec.style === "string" ? [spec.style] : [])]}
+          approved={available && last?.suite === "react-vite-v1" ? last.report_id : undefined}
+          tests={spec.tests}
+          paused={paused || active}
+          read={read}
+          back={() => openFront(false)}
+          update={(item) => {
+            if (!item.proposal) {
+              if (item.original === item.content) drafts.delete(prefix + item.path)
+              else
+                drafts.set(prefix + item.path, {
+                  path: item.path,
+                  text: item.content,
+                  original: item.original,
+                })
+            }
+            const rest = changes.filter((c) => c.path !== item.path)
+            revise(!item.proposal && item.original === item.content ? rest : [...rest, item])
+          }}
+        />
+      </Suspense>
+    )
   if (web && last?.report_id && last.oid === head && last.passed)
     return (
       <Suspense fallback="載入預覽…">
@@ -301,6 +362,12 @@ export default function ProjectBuild({
         <small>
           {head ? "Owner " + head.slice(0, 8) : "尚無提交"} · {files.length} 個檔案
         </small>
+        {Object.keys(frontSample).every((p) => !paths.includes(p)) && (
+          <button disabled={busy || active} className="bpDispatch" onClick={() => seed(frontSample)}>
+            <Layers />
+            載入 React 範例草稿
+          </button>
+        )}
         {Object.keys(webSample).every((p) => !paths.includes(p)) && (
           <button disabled={busy || active} className="bpDispatch" onClick={() => seed(webSample)}>
             <Globe />
@@ -428,7 +495,19 @@ export default function ProjectBuild({
           <>
             <div className="bpNote">
               <b>{spec?.runtime || "Python · Node.js · TypeScript"}</b>
-              <small>由 arch.json 指定入口與案例。依賴經 SHA-256 核對後載入記憶體。僅限本機隔離執行。</small>
+              {react ? (
+                <small>
+                  React 元件 · Vite 隔離環境 · TSX
+                  <br />
+                  {Object.entries(spec.npm ?? {})
+                    .map(([k, v]) => k + "@" + String(v))
+                    .join(" · ")}
+                </small>
+              ) : (
+                <small>
+                  由 arch.json 指定入口與案例。依賴經 SHA-256 核對後載入記憶體。僅限本機隔離執行。
+                </small>
+              )}
             </div>
             <label>
               連結工程計畫
@@ -509,7 +588,9 @@ export default function ProjectBuild({
                 {report.report_id && report.plan_id && <small>已連結計畫 {report.plan_id.slice(0, 8)}</small>}
                 {report.error && (
                   <p>
-                    {reasons[report.error] ?? report.error}{" "}
+                    {react && report.error === "runtime"
+                      ? "請檢查預設匯出、匯入名稱及 data-action。"
+                      : (reasons[report.error] ?? report.error)}{" "}
                     {report.module != null && spec?.paths[report.module]}{" "}
                     {report.line ? "第 " + report.line + " 行" : ""}
                   </p>
@@ -542,36 +623,52 @@ export default function ProjectBuild({
           <Play />
           執行預覽
         </h3>
-        {last?.report_id && last.passed && last.oid === head && (
-          <button className="bpDispatch" disabled={busy} onClick={() => openWeb(true)}>
-            <Globe />
-            開啟 Web 預覽
-          </button>
-        )}
-        <small>輸入合成 JSON，請勿使用敏感資料。每次執行都會重新載入模組。</small>
-        <textarea
-          aria-label="專案輸入"
-          disabled={busy}
-          value={payload}
-          onChange={(e) => {
-            type(e.target.value)
-            output(undefined)
-          }}
-        />
-        <button
-          className="primary"
-          disabled={busy || paused || active || !available || !!compare || bytes(payload) > 8192}
-          onClick={run}
-        >
-          執行 run
-        </button>
-        {answer !== undefined ? (
+        {react ? (
           <>
-            <h3>回傳結果</h3>
-            <pre className="pbOutput">{answer}</pre>
+            <button
+              className="bpDispatch"
+              disabled={busy || active || paused || conflict}
+              onClick={() => openFront(true)}
+            >
+              <Globe />
+              開啟前端工作台
+            </button>
+            <small>可直接試用本次草稿、編輯元件與執行瀏覽器檢查。離開工作台後再核對差異與提交。</small>
           </>
         ) : (
-          <small>{available ? "可調整輸入再執行。" : "目前版本通過測試後即可試用。"}</small>
+          <>
+            {last?.suite !== "react-vite-v1" && last?.report_id && last.passed && last.oid === head && (
+              <button className="bpDispatch" disabled={busy} onClick={() => openWeb(true)}>
+                <Globe />
+                開啟 Web 預覽
+              </button>
+            )}
+            <small>輸入合成 JSON，請勿使用敏感資料。每次執行都會重新載入模組。</small>
+            <textarea
+              aria-label="專案輸入"
+              disabled={busy}
+              value={payload}
+              onChange={(e) => {
+                type(e.target.value)
+                output(undefined)
+              }}
+            />
+            <button
+              className="primary"
+              disabled={busy || paused || active || !available || !!compare || bytes(payload) > 8192}
+              onClick={run}
+            >
+              執行 run
+            </button>
+            {answer !== undefined ? (
+              <>
+                <h3>回傳結果</h3>
+                <pre className="pbOutput">{answer}</pre>
+              </>
+            ) : (
+              <small>{available ? "可調整輸入再執行。" : "目前版本通過測試後即可試用。"}</small>
+            )}
+          </>
         )}
       </section>
     </div>

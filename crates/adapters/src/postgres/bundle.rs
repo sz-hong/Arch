@@ -1,5 +1,6 @@
 //! Test a bounded, in-memory project before publishing one Git tree.
 //! Expected values stay in Core. The child receives only declared modules and inputs.
+mod frontend;
 pub(super) mod web;
 use super::{Failure, Store, product, sha256, workspace};
 use crate::sandbox;
@@ -117,6 +118,9 @@ struct Manifest {
     dependencies: Vec<Dependency>,
     tests: Vec<Example>,
     web: Option<Web>,
+    style: Option<String>,
+    #[serde(default)]
+    npm: BTreeMap<String, String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -192,8 +196,10 @@ fn module_name(path: &str) -> Result<&str, Failure> {
 impl Manifest {
     fn parse(text: &str) -> Result<Self, Failure> {
         let m: Self = serde_json::from_str(text).map_err(|_| MANIFEST)?;
+        m.check_frontend()?;
         let mut names = BTreeSet::new();
         let extension = match m.runtime.as_str() {
+            frontend::ENGINE => ".tsx",
             SUITE => ".py",
             "node-json-v1" => ".js",
             "typescript-json-v1" => ".ts",
@@ -214,7 +220,8 @@ impl Manifest {
         }
         let mut seen = BTreeSet::new();
         for path in &m.modules {
-            if !path.ends_with(extension)
+            if !(path.ends_with(extension)
+                || m.runtime == frontend::ENGINE && path.ends_with(".ts"))
                 || path.starts_with("vendor/")
                 || !seen.insert(module_name(path)?)
             {
@@ -238,6 +245,7 @@ impl Manifest {
 
 struct Bundle {
     manifest: Manifest,
+    css: String,
     modules: Vec<Value>,
     digest: String,
     parents: Vec<String>,
@@ -335,7 +343,16 @@ async fn prepare(tx: &Transaction<'_>, root: &Path, d: &ProjectBuild) -> Result<
     let source = read("arch.json").await?;
     let manifest = Manifest::parse(&source)?;
     let mut modules = Vec::new();
-    let mut size = source.len();
+    let css = if let Some(style) = &manifest.style {
+        let css = read(style).await?;
+        if !frontend::style_ok(&css) {
+            return Err(Rejected("frontend_style"));
+        }
+        css
+    } else {
+        String::new()
+    };
+    let mut size = source.len() + css.len();
     let ordered: Vec<_> = manifest
         .modules
         .iter()
@@ -358,9 +375,15 @@ async fn prepare(tx: &Transaction<'_>, root: &Path, d: &ProjectBuild) -> Result<
         }
         modules.push(json!({"name":module_name(path)?,"source":body}));
     }
-    let digest = sha256(json!([source, modules]).to_string().as_bytes());
+    let snapshot = if manifest.runtime == frontend::ENGINE {
+        json!([source, modules, css])
+    } else {
+        json!([source, modules])
+    };
+    let digest = sha256(snapshot.to_string().as_bytes());
     Ok(Bundle {
         manifest,
+        css,
         modules,
         digest,
         parents,
@@ -375,8 +398,9 @@ impl Bundle {
     ) -> Result<String, &'static str> {
         match self.manifest.runtime.as_str() {
             SUITE => sandbox::product(input, stop).await,
-            "node-json-v1" => sandbox::node(input, false, stop).await,
-            "typescript-json-v1" => sandbox::node(input, true, stop).await,
+            "node-json-v1" => sandbox::node(input, "js", stop).await,
+            "typescript-json-v1" => sandbox::node(input, "ts", stop).await,
+            frontend::ENGINE => sandbox::node(input, "react", stop).await,
             _ => Err("sandbox_unavailable"),
         }
     }
@@ -388,7 +412,9 @@ impl Bundle {
             .iter()
             .position(|m| m["name"] == self.manifest.entry)?;
         let source = self.modules[index]["source"].as_str()?;
-        let fixes: &[(&str, &str)] = if self.manifest.runtime == SUITE {
+        let fixes: &[(&str, &str)] = if self.frontend() {
+            &[("export function App(", "export default function App(")]
+        } else if self.manifest.runtime == SUITE {
             &[("def Run(", "def run("), ("def main(", "def run(")]
         } else {
             &[
@@ -424,7 +450,7 @@ impl Bundle {
                 .collect(),
         };
         let request =
-            json!({"modules":self.modules,"entry":self.manifest.entry,"inputs":inputs}).to_string();
+            json!({"modules":self.modules,"entry":self.manifest.entry,"inputs":inputs,"classes":self.manifest.npm.contains_key("clsx")}).to_string();
         if request.len() > 262144 {
             return Err(Rejected("workspace_limit"));
         }
@@ -444,7 +470,12 @@ impl Bundle {
             }
         };
         let body = match output {
-            Err(e @ ("node_unavailable" | "sandbox_unavailable" | "worker_interrupted")) => {
+            Err(
+                e @ ("frontend_unavailable"
+                | "node_unavailable"
+                | "sandbox_unavailable"
+                | "worker_interrupted"),
+            ) => {
                 return Err(Rejected(e));
             }
             Err(e) => return fail(e),
@@ -466,9 +497,24 @@ impl Bundle {
         let Some(values) = data["values"].as_array() else {
             return fail("invalid_output");
         };
+        let visible = if self.frontend() {
+            let Some(screens) = values
+                .iter()
+                .map(frontend::inspect)
+                .collect::<Option<Vec<_>>>()
+            else {
+                return fail("frontend_tree");
+            };
+            Some(screens)
+        } else {
+            None
+        };
         if preview {
             if values.len() != 1 || text_ok(&values[0].to_string()).is_err() {
                 return fail("invalid_output");
+            }
+            if self.frontend() {
+                return Ok(json!({"tree":values[0],"css":self.css,"sha256":self.digest}));
             }
             return Ok(json!({"value":values[0]}));
         }
@@ -481,7 +527,16 @@ impl Bundle {
             .iter()
             .zip(values)
             .enumerate()
-            .map(|(i, (test, value))| json!({"index":i,"name":format!("案例 {}",i+1),"passed":test.expected==*value}))
+            .map(|(i, (test, value))| {
+                let passed = match &visible {
+                    Some(screens) => test
+                        .expected
+                        .as_str()
+                        .is_some_and(|s| screens[i].contains(s)),
+                    None => test.expected == *value,
+                };
+                json!({"index":i,"name":format!("案例 {}",i+1),"passed":passed})
+            })
             .collect();
         Ok(json!({"passed":tests.iter().all(|t|t["passed"]==true),"tests":tests}))
     }
@@ -561,7 +616,17 @@ impl Store {
         // workspace. Reserve 600 ms of the IPC deadline for rechecks and commit.
         let repair_deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(2400);
         let hash = sha256(&serde_json::to_vec(&op).map_err(|_| INVALID)?);
+        let draft = matches!(op, Operation::PreviewFrontend { .. });
         let (d, preview) = match op {
+            Operation::PreviewFrontend { build, actions } => {
+                if build.plan.is_some()
+                    || actions.len() > 32
+                    || !actions.iter().all(|s| frontend::action(s))
+                {
+                    return Err(INVALID);
+                }
+                (build, Some((String::new(), json!(actions))))
+            }
             Operation::BuildProject(d) => (d, None),
             Operation::RunProject(r) => {
                 text_ok(&r.input).map_err(Rejected)?;
@@ -615,7 +680,10 @@ impl Store {
         current(&tx, p, &d.head).await?;
         product::check_plan(&tx, p, d.plan.as_ref(), true).await?;
         let bundle = prepare(&tx, &self.root, &d).await?;
-        if let Some((report, _)) = &preview {
+        if preview.is_some() && draft != bundle.frontend() {
+            return Err(INVALID);
+        }
+        if !draft && let Some((report, _)) = &preview {
             check_preview(&tx, &d, report, &bundle.digest).await?
         }
         let input = bundle.input(preview.as_ref().map(|(_, v)| v.clone()))?;
@@ -641,7 +709,11 @@ impl Store {
         }
         current(&tx, p, &d.head).await?;
         if let Some((report_id, _)) = preview {
-            check_preview(&tx, &d, &report_id, &bundle.digest).await?;
+            if !draft {
+                check_preview(&tx, &d, &report_id, &bundle.digest).await?;
+            } else if proposals(&tx, &self.root, &d).await? != bundle.parents {
+                return Err(STALE);
+            }
             return Ok(report);
         }
         if tx.query_opt(
@@ -669,7 +741,7 @@ impl Store {
         let Value::Object(metadata) = json!({
             "project_id":p,"oid":oid,"base":d.head,"plan_id":plan,
             "recipe":"project","suite":bundle.manifest.runtime,"sha256":bundle.digest,"elapsed_ms":elapsed,
-            "modules":bundle.manifest.modules.len(),"dependencies":bundle.manifest.dependencies.len(),
+            "modules":bundle.manifest.modules.len(),"dependencies":bundle.manifest.dependencies.len()+bundle.manifest.npm.len(),
             "applied":applied,"changes":d.changes.len(),"tasks":attempts
         }) else {
             return Err(INVALID);

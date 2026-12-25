@@ -59,7 +59,7 @@ pub(super) async fn status(tx: &Transaction<'_>, project: &str) -> Result<Value,
 pub(super) async fn linked(tx: &Transaction<'_>, plan: &str) -> Result<Value, Failure> {
     let items:Vec<Value>=tx.query("SELECT DISTINCT ON (c.recipe)
         jsonb_build_object('recipe',c.recipe,'oid',c.oid,'report_id',c.id,'passed',c.report->'passed',
-         'current',c.reworks=p.reworks AND CASE WHEN c.recipe='project' THEN c.report->>'suite' IN ($3,'node-json-v1','typescript-json-v1') ELSE c.report->>'suite'=$2 END
+         'current',c.reworks=p.reworks AND CASE WHEN c.recipe='project' THEN c.report->>'suite' IN ($3,'node-json-v1','typescript-json-v1','react-vite-v1') ELSE c.report->>'suite'=$2 END
           AND NOT EXISTS(SELECT FROM product_check f WHERE f.project_id=c.project_id AND f.recipe=c.recipe
               AND f.seq>c.seq AND f.report->>'passed'='false') AND c.oid=(
            SELECT oid FROM ws_version WHERE project_id=c.project_id AND kind<>'agent' ORDER BY seq DESC LIMIT 1))

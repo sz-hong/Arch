@@ -103,6 +103,7 @@
 | [35 工程交付](../v0.13.0/DEVELOPMENT.md) | 工程分工、整批預留、獨立分支、隔離測試、限次修復與 Owner 驗收 | schema v19、合成 HTTPS 與 Chromium 測試橋接。限登入、Todo 兩個 Python 原型 |
 | [36 多檔案專案](../v0.13.0/PROJECTS.md) | 合併跨檔案變更、隔離測試、執行預覽與整版還原 | schema v20、Linux 與 Chromium 測試橋接。僅執行 Python JSON 函式，依賴須在專案內鎖定 |
 | [37 多語言執行與 Web 預覽](../v0.13.0/WEB.md) | 隔離執行 JS、TS 及 Python，入口試修、表單預覽、啟停與請求紀錄 | schema v21、Linux x86_64 與 Chromium 測試橋接。限同步 JSON 函式與本機依賴 |
+| [38 React 前端工作台](../v0.13.0/FRONTEND.md) | TSX 元件與頁面切換、草稿更新、按鈕重播、PNG 與 Vite ZIP 匯出 | schema v22、Linux x86_64、預封裝套件與 Chromium 測試橋接。視覺驗收交由 Owner |
 
 ## 外部整合順序提案
 

@@ -86,6 +86,8 @@ type Props = { project: Project; sessions: Session[]; control: Control; drafts: 
 const labels = { save: "儲存", agent: "提案", integrate: "整合" }
 const errors: Record<string, string> = {
   dependency_mismatch: "依賴檔與 arch.json 的 SHA-256 不符。請確認來源與鎖定版本。",
+  frontend_unavailable: "請先以 pnpm build 建置前端執行環境，並核對 ARCH_FRONTEND_RUNTIME。",
+  frontend_style: "樣式含有不支援的外部資源或規則。",
   node_unavailable: "找不到 Node.js 24，請核對 Core 的 ARCH_NODE_BIN。",
   web_unavailable: "無法啟動本機服務。",
   web_limit: "最多同時預覽四個專案，請先停止其他預覽。",

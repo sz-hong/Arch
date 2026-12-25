@@ -90,6 +90,21 @@ fn allowed(method: &str, params: &Value) -> bool {
             true
         }
         "run.start" | "run.estimate" => run_allowed(params),
+        "frontend.preview" => {
+            params.as_object().is_some_and(|p| p.len() == 2)
+                && workspace_allowed("build.project", &params["build"])
+                && params["build"].get("plan").is_none()
+                && params["actions"].as_array().is_some_and(|a| {
+                    a.len() <= 32
+                        && a.iter().all(|s| {
+                            s.as_str().is_some_and(|t| {
+                                (1..=48).contains(&t.len())
+                                    && t.bytes()
+                                        .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+                            })
+                        })
+                })
+        }
         "web.start"
         | "web.status"
         | "web.stop"
@@ -1347,4 +1362,15 @@ fn restrict_memory_controls() {
     assert!(allowed("run.start", &local));
     local["profile_id"] = json!(id);
     assert!(!allowed("run.start", &local));
+}
+
+#[test]
+fn restrict_frontend_draft() {
+    let mut p = json!({"build":{"project_id":"12345678-1234-1234-1234-123456789abc","head":"","changes":[]},"actions":["bag"]});
+    assert!(allowed("frontend.preview", &p));
+    p["actions"] = json!(["script()"]);
+    assert!(!allowed("frontend.preview", &p));
+    p["actions"] = json!([]);
+    p["url"] = json!("file:///tmp");
+    assert!(!allowed("frontend.preview", &p));
 }

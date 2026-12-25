@@ -396,7 +396,7 @@ fn node_guard() -> Result<File, &'static str> {
 
 pub(crate) async fn node(
     input: &str,
-    typescript: bool,
+    engine: &str,
     stop: watch::Receiver<()>,
 ) -> Result<String, &'static str> {
     let path = std::env::var_os("ARCH_NODE_BIN")
@@ -426,7 +426,26 @@ pub(crate) async fn node(
             include_str!("node.cjs"),
         ])
         .arg(format!("/proc/self/fd/{fd}"))
-        .arg(if typescript { "ts" } else { "js" });
+        .arg(engine);
+    if engine == "react" {
+        let runtime = std::env::var_os("ARCH_FRONTEND_RUNTIME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| {
+                let exe = std::env::current_exe().ok()?;
+                let dir = exe.parent()?;
+                let root = if cfg!(debug_assertions) && dir.ends_with("debug") {
+                    dir.parent()?
+                } else {
+                    dir
+                };
+                Some(root.join("arch-frontend/renderer.js"))
+            })
+            .filter(|p| {
+                p.is_absolute() && p.is_file() && p.metadata().is_ok_and(|m| m.len() <= 1048576)
+            })
+            .ok_or("frontend_unavailable")?;
+        cmd.arg(runtime);
+    }
     // SAFETY: only scalar syscalls after fork. Close all inherited non-stdio
     // descriptors on exec, except the sealed guard. Recheck the original parent.
     unsafe {
@@ -460,7 +479,7 @@ pub(crate) async fn node(
         }
     };
     tokio::select! {
-        result=supervise(child,input,16384,stop,deadline,deadline+Duration::from_secs(1))=>result,
+        result=supervise(child,input,if engine=="react" {131072} else {16384},stop,deadline,deadline+Duration::from_secs(1))=>result,
         result=memory=>result,
     }
 }

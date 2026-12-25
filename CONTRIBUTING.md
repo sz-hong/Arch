@@ -475,3 +475,21 @@ python3 -B scripts/check_organization_upgrade.py /path/to/stage36/arch-core --st
 ```
 
 測試使用拋棄式資料庫、合成訂單、真實本機 HTTP 服務與 Chromium 測試橋接。設定 ARCH_WEB_SHOTS 指向既有目錄可保存桌面與手機寬度畫面。升級測試須提供可信的 Stage 36 執行檔。正式資料升級前先停妥 Core，同時備份 PostgreSQL 和 studio。詳見[預覽手冊](docs/v0.13.0/WEB.md)。
+
+## Stage 38　React 工作台與 Vite 匯出
+
+沿用 Stage 37 的非 root Linux x86_64 環境。使用 .node-version 指定的 Node.js 與 repo 鎖定的 pnpm。執行 pnpm build 或 pnpm dev 會先以 Vite 產生 target/arch-frontend/renderer.js。debug Core 預設讀取這個位置。發行目錄需將 arch-frontend 放在 arch-core 旁，或在啟動 Core 前將 ARCH_FRONTEND_RUNTIME 設成封裝檔的可信絕對路徑。程式碼或套件異動後請重新建置。更多細節見[操作手冊](docs/v0.13.0/FRONTEND.md)。
+
+```sh
+export ARCH_NODE_BIN="$(command -v node)"
+pnpm install --frozen-lockfile
+pnpm build
+pnpm test
+cargo build --locked -p arch-core
+python3 -B scripts/check_frontend.py --studio
+python3 -B scripts/check_web.py --studio
+python3 -B scripts/check_bundle.py --studio
+python3 -B scripts/check_organization_upgrade.py /path/to/stage37/arch-core --stage37
+```
+
+使用拋棄式 PostgreSQL、合成訂單和 Chromium 測試橋接。設定 ARCH_FRONTEND_SHOTS 指向既有目錄可保存兩種工作台畫面。ZIP 測試只使用 repo 內經審查的範例，核對匯出來源後以現有 node_modules 做型別檢查、建置和瀏覽器操作。請勿替換成未審查的外部檔案。升級前停妥 Core，備份 PostgreSQL 和 studio。

@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [{"title":"Arch Studio","width":1360,"height":860,"minWidth":680,"minHeight":540}],
-    "security": {"csp":"default-src 'self'; frame-src http://127.0.0.1:*; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"}
+    "security": {"csp":"default-src 'self'; frame-src 'self' http://127.0.0.1:*; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"}
   },
   "bundle": {"active":false}
 }

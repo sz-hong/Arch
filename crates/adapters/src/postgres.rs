@@ -120,7 +120,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=21) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=22) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -244,6 +244,12 @@ impl Store {
         )
         .await
         .map_err(io::Error::other)?;
+        tx.execute(
+            "UPDATE schema_migration SET version=22 WHERE version=21",
+            &[],
+        )
+        .await
+        .map_err(io::Error::other)?;
         let vector_enabled = embedding::initialize(&tx).await.map_err(io::Error::other)?;
         let mismatch = tx.query_one(
             "SELECT EXISTS(SELECT 1 FROM budget b LEFT JOIN (
@@ -316,7 +322,12 @@ impl Store {
         ) {
             return self.product(id, op).await;
         }
-        if matches!(op, Operation::BuildProject(_) | Operation::RunProject(_)) {
+        if matches!(
+            op,
+            Operation::BuildProject(_)
+                | Operation::RunProject(_)
+                | Operation::PreviewFrontend { .. }
+        ) {
             return self.bundle(id, op).await;
         }
         if let Operation::UseAsset(d) = &op {

@@ -129,6 +129,11 @@ pub enum Operation {
         project_id: String,
         session_id: String,
     },
+    #[serde(rename = "frontend.preview")]
+    PreviewFrontend {
+        build: bundle::ProjectBuild,
+        actions: Vec<String>,
+    },
     #[serde(rename = "build.project")]
     BuildProject(bundle::ProjectBuild),
     #[serde(rename = "build.run")]

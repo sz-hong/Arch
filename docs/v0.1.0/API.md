@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 38](../v0.13.0/FRONTEND.md) 新增 frontend.preview，接受 build 及 actions，回傳 tree、css 和 sha256。正式提交沿用 build.project，React 類型不使用 web.start、build.run。
+
 > [Stage 37](../v0.13.0/WEB.md) 新增 web.start、web.status 和 web.stop。build.project 與 build.run 依清單選擇環境，建置失敗可附上已重測的 repair 建議。
 
 > [Stage 36](../v0.13.0/PROJECTS.md) 新增 build.project、build.run、workspace.compare 和 workspace.restore。workspace.status 回傳 stacks、products.bundle_plans 與 products.project_report。

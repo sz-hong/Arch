@@ -151,6 +151,9 @@ impl Store {
         };
         current(&tx, &project, &build.head).await?;
         let snapshot = prepare(&tx, &self.root, &build).await?;
+        if snapshot.frontend() {
+            return Err(super::INVALID);
+        }
         check_preview(&tx, &build, &report_id, &snapshot.digest).await?;
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
