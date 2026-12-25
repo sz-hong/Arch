@@ -8,6 +8,7 @@ import time
 
 from check_oversight import act
 from check_product import setup, BAD, LOGIN, TODO
+from check_deployment import configure
 from check_storage import check
 
 
@@ -27,6 +28,7 @@ def scenario(r, cli, restart):
     p = ref["project_id"]
     scope = dict(project_id=p)
     other = r("other", "project.create", name="Second")["project_id"]
+    configure(r, other)
 
     def save(name, head, path, content):
         return r(name, "workspace.save", **scope, head=head, path=path, content=content)["oid"]
@@ -198,6 +200,7 @@ def remote(r, cli, restart, endpoint, bind, received):
     from check_training import org
 
     p = r("project", "project.create", name="Orbit Delivery")["project_id"]
+    configure(r, p)
     scope = dict(project_id=p)
     r("gm", "session.create", **scope)
     m = r(
@@ -244,6 +247,7 @@ def remote(r, cli, restart, endpoint, bind, received):
     plan = wait(r, ref, lambda x: x["state"] == "review")
     q = r("q", "build.propose", **ref, revision=plan["revision"], head="")
     assert len(received) == 1 and all(j["origin"] for j in q["jobs"])
+    assert all("Render Postgres" in str(j["messages"]) for j in q["jobs"])
     total = sum(j["reserved"] for j in q["jobs"])
     params = dict(request=q["request"], approval=q["approval"])
 

@@ -1,5 +1,7 @@
 # Stage 21 開發工作區與結對開發
 
+> Stage 40 起，請先[確認部署環境](../v0.13.0/DEPLOYMENT.md)。使用非 Mock 的工程派送或程式編輯，外送預覽會包含服務目標。
+
 [混合工作環境設計](../workspaces.md) · [組織與派任](../v0.4.0/ORGANIZATION.md) · [測試步驟](../../CONTRIBUTING.md) · [安全邊界](../../SECURITY.md)
 
 **升級前先停妥 Core 並備份公司資料。** 最新版見 [Stage 22](BUILD.md)。Stage 21 啟動交易會把 schema v1 至 v4 升至 v5。舊版 Core 會拒絕 v5。回退時請還原升級前的備份，不要直接調低版本號。

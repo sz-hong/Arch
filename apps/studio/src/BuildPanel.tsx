@@ -5,6 +5,7 @@ import {
   CircleCheck,
   CircleX,
   Code2,
+  Database,
   FlaskConical,
   ListChecks,
   LockKeyhole,
@@ -21,6 +22,7 @@ import { bytes, call, type Session } from "./client"
 import "./build.css"
 
 import type { Batch } from "./Development"
+const Backend = lazy(() => import("./Backend"))
 const Orders = lazy(() => import("./Orders"))
 const Development = lazy(() => import("./Development"))
 const examples = { login, todo }
@@ -226,6 +228,7 @@ export function BuildPanel({
 }: Props) {
   const [recipe, pick] = useState<Recipe>(source === "todo.py" ? "todo" : "login")
   const [planId, link] = useState("")
+  const [backend, openBackend] = useState(false)
   const [orders, shop] = useState(false)
   const [developing, develop] = useState(false)
   const [employee, assign] = useState("")
@@ -253,6 +256,26 @@ export function BuildPanel({
         run(false)
       }
     })
+  if (backend)
+    return (
+      <Suspense fallback="載入通用後端…">
+        <Backend
+          key={project_id}
+          people={people}
+          repair={repair}
+          project_id={project_id}
+          head={head}
+          exists={files.includes("backend.json")}
+          dirty={dirty("backend.json")}
+          busy={busy}
+          paused={paused}
+          work={work}
+          refresh={refresh}
+          back={() => openBackend(false)}
+          edit={edit}
+        />
+      </Suspense>
+    )
   if (orders)
     return (
       <Suspense fallback="載入全端訂單…">
@@ -308,6 +331,9 @@ export function BuildPanel({
         <button className="bpDispatch" disabled={busy} onClick={() => shop(true)}>
           <ListChecks />
           全端訂單
+        </button>
+        <button className="bpDispatch" disabled={busy} onClick={() => openBackend(true)}>
+          <Database /> 通用後端
         </button>
         <h3>建置目標</h3>
         {(["login", "todo"] as const).map((k) => (

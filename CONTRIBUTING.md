@@ -509,3 +509,24 @@ python3 -B scripts/check_organization_upgrade.py /path/to/stage38/arch-core --st
 ```
 
 省略 --studio 時只跑 Core、API 與 PostgreSQL 案例。設定 ARCH_ORDERS_SHOTS 指向既有目錄可留下顧客與後台截圖。升級測試請提供可信的 Stage 38 執行檔。實際升級與備份範圍見[訂單手冊](docs/v0.13.0/ORDERS.md)。
+
+## Stage 40　部署環境與通用後端
+
+沿用 Stage 39 非 root Linux 環境。每個真實 Core 專案建立時需要 /usr/bin/git。既有專案請先確認[部署目標](docs/v0.13.0/DEPLOYMENT.md)，再操作[通用後端](docs/v0.13.0/BACKEND.md)。升級測試使用可信的 Stage 39 執行檔。先完成建置再啟動測試。
+
+```sh
+pnpm build
+pnpm test
+cargo build --locked -p arch-core
+cargo test --workspace --locked
+python3 -B scripts/check_deployment.py --studio
+python3 -B scripts/check_backend.py --studio
+python3 -B scripts/check_workspace.py
+python3 -B scripts/check_gateway.py --workspace
+python3 -B scripts/check_gateway.py --development
+python3 -B scripts/check_organization_upgrade.py /path/to/stage39/arch-core --stage39
+python3 -B scripts/check_orders.py --studio
+python3 -B scripts/check_web.py --studio
+```
+
+測試使用臨時 Git、PostgreSQL、合成資料和本機模型模擬器。設定 ARCH_BACKEND_SHOTS 指向既有目錄可保留部署目標、遷移和表單截圖。測試中的供應商名稱只作為設定資料，不會操作相應雲端帳戶。gateway 測試需要獨立 D-Bus、測試用 keyring 及本機 TLS 環境。

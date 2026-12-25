@@ -325,7 +325,11 @@ impl Repo {
         if !oid(&commit) {
             return Err(BAD);
         }
-        let role = if kind == "agent" { "agent" } else { "owner" };
+        let role = match kind {
+            "agent" => "agent",
+            "deployment" => "deployment",
+            _ => "owner",
+        };
         let branch = format!("{role}/{id}");
         let target = self.dir.join(id);
         if target.symlink_metadata().is_ok() {

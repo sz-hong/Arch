@@ -7,6 +7,14 @@ pub const MAX_FILES: usize = 128;
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+pub struct Deployment {
+    pub project_id: String,
+    pub head: String,
+    pub previous: String,
+    pub targets: serde_json::Value,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Save {
     pub project_id: String,
     pub head: String,

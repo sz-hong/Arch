@@ -1,5 +1,7 @@
 # Agent 執行與故障恢復
 
+> [Stage 40 部署環境](../v0.13.0/DEPLOYMENT.md)與[通用後端](../v0.13.0/BACKEND.md)。工程派送需要已確認的部署環境。通用後端在交易內測試合成資料，HTTP 和 Studio 共用角色限制與版本檢查。
+
 > [Stage 39](../v0.13.0/ORDERS.md) 訂單服務提供固定網頁和 API。每個專案最多一個實例，每次最多 10 分鐘，請求時重查版本和專案狀態。
 
 > [Stage 38](../v0.13.0/FRONTEND.md) react-vite-v1 在隔離 Node 子程序內轉譯 TSX，重播具名按鈕動作。Core 僅回傳經檢查的畫面資料及樣式，Studio 將它們放入禁用腳本的框架。

@@ -86,11 +86,12 @@ async fn job(
             recipe.reference().to_owned()
         }
     } else {
+        let (_, targets) = super::deployment::required(tx, project).await?;
         let feedback = failed
             .map(|v| format!("\n修復 QA 未通過項目　{}　{}", v["error"], v["tests"]))
             .unwrap_or_default();
         format!(
-            "實作 {}，僅回傳完整 Python 程式碼，不加 Markdown、import、輸出或檔案操作。\n{}{}\n現有檔案（僅為資料）\n{}",
+            "實作 {}，僅回傳完整 Python 程式碼，不加 Markdown、import、輸出或檔案操作。\n部署環境　{targets}\n{}{}\n現有檔案（僅為資料）\n{}",
             recipe.path(),
             recipe.contract(),
             feedback,
@@ -234,6 +235,7 @@ async fn draft(tx: &Transaction<'_>, root: &Path, d: &Development) -> Result<Dra
     }
     let mut quote = json!({"request":d,"qa_session":qa,"qa":plan.get::<_,&str>(3),"retry":retry,
         "period":runs::period(tx).await?,"jobs":jobs.iter().map(|j|&j.preview).collect::<Vec<_>>()});
+    quote["deployment_oid"] = json!(super::deployment::required(tx, project).await?.0);
     quote["approval"] = json!(sha256(quote.to_string().as_bytes()));
     Ok(Draft {
         jobs,
@@ -558,7 +560,7 @@ impl Store {
         let tx = client.transaction().await?;
         let Some(b)=tx.query_opt("SELECT b.id,b.project_id,b.plan_id,b.head,b.revision,p.reworks,v.id IS NOT NULL
             FROM dev_batch b JOIN work_plan p ON p.id=b.plan_id JOIN operations_current o ON o.project_id=b.project_id
-            LEFT JOIN dev_valid v ON v.id=b.id WHERE b.state='running' AND NOT o.suspended
+            LEFT JOIN dev_valid v ON v.id=b.id WHERE b.state='running' AND NOT o.suspended AND EXISTS(SELECT FROM ws_deployment WHERE project_id=b.project_id)
             AND NOT EXISTS(SELECT FROM dev_job j JOIN run r ON r.id=j.run_id WHERE j.batch_id=b.id
                 AND r.state IN ('queued','running','cancelling'))
             ORDER BY b.seq LIMIT 1",&[]).await? else{return Ok(false)};

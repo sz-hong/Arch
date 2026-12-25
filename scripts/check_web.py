@@ -10,6 +10,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
+from check_deployment import configure
 from check_storage import check
 from check_bundle import sample as python_sample
 from check_product import setup
@@ -67,6 +68,7 @@ def scenario(r, cli, restart):
 
     def independent(tag, changes):
         x = r("p" + tag, "project.create", name=tag)["project_id"]
+        configure(r, x)
         rep = r(tag, "build.project", project_id=x, head="", changes=changes)
         assert rep["passed"], rep
         return x, start(rep, x)

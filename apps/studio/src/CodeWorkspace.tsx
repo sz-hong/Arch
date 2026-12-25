@@ -19,6 +19,7 @@ import {
 } from "lucide-react"
 import { bytes, call, money, type Control, type Project, type Session } from "./client"
 import { BuildPanel, type Products } from "./BuildPanel"
+import Deployment, { type DeploymentState } from "./Deployment"
 import "./code.css"
 
 const ProjectBuild = lazy(() => import("./ProjectBuild"))
@@ -40,6 +41,7 @@ type Task = {
   integrated: string | null
 }
 export type Status = {
+  deployment: DeploymentState
   stacks: string[]
   products: Products
   available: boolean
@@ -86,8 +88,25 @@ type Props = { project: Project; sessions: Session[]; control: Control; drafts: 
 const labels = { save: "儲存", agent: "提案", integrate: "整合" }
 const errors: Record<string, string> = {
   dependency_mismatch: "依賴檔與 arch.json 的 SHA-256 不符。請確認來源與鎖定版本。",
+  invalid_deployment: "請為各項服務選擇部署目標，至少啟用一項。",
+  deployment_required: "請先確認部署環境。",
+  deployment_stale: "部署設定已更新，請重新整理後確認。",
+  deployment_postgres: "此服務需要後端和 PostgreSQL，請先確認部署環境。",
+  invalid_backend: "backend.json 格式不符。請檢查模型及角色授權。",
+  invalid_model: "請使用 1 至 8 個不重複的模型名稱，每個模型 1 至 12 個欄位。",
+  invalid_field: "欄位名稱重複、保留或型別不符。請使用 text、integer、boolean 或 ref。",
+  invalid_relation: "找不到關聯目標。請將被引用的模型寫在前面。",
+  invalid_grant: "請確認角色權限沒有重複，且具備關聯目標的讀取權。",
+  backend_running: "請先停止執行中的後端。",
+  backend_destructive: "禁止移除模型、修改既有欄位或新增必填欄位。請保留舊結構並新增選填欄位。",
+  backend_stale: "核准內容或資料庫版本已改變。請重新預覽。",
+  backend_input: "欄位型別、必填值或長度不符，請檢查表單。",
+  backend_forbidden: "目前角色沒有此操作的權限。",
+  backend_token: "試用憑證已失效，請重新選擇角色。",
+  backend_conflict: "資料已更新或存在關聯衝突，請重新整理後確認關聯編號。",
+  backend_check: "資料庫自動測試未通過，結構變更已回滾。",
   orders_stale: "訂單服務或版本已變更，請重新啟動。",
-  orders_limit: "最多同時啟動三個訂單專案。",
+  orders_limit: "訂單與後端服務合計最多同時啟動三個。",
   orders_migration: "訂單資料庫版本或專案不符，請檢查備份與遷移。",
   invalid_catalog: "請檢查 shop.json 的店名、菜單、品項編號和價格。",
   frontend_unavailable: "請先以 pnpm build 建置前端執行環境，並核對 ARCH_FRONTEND_RUNTIME。",
@@ -207,6 +226,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
   const project_id = project.project_id
   const people = sessions.filter((s) => s.employee && !s.employee.ended)
   const key = (p: string) => project_id + "/" + p
+  const [settings, configure] = useState(false)
   const [bundle, showBundle] = useState(false)
   const [building, showBuild] = useState(false)
   const [status, setStatus] = useState<Status>()
@@ -382,7 +402,11 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
       write(instruction)
       mark([0, body.length])
       preview({ ...result, request })
-      notify("修復範圍為整個檔案。請核對內容與費用，整合後重新測試。")
+      notify(
+        path === "backend.json"
+          ? "請核對整份模型定義與費用。整合後請返回通用後端預覽遷移。"
+          : "修復範圍為整個檔案。請核對內容與費用，整合後重新測試。",
+      )
     })
   }
   function propose() {
@@ -789,7 +813,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
                           ? "公司已暫停派送。"
                           : mock
                             ? "選取程式片段。模擬只回顯你提供的替換文字。"
-                            : "只傳送選取的程式片段與要求。模型不會取得其他檔案。"}
+                            : "將傳送選取的程式片段、修改要求與部署目標。模型不會取得其他檔案。"}
                     </small>
                     <button
                       disabled={
@@ -896,7 +920,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
       onKeyDown={(e) => {
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
           e.preventDefault()
-          if (!building && !review && !old && !busy) save()
+          if (!building && !review && !old && !busy && !settings && status?.deployment.current) save()
         }
       }}
     >
@@ -907,7 +931,14 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
           <GitBranch />
           {status?.branch?.slice(0, 14) ?? "尚無版本"}
         </span>
-        {!building && (
+        {!building && !settings && status?.deployment.current && (
+          <>
+            <button disabled={busy || !!review || !!old} onClick={() => configure(true)}>
+              部署環境 · v{status.deployment.current.revision}
+            </button>
+          </>
+        )}
+        {!building && !settings && status?.deployment.current && (
           <button
             className="cwBuild"
             disabled={busy || unavailable || !!review || !!old}
@@ -944,7 +975,27 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
         <p>本版需要 Linux 與 /usr/bin/git。</p>
       ) : (
         status &&
-        (bundle ? (
+        (!status.deployment.current || settings ? (
+          <Deployment
+            key={status.deployment.current?.oid ?? "first"}
+            state={status.deployment}
+            busy={busy}
+            cancel={() => configure(false)}
+            confirm={(targets) =>
+              void work(async () => {
+                await call("deployment.confirm", {
+                  project_id,
+                  targets,
+                  head: status.head,
+                  previous: status.deployment.current?.oid ?? "",
+                })
+                await load(path || undefined)
+                configure(false)
+                notify("部署設定已提交到專案 Git，尚未建立雲端資源。")
+              })
+            }
+          />
+        ) : bundle ? (
           <Suspense fallback="讀取多檔案專案…">
             <ProjectBuild
               project_id={project_id}

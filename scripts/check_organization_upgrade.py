@@ -1,4 +1,4 @@
-"""Upgrade a disposable Stage 17 through 38 company and verify old binaries refuse the new schema."""
+"""Upgrade a disposable Stage 17 through 39 company and verify old binaries refuse the new schema."""
 import os
 from pathlib import Path
 import subprocess
@@ -8,7 +8,7 @@ import tempfile
 import check_storage
 
 # With no stage flag the original upgrade fixture targets Stage 17.
-STAGES = {f"--stage{n}": n for n in range(18, 39)}
+STAGES = {f"--stage{n}": n for n in range(18, 40)}
 STAGE = STAGES.get(sys.argv[2], 0) if len(sys.argv) == 3 else 17
 HAS_MEETING = STAGE >= 20
 HAS_WORKSPACE = STAGE >= 21
@@ -137,6 +137,10 @@ def verify(request, cli, restart):
         assert request("old-file", "workspace.read", project_id=pid, head=status["head"], path="old.py")["content"] == "x = 42"
     else:
         assert status["head"] == ""
+    from check_deployment import configure
+    assert status["deployment"]["current"] is None
+    request("blocked","workspace.save","deployment_required",project_id=pid,head=status["head"],path="new.py",content="test")
+    configure(request,pid,status["head"])
     version = request("save", "workspace.save", project_id=pid, head=status["head"], path="demo.txt", content="升級完成")
     restart(clean=True)
     assert request("ws", "workspace.status", project_id=pid)["head"] == version["oid"]
@@ -147,7 +151,7 @@ def verify(request, cli, restart):
 
 if __name__ == "__main__":
     if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) not in (2, 3) or not STAGE:
-        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18 through --stage38]")
+        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18 through --stage39]")
     with tempfile.TemporaryDirectory(prefix="arch18-up-") as root:
         new = check_storage.CORE
         old = Path(sys.argv[1]).resolve(strict=True)

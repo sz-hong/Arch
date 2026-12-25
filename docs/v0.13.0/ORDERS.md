@@ -1,5 +1,7 @@
 # Stage 39　全端訂單服務
 
+> Stage 40 起，請先[確認部署環境](../v0.13.0/DEPLOYMENT.md)。使用非 Mock 的工程派送或程式編輯，外送預覽會包含服務目標。
+
 這個階段用門市點餐驗證從瀏覽器到 PostgreSQL 的完整流程。Owner 可以調整店名、取餐說明和商品，切換身分驗收，最後匯出可獨立執行的程式。前端採用固定的 HTML、CSS、JavaScript，後端使用 Rust。服務不呼叫模型。Stage 38 的 React 工作台仍獨立運作，目前無法連接自訂 React 專案或執行員工寫的後端程式及 SQL。
 
 ## 在 Studio 試用
@@ -31,7 +33,7 @@
 | orders.ticket | project_id、session_id、account | customer 為 A、guest 為 B、manager 為管理員。回傳一次性 code，60 秒有效 |
 | orders.stop | project_id、session_id | running 為 false。舊 session_id 不會停止新服務 |
 
-每個專案一次一個服務，每個 Core 最多三個，每次最多 10 分鐘。僅綁定 127.0.0.1，預覽使用隨機路徑。服務會檢查公司暫停、專案停用、交付鎖定及 Owner 版本。變更版本會使原預覽失效。離開畫面不會立即停止服務。Core 重啟會清除所有預覽和登入狀態。監察事件 build.orders_started、build.orders_ticket、build.orders_stopped 記錄專案、版本、服務識別碼及原因或試用身分，不含網址、登入碼、憑證或商品內容。
+每個專案一次一個訂單服務，與通用後端合計每個 Core 最多三個，每次最多 10 分鐘。僅綁定 127.0.0.1，預覽使用隨機路徑。服務會檢查公司暫停、專案停用、交付鎖定及 Owner 版本。變更版本會使原預覽失效。離開畫面不會立即停止服務。Core 重啟會清除所有預覽和登入狀態。監察事件 build.orders_started、build.orders_ticket、build.orders_stopped 記錄專案、版本、服務識別碼及原因或試用身分，不含網址、登入碼、憑證或商品內容。
 
 ## 資料庫、備份與匯出
 

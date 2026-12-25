@@ -1,5 +1,6 @@
 //! Ports are owned by the application, implemented in adapters.
 pub mod agent;
+pub mod backend;
 pub mod bundle;
 pub mod collaboration;
 pub mod context;
@@ -129,6 +130,37 @@ pub enum Operation {
         project_id: String,
         session_id: String,
     },
+    #[serde(rename = "backend.design")]
+    DesignBackend { project_id: String, input: String },
+    #[serde(rename = "backend.plan")]
+    PlanBackend { project_id: String, head: String },
+    #[serde(rename = "backend.start")]
+    StartBackend {
+        project_id: String,
+        head: String,
+        approval: String,
+    },
+    #[serde(rename = "backend.stop")]
+    StopBackend {
+        project_id: String,
+        session_id: String,
+    },
+    #[serde(rename = "backend.status")]
+    BackendStatus { project_id: String },
+    #[serde(rename = "backend.token")]
+    BackendToken {
+        project_id: String,
+        session_id: String,
+        role: String,
+    },
+    #[serde(rename = "backend.call")]
+    BackendCall {
+        project_id: String,
+        session_id: String,
+        token: String,
+        path: String,
+        body: Option<serde_json::Value>,
+    },
     #[serde(rename = "orders.start")]
     StartOrders { project_id: String, head: String },
     #[serde(rename = "orders.status")]
@@ -176,6 +208,8 @@ pub enum Operation {
     CheckProduct(product::Build),
     #[serde(rename = "build.preview")]
     PreviewProduct(product::Preview),
+    #[serde(rename = "deployment.confirm")]
+    ConfirmDeployment(workspace::Deployment),
     #[serde(rename = "workspace.status")]
     Workspace { project_id: String },
     #[serde(rename = "workspace.read")]
@@ -577,6 +611,7 @@ impl Operation {
             Self::CheckProduct(_) => Some("build.checked"),
             Self::BuildProject(_) => Some("build.checked"),
             Self::RestoreWorkspace { .. } => Some("workspace.restored"),
+            Self::ConfirmDeployment(_) => Some("workspace.deployment_confirmed"),
             Self::SaveFile(_) => Some("workspace.saved"),
             Self::StartEdit { .. } => Some("workspace.started"),
             Self::StageEdit(_) => Some("workspace.staged"),

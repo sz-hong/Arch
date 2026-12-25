@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 import tempfile
 from urllib.parse import urlsplit
+from check_deployment import configure
 from check_storage import check
 from check_web import closed
 
@@ -43,6 +44,7 @@ def api(info, path, token="", body=None, want=200, **headers):
 
 def setup(r):
     project = r("p", "project.create", name="Mori Studio")["project_id"]
+    configure(r, project)
     r("s", "session.create", project_id=project)
     r("go", "system.resume", reason="test")
     r(
@@ -97,6 +99,7 @@ def inspect_databases(home, project, other):
 def scenario(r, cli, restart, home):
     p = setup(r)
     other = r("other", "project.create", name="Other")["project_id"]
+    configure(r, other)
 
     def save(project, key, text=CATALOG, head=""):
         return r(key, "workspace.save", project_id=project, head=head, path="shop.json", content=text)["oid"]

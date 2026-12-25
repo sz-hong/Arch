@@ -6,6 +6,10 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 ## v0.13.0 開發進度
 
+**Stage 40　每個專案都使用 Git，開發前先[確認部署環境](docs/v0.13.0/DEPLOYMENT.md)。** Owner 可[分層選擇雲端目標](docs/v0.13.0/images/deployment.png)。選擇會記錄在獨立 Git 分支，並納入工程派送預覽，尚不會部署或收費。
+
+[通用後端](docs/v0.13.0/BACKEND.md)支援模型、關聯與自訂角色。從[遷移審查](docs/v0.13.0/images/backend-plan.png)核准結構和權限後，透過[React 表單](docs/v0.13.0/images/backend.png)試用本機 PostgreSQL CRUD API，並匯出角色可見的 TypeScript 型別。
+
 [Stage 39 全端訂單服務](docs/v0.13.0/ORDERS.md)在「建置與預覽」加入可自訂菜單的本機門市。用兩位[顧客下單](docs/v0.13.0/images/orders.png)，再到[門市後台](docs/v0.13.0/images/order-admin.png)接單與更新狀態。每個專案有獨立 PostgreSQL 資料庫。可匯出固定網頁、Rust API 和遷移，訂單與憑證留在本機。
 
 [Stage 38 前端工作台](docs/v0.13.0/FRONTEND.md)支援 React 元件與本機 TSX 轉譯。可從[咖啡店範例](docs/v0.13.0/images/frontend.png)重播瀏覽器點擊流程、下載 PNG、[即時編輯與試用手機寬度](docs/v0.13.0/images/frontend-mobile.png)。通過測試的 Owner 版本可匯出為 Vite 專案。工作台限受控元件和預先封裝的套件。
@@ -18,7 +22,7 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 [Stage 34 跨部門交付審查](docs/v0.13.0/DELIVERY.md)讓 Owner 在新計畫啟用主管與 QA 的本機規則。總經理彙整[數值分歧](docs/v0.13.0/images/conflict.png)與補件，並記錄[上游版本及分享範圍](docs/v0.13.0/images/handoff.png)。啟用後仍由 Owner 裁決風險、核准付費補件與最終驗收。
 
-**升級前先停妥 Core，備份完整 PostgreSQL 叢集與 Arch 資料目錄下的 database.key、studio。** 本版將 schema v1 至 v22 升至 v23，回退須還原升級前的備份。
+**升級前先停妥 Core，備份完整 PostgreSQL 叢集與 Arch 資料目錄下的 database.key、studio。** 本版將 schema v1 至 v23 升至 v24，回退須還原升級前的備份。
 
 ## v0.12.0 開發進度
 

@@ -1,5 +1,7 @@
 # 單機資料與交易
 
+> [Stage 40 部署環境](../v0.13.0/DEPLOYMENT.md)與[通用後端](../v0.13.0/BACKEND.md)。主庫升級至 v24，新增 ws_deployment 和 ws_version.deployment_oid。升級前請停妥 Core，備份整個 PostgreSQL 叢集、database.key 和 studio。
+
 > [Stage 39](../v0.13.0/ORDERS.md) 主庫 schema v1 至 v22 升至 v23。訂單另建專案專用 database 和角色，獨立遷移至訂單 schema v2。升級前停妥 Core，備份整個 PostgreSQL 叢集、database.key 和 studio。
 
 > [Stage 38](../v0.13.0/FRONTEND.md) 啟動交易將 schema v1 至 v21 升至 v22。升級前先停止 Core 並備份 PostgreSQL 及 studio。沿用 product_check 報告記錄 react-vite-v1，草稿試用與 PNG 不寫入資料庫。

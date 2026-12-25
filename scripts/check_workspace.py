@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 
+from check_deployment import configure
 from check_storage import check
 
 PATH = "src/login.ts"
@@ -24,6 +25,7 @@ SOURCE = """export function validateLogin(email: string) {
 
 def team(request, profile="mock"):
     p = request("p", "project.create", name="Orbit Identity")["project_id"]
+    configure(request, p)
     request("gm", "session.create", project_id=p)
     request("on", "system.resume", reason="test")
     request("fund", "limits.set", period=request("s", "system.status")["period"], max_active=1,
@@ -62,6 +64,7 @@ def wait(r, task):
 def scenario(r, cli, restart, home):
     p, a, b = team(r)
     q = r("q", "project.create", name="Other")["project_id"]
+    configure(r, q)
     def status():
         return r("status", "workspace.status", project_id=p)
 
@@ -116,12 +119,12 @@ def scenario(r, cli, restart, home):
     resolved = own.replace("登入失敗","請先確認登入帳號")
     final = r("resolve","workspace.integrate",**second,review_hash=clash["review_hash"],content=resolved)["oid"]
     assert read(final)==resolved
-    directory = next((home / "data/Arch/studio").iterdir())
+    directory = home / "data/Arch" / status()["directory"]
     def git(*args):
         return subprocess.check_output(["/usr/bin/git","--git-dir",str(directory/"repo.git"),*args],text=True)
 
     assert git("show","-s","--format=%P",integrated["oid"]).strip()==head+" "+one["oid"]
-    assert git("worktree","list","--porcelain").count("branch refs/heads/")==6
+    assert git("worktree","list","--porcelain").count("branch refs/heads/")==7
     assert (directory/one["branch"].split("/")[1]/PATH).read_text()==old["agent"]
     restart(clean=True)
     assert status()["head"]==final and read(base)==SOURCE
@@ -154,13 +157,14 @@ def remote(r, cli, restart, endpoint, bind, received):
     job=dispatch(r,"remote",args)
     wait(r,job)
     assert received == [quote["messages"]]
+    assert "Render Postgres" in str(received) and "Vercel" in str(received)
     r("stage","workspace.stage",**job)
     review=r("read","workspace.review",**job)
     assert review["agent"]==SOURCE.replace("登入失敗","茶🍵")
     assert r("s","system.status")["budget"]["spent"]==21
     assert len(r("estimate","run.estimate",project_id=p,session_id=a,profile_id=profile,prompt="hi",
                  max_output_tokens=32)["preview"])==2
-    print("Workspace selection-only TLS, approval, cost and conversation isolation OK")
+    print("Workspace selection and deployment targets over TLS, approval, cost and conversation isolation OK")
 
 
 if __name__ == "__main__":

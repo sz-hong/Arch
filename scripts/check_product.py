@@ -7,6 +7,7 @@ import sys
 import tempfile
 
 from check_planning import wait
+from check_deployment import configure
 from check_storage import check
 import check_workspace as ws
 
@@ -18,6 +19,7 @@ BAD = "def login(account, code):\n    return True\n"
 
 def setup(r, objective="完成登入與 Todo 互動原型"):
     project = r("p", "project.create", name="Orbit Studio")["project_id"]
+    configure(r, project)
     r("session", "session.create", project_id=project)
     goal = dict(project_id=project, goal=objective)
     preview = r("preview", "plan.preview", **goal)
@@ -36,6 +38,7 @@ def scenario(r, cli, restart):
     ref, plan = setup(r)
     project = ref["project_id"]
     other = r("other", "project.create", name="Other")["project_id"]
+    configure(r, other)
     scope = dict(project_id=project)
     head = ""
 

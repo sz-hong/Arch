@@ -7,6 +7,7 @@ import sys
 import tempfile
 
 import check_workspace as ws
+from check_deployment import configure
 from check_storage import check
 from check_product import setup
 from check_oversight import act
@@ -76,6 +77,7 @@ def scenario(r, cli, restart):
     assert run(a)["value"] == dict(subtotal=320, shipping=60, total=380)
     assert status()["stacks"] == ["Python"] and len(status()["versions"]) == 1
     other = r("elsewhere", "project.create", name="Other")["project_id"]
+    configure(r, other)
     run(a, "workspace_stale", project_id=other)
     run(a, "invalid_request", input="not-json")
     run(a, "sensitive_input", input='"api_key: sample"')

@@ -24,6 +24,7 @@ const STALE: Failure = Rejected("web_stale");
 pub(in crate::postgres) type Sessions = HashMap<String, Arc<Session>>;
 
 pub(in crate::postgres) struct Session {
+    deployment: String,
     id: String,
     address: String,
     route: String,
@@ -44,6 +45,13 @@ impl Session {
     }
     async fn validate(&self, tx: &Transaction<'_>) -> Result<(), Failure> {
         if *self.quit.borrow() || Instant::now() >= self.expires {
+            return Err(STALE);
+        }
+        if super::super::deployment::required(tx, &self.build.project_id)
+            .await?
+            .0
+            != self.deployment
+        {
             return Err(STALE);
         }
         current(tx, &self.build.project_id, &self.build.head).await?;
@@ -161,6 +169,7 @@ impl Store {
         let address = listener.local_addr().map_err(|_| UNAVAILABLE)?.to_string();
         let token = sha256(workspace::uid(&tx).await?.as_bytes());
         let session = Arc::new(Session {
+            deployment: super::super::deployment::required(&tx, &project).await?.0,
             id: workspace::uid(&tx).await?,
             address,
             route: format!("/{token}/"),
@@ -242,7 +251,7 @@ async fn serve(
 }
 
 async fn respond(mut socket: TcpStream, core: &Store, s: &Session) {
-    let req = super::super::orders::http::read(&mut socket, &s.address, &s.route)
+    let req = super::super::local_app::http::read(&mut socket, &s.address, &s.route)
         .await
         .filter(|r| {
             matches!(

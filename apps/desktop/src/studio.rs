@@ -105,7 +105,46 @@ fn allowed(method: &str, params: &Value) -> bool {
                         })
                 })
         }
-        "orders.start"
+        "deployment.confirm" => {
+            params.as_object().is_some_and(|o| o.len() == 4)
+                && uuid(&params["project_id"])
+                && ["head", "previous"].iter().all(|key| {
+                    params[key].as_str().is_some_and(|s| {
+                        s.is_empty() || s.len() == 40 && s.bytes().all(|c| c.is_ascii_hexdigit())
+                    })
+                })
+                && params["targets"].as_object().is_some_and(|o| {
+                    o.len() == 6
+                        && [
+                            "environment",
+                            "frontend",
+                            "mobile",
+                            "backend",
+                            "database",
+                            "model",
+                        ]
+                        .iter()
+                        .all(|k| {
+                            params["targets"][k]
+                                .as_str()
+                                .is_some_and(|s| (1..=48).contains(&s.len()))
+                        })
+                })
+        }
+        "backend.design" => {
+            uuid(&params["project_id"])
+                && params.as_object().is_some_and(|o| o.len() == 2)
+                && params["input"]
+                    .as_str()
+                    .is_some_and(|s| (1..=2048).contains(&s.len()))
+        }
+        "backend.plan"
+        | "backend.start"
+        | "backend.status"
+        | "backend.stop"
+        | "backend.token"
+        | "backend.call"
+        | "orders.start"
         | "orders.status"
         | "orders.stop"
         | "orders.ticket"
@@ -646,6 +685,31 @@ fn workspace_allowed(method: &str, p: &Value) -> bool {
     let head = digest(&p["head"], 40);
     let content = p["content"].as_str().is_some_and(|s| s.len() <= 32768);
     match method {
+        "backend.plan" => count(2) && head,
+        "backend.start" => count(3) && head && digest(&p["approval"], 64),
+        "backend.status" => count(1),
+        "backend.stop" => count(2) && uuid(&p["session_id"]),
+        "backend.token" => {
+            count(3)
+                && uuid(&p["session_id"])
+                && p["role"].as_str().is_some_and(|s| {
+                    (1..=32).contains(&s.len())
+                        && s.bytes()
+                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
+                })
+        }
+        "backend.call" => {
+            uuid(&p["session_id"])
+                && digest(&p["token"], 48)
+                && p["path"].as_str().is_some_and(|s| {
+                    (1..=64).contains(&s.len())
+                        && s.bytes().all(|c| {
+                            c.is_ascii_lowercase() || c.is_ascii_digit() || b"_/".contains(&c)
+                        })
+                })
+                && (count(4)
+                    || (count(5) && p["body"].is_object() && p["body"].to_string().len() <= 8192))
+        }
         "orders.start" => count(2) && head,
         "orders.status" => count(1),
         "orders.stop" => count(2) && uuid(&p["session_id"]),
@@ -801,6 +865,22 @@ fn restrict_project_build() {
     ));
 }
 
+#[test]
+fn restrict_backend() {
+    let id = "12345678-1234-1234-1234-123456789abc";
+    let mut p = json!({"project_id":id,"head":"a".repeat(40)});
+    assert!(allowed("backend.plan", &p));
+    assert!(!allowed("backend.start", &p));
+    p["approval"] = json!("a".repeat(64));
+    assert!(allowed("backend.start", &p));
+    p["sql"] = json!("anything");
+    assert!(!allowed("backend.start", &p));
+    let mut req = json!({"project_id":id,"session_id":id,"token":"e".repeat(48),"path":"ticket/1","body":{"title":"hello"}});
+    assert!(allowed("backend.call", &req));
+    req["path"] = json!("https://example.invalid");
+    assert!(!allowed("backend.call", &req));
+    assert!(!allowed("backend.sql", &req));
+}
 #[test]
 fn restrict_orders() {
     let id = "12345678-1234-1234-1234-123456789abc";

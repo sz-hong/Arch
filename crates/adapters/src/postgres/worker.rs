@@ -91,6 +91,9 @@ impl RunStore for Store {
              LEFT JOIN work_attempt a ON a.run_id=r.id
              LEFT JOIN operations_current op ON op.project_id=r.project_id AND (a.run_id IS NOT NULL OR EXISTS(SELECT FROM dev_job j WHERE j.run_id=r.id))
              WHERE r.state='queued' AND NOT EXISTS(SELECT FROM held_run h WHERE h.run_id=r.id)
+             AND (EXISTS(SELECT FROM ws_deployment d WHERE d.project_id=r.project_id)
+                  OR (NOT EXISTS(SELECT FROM ws_edit w WHERE w.run_id=r.id)
+                      AND NOT EXISTS(SELECT FROM dev_job j WHERE j.run_id=r.id)))
              AND c.paused=0 AND op.suspended IS NOT TRUE AND (NOT $1 OR r.profile_id='mock')
              AND NOT EXISTS(SELECT 1 FROM tool_pending)
              AND (SELECT count(*) FROM run WHERE state IN ('running','cancelling')) < l.max_active

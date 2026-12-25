@@ -1,5 +1,6 @@
 // HTTP/1.1, one request per connection, no transfer coding or filesystem routes.
 use super::api::{Error, Service};
+use serde_json::Value;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
@@ -95,6 +96,9 @@ pub async fn read(socket: &mut TcpStream, address: &str, route: &str) -> Option<
 
 pub struct Reply(&'static str, &'static str, String);
 impl Reply {
+    pub fn json(value: Value) -> Self {
+        Self("200 OK", "application/json", value.to_string())
+    }
     pub fn error(e: Error) -> Self {
         let (status, data) = e.response();
         Self(status, "application/json", data.to_string())
@@ -129,7 +133,7 @@ pub async fn respond(service: &Service, r: Request) -> Reply {
         ),
         (_, path) if path.starts_with("api/") => {
             match service.dispatch(&r.method, path, &r.token, &r.body).await {
-                Ok(data) => Reply("200 OK", "application/json", data.to_string()),
+                Ok(data) => Reply::json(data),
                 Err(e) => Reply::error(e),
             }
         }

@@ -6,23 +6,25 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 mod agent;
+mod backend;
 mod budget;
 mod bundle;
 mod collaboration;
 mod context;
 mod delivery;
+mod deployment;
 mod development;
 mod embedding;
 mod experiment;
 mod git;
 mod governance;
 mod learning;
+mod local_app;
 mod management;
 mod mcp;
 mod memory;
 mod metrics;
 mod operations;
-mod orders;
 mod organization;
 mod oversight;
 mod performance;
@@ -52,7 +54,7 @@ pub struct Store {
     vector_enabled: bool,
     client: Mutex<Client>,
     web: Mutex<bundle::web::Sessions>,
-    orders: Mutex<orders::Sessions>,
+    apps: Mutex<local_app::Sessions>,
     pg_endpoint: (String, u16),
     product_slot: Mutex<()>,
     stop_product: tokio::sync::watch::Sender<()>,
@@ -123,7 +125,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=23) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=24) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -259,6 +261,21 @@ impl Store {
         )
         .await
         .map_err(io::Error::other)?;
+        tx.execute(
+            "UPDATE schema_migration SET version=24 WHERE version=23",
+            &[],
+        )
+        .await
+        .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("deployment.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        // Existing project histories must never be replaced by an empty repository.
+        if cfg!(target_os = "linux") {
+            for row in tx.query("SELECT id FROM project WHERE NOT EXISTS (SELECT FROM ws_repo WHERE project_id=project.id)",&[]).await.map_err(io::Error::other)?{
+                workspace::repo(&tx,&root,row.get(0),true).await.map_err(|_|io::Error::other("project Git initialization failed"))?;
+            }
+        }
         let vector_enabled = embedding::initialize(&tx).await.map_err(io::Error::other)?;
         let mismatch = tx.query_one(
             "SELECT EXISTS(SELECT 1 FROM budget b LEFT JOIN (
@@ -275,7 +292,7 @@ impl Store {
         Ok(Self {
             client: Mutex::new(client),
             web: Mutex::default(),
-            orders: Mutex::default(),
+            apps: Mutex::default(),
             pg_endpoint: (host.to_owned(), port),
             product_slot: Mutex::new(()),
             stop_product: tokio::sync::watch::channel(()).0,
@@ -323,12 +340,19 @@ impl Store {
     async fn apply(self: &std::sync::Arc<Self>, id: &str, op: Operation) -> Result<Value, Failure> {
         if matches!(
             op,
-            Operation::StartOrders { .. }
+            Operation::DesignBackend { .. }
+                | Operation::PlanBackend { .. }
+                | Operation::StartBackend { .. }
+                | Operation::StopBackend { .. }
+                | Operation::BackendStatus { .. }
+                | Operation::BackendToken { .. }
+                | Operation::BackendCall { .. }
+                | Operation::StartOrders { .. }
                 | Operation::OrdersStatus { .. }
                 | Operation::StopOrders { .. }
                 | Operation::OrderTicket { .. }
         ) {
-            return self.order_service(op).await;
+            return self.local_service(op).await;
         }
         if matches!(
             op,
@@ -684,6 +708,7 @@ impl Store {
                 request: d,
                 approval,
             } => bundle::restore(&tx, &self.root, &d, Some(&approval)).await?,
+            Operation::ConfirmDeployment(d) => deployment::confirm(&tx, &self.root, d).await?,
             Operation::SaveFile(save) => workspace::save(&tx, &self.root, save).await?,
             Operation::StartEdit { request, approval } => {
                 workspace::start(&tx, &self.root, request, &approval, self.mismatch).await?
@@ -899,6 +924,7 @@ impl Store {
                         &[&name],
                     )
                     .await?;
+                workspace::repo(&tx, &self.root, row.get(0), true).await?;
                 json!({"project_id":row.get::<_,String>(0),"name":name})
             }
             Operation::ProjectArchive { project_id } => {
