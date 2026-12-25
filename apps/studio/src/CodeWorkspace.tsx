@@ -86,6 +86,10 @@ type Props = { project: Project; sessions: Session[]; control: Control; drafts: 
 const labels = { save: "儲存", agent: "提案", integrate: "整合" }
 const errors: Record<string, string> = {
   dependency_mismatch: "依賴檔與 arch.json 的 SHA-256 不符。請確認來源與鎖定版本。",
+  orders_stale: "訂單服務或版本已變更，請重新啟動。",
+  orders_limit: "最多同時啟動三個訂單專案。",
+  orders_migration: "訂單資料庫版本或專案不符，請檢查備份與遷移。",
+  invalid_catalog: "請檢查 shop.json 的店名、菜單、品項編號和價格。",
   frontend_unavailable: "請先以 pnpm build 建置前端執行環境，並核對 ARCH_FRONTEND_RUNTIME。",
   frontend_style: "樣式含有不支援的外部資源或規則。",
   node_unavailable: "找不到 Node.js 24，請核對 Core 的 ARCH_NODE_BIN。",

@@ -493,3 +493,19 @@ python3 -B scripts/check_organization_upgrade.py /path/to/stage37/arch-core --st
 ```
 
 使用拋棄式 PostgreSQL、合成訂單和 Chromium 測試橋接。設定 ARCH_FRONTEND_SHOTS 指向既有目錄可保存兩種工作台畫面。ZIP 測試只使用 repo 內經審查的範例，核對匯出來源後以現有 node_modules 做型別檢查、建置和瀏覽器操作。請勿替換成未審查的外部檔案。升級前停妥 Core，備份 PostgreSQL 和 studio。
+
+## Stage 39　全端訂單與獨立匯出
+
+沿用 Stage 38 的非 root Linux 環境、Playwright、Chromium、psycopg 和本機 PostgreSQL。修改 examples/orders 後請一併重建 Studio 和 Core。測試對下載的 ZIP 逐檔比對後才會在暫存目錄建置，僅使用 repo 內可信範例。第一次建置可能下載鎖定版本的 Rust 依賴。
+
+```sh
+pnpm build
+cargo build --locked -p arch-core
+cargo test --locked --manifest-path examples/orders/Cargo.toml --target-dir target
+python3 -B scripts/check_orders.py --studio
+python3 -B scripts/check_web.py --studio
+python3 -B scripts/check_frontend.py --studio
+python3 -B scripts/check_organization_upgrade.py /path/to/stage38/arch-core --stage38
+```
+
+省略 --studio 時只跑 Core、API 與 PostgreSQL 案例。設定 ARCH_ORDERS_SHOTS 指向既有目錄可留下顧客與後台截圖。升級測試請提供可信的 Stage 38 執行檔。實際升級與備份範圍見[訂單手冊](docs/v0.13.0/ORDERS.md)。

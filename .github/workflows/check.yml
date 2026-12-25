@@ -68,6 +68,7 @@ jobs:
           export ARCH_NODE_BIN="$(command -v node)"
           python -B scripts/check_web.py --studio
           python -B scripts/check_frontend.py --studio
+          python -B scripts/check_orders.py --studio
           python -B scripts/check_bundle.py --studio
           python -B scripts/check_development.py --studio
           python -B scripts/check_gateway.py --development

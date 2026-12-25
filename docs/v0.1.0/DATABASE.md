@@ -1,5 +1,7 @@
 # 單機資料與交易
 
+> [Stage 39](../v0.13.0/ORDERS.md) 主庫 schema v1 至 v22 升至 v23。訂單另建專案專用 database 和角色，獨立遷移至訂單 schema v2。升級前停妥 Core，備份整個 PostgreSQL 叢集、database.key 和 studio。
+
 > [Stage 38](../v0.13.0/FRONTEND.md) 啟動交易將 schema v1 至 v21 升至 v22。升級前先停止 Core 並備份 PostgreSQL 及 studio。沿用 product_check 報告記錄 react-vite-v1，草稿試用與 PNG 不寫入資料庫。
 
 > [Stage 37](../v0.13.0/WEB.md) 啟動交易將 schema v1 至 v20 升至 v21。升級前請停妥 Core 並備份 PostgreSQL 與 studio。沿用 product_check 報告的 suite，僅記錄預覽啟停事件，預覽網址、原始碼快取及請求紀錄只存在記憶體。

@@ -104,6 +104,7 @@
 | [36 多檔案專案](../v0.13.0/PROJECTS.md) | 合併跨檔案變更、隔離測試、執行預覽與整版還原 | schema v20、Linux 與 Chromium 測試橋接。僅執行 Python JSON 函式，依賴須在專案內鎖定 |
 | [37 多語言執行與 Web 預覽](../v0.13.0/WEB.md) | 隔離執行 JS、TS 及 Python，入口試修、表單預覽、啟停與請求紀錄 | schema v21、Linux x86_64 與 Chromium 測試橋接。限同步 JSON 函式與本機依賴 |
 | [38 React 前端工作台](../v0.13.0/FRONTEND.md) | TSX 元件與頁面切換、草稿更新、按鈕重播、PNG 與 Vite ZIP 匯出 | schema v22、Linux x86_64、預封裝套件與 Chromium 測試橋接。視覺驗收交由 Owner |
+| [39 全端訂單服務](../v0.13.0/ORDERS.md) | 顧客下單、門市管理、專案資料庫、遷移與全端 ZIP | 主庫 v23、訂單 v2。限本機固定範本與合成資料 |
 
 ## 外部整合順序提案
 

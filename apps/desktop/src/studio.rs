@@ -105,7 +105,11 @@ fn allowed(method: &str, params: &Value) -> bool {
                         })
                 })
         }
-        "web.start"
+        "orders.start"
+        | "orders.status"
+        | "orders.stop"
+        | "orders.ticket"
+        | "web.start"
         | "web.status"
         | "web.stop"
         | "build.project"
@@ -642,6 +646,17 @@ fn workspace_allowed(method: &str, p: &Value) -> bool {
     let head = digest(&p["head"], 40);
     let content = p["content"].as_str().is_some_and(|s| s.len() <= 32768);
     match method {
+        "orders.start" => count(2) && head,
+        "orders.status" => count(1),
+        "orders.stop" => count(2) && uuid(&p["session_id"]),
+        "orders.ticket" => {
+            count(3)
+                && uuid(&p["session_id"])
+                && matches!(
+                    p["account"].as_str(),
+                    Some("customer" | "guest" | "manager")
+                )
+        }
         "web.start" => count(3) && head && uuid(&p["report_id"]),
         "web.stop" => count(2) && uuid(&p["session_id"]),
         "web.status" => count(1),
@@ -784,6 +799,24 @@ fn restrict_project_build() {
         "build.run",
         &json!({"project_id":id,"head":"a".repeat(40),"report_id":id,"input":"{}"})
     ));
+}
+
+#[test]
+fn restrict_orders() {
+    let id = "12345678-1234-1234-1234-123456789abc";
+    let mut p = json!({"project_id": id, "session_id": id, "account": "manager"});
+    assert!(allowed("orders.ticket", &p));
+    p["account"] = json!("owner");
+    assert!(!allowed("orders.ticket", &p));
+    assert!(!allowed(
+        "orders.ticket",
+        &json!({"project_id":id,"account":"customer"})
+    ));
+    let mut args = json!({"project_id":id,"head":"a".repeat(40)});
+    assert!(allowed("orders.start", &args));
+    args["url"] = json!("https://example.invalid");
+    assert!(!allowed("orders.start", &args));
+    assert!(!allowed("orders.sql", &json!({"project_id":id})));
 }
 
 #[test]

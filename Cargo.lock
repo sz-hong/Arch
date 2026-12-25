@@ -54,6 +54,7 @@ name = "arch-adapters"
 version = "0.1.0"
 dependencies = [
  "arch-runtime",
+ "getrandom 0.4.4",
  "httparse",
  "keyring",
  "libc",

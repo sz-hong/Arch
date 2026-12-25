@@ -22,6 +22,7 @@ mod mcp;
 mod memory;
 mod metrics;
 mod operations;
+mod orders;
 mod organization;
 mod oversight;
 mod performance;
@@ -51,6 +52,8 @@ pub struct Store {
     vector_enabled: bool,
     client: Mutex<Client>,
     web: Mutex<bundle::web::Sessions>,
+    orders: Mutex<orders::Sessions>,
+    pg_endpoint: (String, u16),
     product_slot: Mutex<()>,
     stop_product: tokio::sync::watch::Sender<()>,
     root: std::path::PathBuf,
@@ -120,7 +123,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=22) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=23) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -250,6 +253,12 @@ impl Store {
         )
         .await
         .map_err(io::Error::other)?;
+        tx.execute(
+            "UPDATE schema_migration SET version=23 WHERE version=22",
+            &[],
+        )
+        .await
+        .map_err(io::Error::other)?;
         let vector_enabled = embedding::initialize(&tx).await.map_err(io::Error::other)?;
         let mismatch = tx.query_one(
             "SELECT EXISTS(SELECT 1 FROM budget b LEFT JOIN (
@@ -266,6 +275,8 @@ impl Store {
         Ok(Self {
             client: Mutex::new(client),
             web: Mutex::default(),
+            orders: Mutex::default(),
+            pg_endpoint: (host.to_owned(), port),
             product_slot: Mutex::new(()),
             stop_product: tokio::sync::watch::channel(()).0,
             embeddings: Default::default(),
@@ -310,6 +321,15 @@ impl Store {
     }
 
     async fn apply(self: &std::sync::Arc<Self>, id: &str, op: Operation) -> Result<Value, Failure> {
+        if matches!(
+            op,
+            Operation::StartOrders { .. }
+                | Operation::OrdersStatus { .. }
+                | Operation::StopOrders { .. }
+                | Operation::OrderTicket { .. }
+        ) {
+            return self.order_service(op).await;
+        }
         if matches!(
             op,
             Operation::StartWeb { .. } | Operation::StopWeb { .. } | Operation::WebStatus { .. }

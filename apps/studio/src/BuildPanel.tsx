@@ -21,6 +21,7 @@ import { bytes, call, type Session } from "./client"
 import "./build.css"
 
 import type { Batch } from "./Development"
+const Orders = lazy(() => import("./Orders"))
 const Development = lazy(() => import("./Development"))
 const examples = { login, todo }
 export type Recipe = keyof typeof examples
@@ -225,6 +226,7 @@ export function BuildPanel({
 }: Props) {
   const [recipe, pick] = useState<Recipe>(source === "todo.py" ? "todo" : "login")
   const [planId, link] = useState("")
+  const [orders, shop] = useState(false)
   const [developing, develop] = useState(false)
   const [employee, assign] = useState("")
   const [checking, run] = useState(false)
@@ -251,6 +253,23 @@ export function BuildPanel({
         run(false)
       }
     })
+  if (orders)
+    return (
+      <Suspense fallback="載入全端訂單…">
+        <Orders
+          project_id={project_id}
+          head={head}
+          exists={files.includes("shop.json")}
+          dirty={dirty("shop.json")}
+          busy={busy}
+          paused={paused}
+          work={work}
+          refresh={refresh}
+          back={() => shop(false)}
+          edit={edit}
+        />
+      </Suspense>
+    )
   if (developing)
     return (
       <Suspense fallback="讀取工程交付…">
@@ -285,6 +304,10 @@ export function BuildPanel({
         <button className="bpDispatch" disabled={busy} onClick={() => develop(true)}>
           <Workflow />
           工程交付
+        </button>
+        <button className="bpDispatch" disabled={busy} onClick={() => shop(true)}>
+          <ListChecks />
+          全端訂單
         </button>
         <h3>建置目標</h3>
         {(["login", "todo"] as const).map((k) => (

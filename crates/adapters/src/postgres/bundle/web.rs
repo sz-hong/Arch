@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::AsyncWriteExt,
     net::{TcpListener, TcpStream},
     sync::{Mutex, watch},
     time::{Instant, timeout},
@@ -241,80 +241,15 @@ async fn serve(
     }
 }
 
-struct Request {
-    resource: String,
-    body: String,
-}
-
-async fn receive(socket: &mut TcpStream, s: &Session) -> Option<Request> {
-    let mut raw = [0u8; 16384];
-    let mut n = 0;
-    let (end, len, resource) = loop {
-        let read = socket.read(&mut raw[n..]).await.ok()?;
-        if read == 0 {
-            return None;
-        }
-        n += read;
-        let mut headers = [httparse::EMPTY_HEADER; 40];
-        let mut req = httparse::Request::new(&mut headers);
-        let httparse::Status::Complete(end) = req.parse(&raw[..n]).ok()? else {
-            if n >= 8192 {
-                return None;
-            }
-            continue;
-        };
-        if end > 8192 || req.version != Some(1) {
-            return None;
-        }
-        let mut fields = HashMap::new();
-        for h in req.headers.iter() {
-            if fields
-                .insert(
-                    h.name.to_ascii_lowercase(),
-                    std::str::from_utf8(h.value).ok()?,
-                )
-                .is_some()
-            {
-                return None;
-            }
-        }
-        if fields.get("host") != Some(&s.address.as_str())
-            || fields.contains_key("transfer-encoding")
-            || fields.contains_key("expect")
-        {
-            return None;
-        }
-        let resource = req.path?.strip_prefix(&s.route)?;
-        let len = fields
-            .get("content-length")
-            .copied()
-            .unwrap_or("0")
-            .parse::<usize>()
-            .ok()?;
-        match (req.method?, resource) {
-            ("GET", "" | "app.js" | "config") if len == 0 => {}
-            ("POST", "run")
-                if (1..=8192).contains(&len)
-                    && fields.get("content-type") == Some(&"application/json")
-                    && fields.get("origin").copied()
-                        == Some(format!("http://{}", s.address).as_str()) => {}
-            _ => return None,
-        }
-        break (end, len, resource.to_owned());
-    };
-    if n > end + len {
-        return None;
-    }
-    socket.read_exact(&mut raw[n..end + len]).await.ok()?;
-    let body = std::str::from_utf8(&raw[end..end + len]).ok()?.to_owned();
-    Some(Request { resource, body })
-}
-
 async fn respond(mut socket: TcpStream, core: &Store, s: &Session) {
-    let req = timeout(Duration::from_secs(2), receive(&mut socket, s))
+    let req = super::super::orders::http::read(&mut socket, &s.address, &s.route)
         .await
-        .ok()
-        .flatten();
+        .filter(|r| {
+            matches!(
+                (r.method.as_str(), r.resource.as_str()),
+                ("GET", "" | "app.js" | "config") | ("POST", "run")
+            )
+        });
     let json_type = "application/json";
     let (status, mime, content) = match req {
         Some(r) if r.resource.is_empty() => (

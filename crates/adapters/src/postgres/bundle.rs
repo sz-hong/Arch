@@ -24,7 +24,7 @@ const MANIFEST: Failure = Rejected("invalid_manifest");
 const DENIED: Failure = Rejected("workspace_denied");
 const INVALID: Failure = Rejected("invalid_request");
 
-async fn current(tx: &Transaction<'_>, p: &str, head: &str) -> Result<(), Failure> {
+pub(super) async fn current(tx: &Transaction<'_>, p: &str, head: &str) -> Result<(), Failure> {
     if workspace::head(tx, p, true).await? != head {
         return Err(STALE);
     }

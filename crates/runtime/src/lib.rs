@@ -129,6 +129,21 @@ pub enum Operation {
         project_id: String,
         session_id: String,
     },
+    #[serde(rename = "orders.start")]
+    StartOrders { project_id: String, head: String },
+    #[serde(rename = "orders.status")]
+    OrdersStatus { project_id: String },
+    #[serde(rename = "orders.stop")]
+    StopOrders {
+        project_id: String,
+        session_id: String,
+    },
+    #[serde(rename = "orders.ticket")]
+    OrderTicket {
+        project_id: String,
+        session_id: String,
+        account: String,
+    },
     #[serde(rename = "frontend.preview")]
     PreviewFrontend {
         build: bundle::ProjectBuild,

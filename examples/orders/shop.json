@@ -1,0 +1,9 @@
+{
+  "name": "mori.",
+  "pickup": "門市自取 · 約 10 分鐘",
+  "menu": [
+    {"id":"latte","name":"燕麥拿鐵","label":"OAT LATTE","price":130,"color":"oat"},
+    {"id":"tea","name":"靜岡抹茶","label":"MATCHA","price":120,"color":"tea"},
+    {"id":"mocha","name":"海鹽摩卡","label":"MOCHA","price":145,"color":"cocoa"}
+  ]
+}
