@@ -19,6 +19,8 @@ pub fn estimate(costs: [u32; 5], targets: &serde_json::Value) -> Option<u64> {
 #[serde(deny_unknown_fields)]
 pub struct Plan {
     pub project_id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub plan_id: String,
     pub head: String,
     pub source: String,
     pub provider: String,

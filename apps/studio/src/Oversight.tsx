@@ -274,6 +274,17 @@ type Note = {
   }
 }
 type Detail = {
+  delivery?: {
+    plan_id: string
+    revision: number
+    type: string
+    head: string
+    deployment: string
+    approval: string
+    environment: string
+    artifact?: string
+    reports: number
+  } | null
   official?: {
     key: string
     action: string
@@ -711,6 +722,16 @@ export function Oversight({ projects, profiles, control, sync }: Props) {
                   <h4>改善與複查</h4>
                   {detail.history.map(note)}
                 </>
+              )}
+              {detail.delivery && (
+                <p>
+                  產品驗收 · {detail.delivery.plan_id.slice(0, 8)} v{detail.delivery.revision}
+                  <br />
+                  Git {detail.delivery.head.slice(0, 10)} · {detail.delivery.environment} · 部署 {detail.delivery.deployment.slice(0, 10)}
+                  <br />
+                  {detail.delivery.artifact ? "網站摘要 " + detail.delivery.artifact.slice(0, 12) : detail.delivery.reports + " 份測試報告"}
+                  {" · 核准摘要 " + detail.delivery.approval.slice(0, 12)}
+                </p>
               )}
               {detail.official && (
                 <p>

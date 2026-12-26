@@ -7,6 +7,10 @@ use std::collections::HashSet;
 pub struct Goal {
     pub project_id: String,
     pub goal: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub deliverable: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub site_title: String,
     // Preserve pre-v17 plan.create receipt hashes when no consent was given.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub public_goal: bool,
@@ -42,7 +46,10 @@ pub enum Action {
         reason: String,
         replace: bool,
     },
-    Accept {},
+    Accept {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        approval: String,
+    },
     Cancel {},
 }
 #[derive(Serialize, Clone)]
