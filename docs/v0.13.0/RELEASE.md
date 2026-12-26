@@ -64,6 +64,6 @@ arch-core --forget-release-key PROJECT_UUID staging github owner/repo
 | release.inspect | project_id、revision，重新核對並顯示當前快照 |
 | release.act | project_id、revision、action、confirmation。action 可用 approve、reject、deploy、check、rollback。正式發布與回滾輸入 PRODUCTION、動作和目標快照前八碼，以空格分隔，其餘傳空字串 |
 
-遠端寫入先提交收據與待辦，回傳 pending。使用 release.status 讀取完成結果，重送原請求 ID 只會取得原收據。監察可查 build.release_opened、build.release_action、build.release_finished。資料庫記錄目標、檔名、摘要、估算與動作，檔案內容在 Git。升級主庫至 v25 前，請停止 Core 並共同備份整個 PostgreSQL 叢集、database.key 和 studio。鑰匙圈需另外管理。
+遠端寫入先提交收據與待辦，回傳 pending。使用 release.status 讀取完成結果，重送原請求 ID 只會取得原收據。監察可查 build.release_opened、build.release_action、build.release_finished。資料庫記錄目標、檔名、摘要、估算與動作，檔案內容在 Git。升級主庫至 v25 前，請停止 Core 並共同[備份整個 Arch 資料目錄](../v0.1.0/PORTABILITY.md)。鑰匙圈需另外管理。
 
 目前驗證包含本機演練、模擬供應商協議及缺少憑證的失敗路徑。實際雲端帳戶、費率、真實 CI、公開流量切換與災難復原仍須在獨立測試環境驗收。跨部門會議與自動比價尚未接入發布流程。

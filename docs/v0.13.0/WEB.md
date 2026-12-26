@@ -55,4 +55,4 @@ tests 指定 1 至 16 組名稱、輸入及預期 JSON。Core 只將模組及輸
 
 ## 升級
 
-先停妥 Core，一起備份 PostgreSQL 和 Arch 資料目錄下的 studio。啟動時將 schema v1 至 v20 升至 v21，沿用 product_check 報告的 suite 區分執行環境，沒有新增常駐服務資料表。舊 Core 拒絕開啟新版資料，回退請還原升級前的完整備份。
+先停妥 Core，[備份整個 Arch 資料目錄](../v0.1.0/PORTABILITY.md)。啟動時將 schema v1 至 v20 升至 v21，沿用 product_check 報告的 suite 區分執行環境，沒有新增常駐服務資料表。舊 Core 拒絕開啟新版資料，回退請還原升級前的完整備份。

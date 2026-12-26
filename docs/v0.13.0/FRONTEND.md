@@ -60,7 +60,7 @@ export default function App() {
 
 `frontend.preview` 接受 build 及 actions。build 沿用 build.project 的 project_id、head、changes，不可連結 plan。成功回傳 tree、css 及 sha256。請求重新驗證基準與提案，預覽草稿不提交、不寫入收據或驗收證據。正式建置使用 build.project，報告的 suite 為 react-vite-v1，沿用 build.checked 監察事件、重試收據與計畫版本檢查。React 專案不接受 build.run 或 web.start。
 
-升級前停妥 Core 並一起備份 PostgreSQL 和資料目錄中的 studio。啟動交易將 schema v1 至 v21 升至 v22。沿用 product_check，不新增截圖或專案執行程序資料表。回退須還原升級前的備份。
+升級前停妥 Core 並[備份整個 Arch 資料目錄](../v0.1.0/PORTABILITY.md)。啟動交易將 schema v1 至 v21 升至 v22。沿用 product_check，不新增截圖或專案執行程序資料表。回退須還原升級前的備份。
 
 ## 匯出和驗收界線
 

@@ -82,7 +82,7 @@ def remote(r, cli, restart, endpoint, bind, calls, bridge):
     assert len(calls)==16
     if "--studio" in sys.argv:
         from check_learning_studio import exercise
-        exercise(cli,bridge)
+        exercise(cli, bridge, pid)
         assert feed()["plan"] is None and len(calls)==16
         return
 

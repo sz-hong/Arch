@@ -46,4 +46,4 @@
 | review、publish | session_id 指定本案收件派任。review 取得預覽，publish 帶最新 revision 與 review.approval |
 | withdraw | session_id 對應原派發，approval 留空。授權、記憶與撤回審計在同一交易內更新 |
 
-[目錄基準](../../crates/adapters/src/official.json)隨程式碼受 Git 管理。[主庫 v28](../../crates/adapters/src/official.sql)新增 official_log 和 official_grant。升級前先停妥 Core，備份整個 PostgreSQL 叢集、database.key 與 studio。重啟會把未完成的讀取標為中斷，回退須還原升級前的完整備份。驗證步驟見[貢獻指南](../../CONTRIBUTING.md)。
+[目錄基準](../../crates/adapters/src/official.json)隨程式碼受 Git 管理。[主庫 v28](../../crates/adapters/src/official.sql)新增 official_log 和 official_grant。升級前先停妥 Core，[備份整個 Arch 資料目錄](../v0.1.0/PORTABILITY.md)。重啟會把未完成的讀取標為中斷，回退須還原升級前的完整備份。驗證步驟見[貢獻指南](../../CONTRIBUTING.md)。

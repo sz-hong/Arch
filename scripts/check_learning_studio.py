@@ -4,7 +4,7 @@ from pathlib import Path
 from check_studio import run, expect
 
 
-def exercise(cli, bridge):
+def exercise(cli, bridge, project_id):
     def test(page):
         bridge(page, cli)
         page.set_default_timeout(15000)
@@ -28,6 +28,10 @@ def exercise(cli, bridge):
             body.evaluate("e=>e.scrollTop=0")
 
         page.locator(".bottom").get_by_text("員工能力與履歷", exact=True).click()
+        # The isolation fixture has two projects, ordered by random UUID.
+        project = panel.get_by_label("履歷專案")
+        project.select_option(value=project_id)
+        expect(project).to_have_value(project_id)
         panel.locator(".rdRows button").filter(has_text="Mira").click()
         click("長期學習")
         expect(learn).to_contain_text("退化警示")

@@ -69,4 +69,4 @@ Owner 進入「開發工作區 → 雲端規劃」後，可以在第一筆程式
 | cloud.record | project_id、deployment、head、revision、period、service、status、spent。狀態為 pending、ready 或 failed |
 | cloud.export | project_id、deployment、head 取得供 Studio 生成 ZIP 的服務清單 |
 
-[主庫 v26](../../crates/adapters/src/cloud.sql)新增 ws_deployment.assessment、cloud_review 及 cloud_observation。先停妥 Core，再完整備份 PostgreSQL 叢集、database.key 與 studio。舊部署不會自動補造報價、會議或健康結果。回退須還原升級前的備份。
+[主庫 v26](../../crates/adapters/src/cloud.sql)新增 ws_deployment.assessment、cloud_review 及 cloud_observation。先停妥 Core，再[備份整個 Arch 資料目錄](../v0.1.0/PORTABILITY.md)。舊部署不會自動補造報價、會議或健康結果。回退須還原升級前的備份。

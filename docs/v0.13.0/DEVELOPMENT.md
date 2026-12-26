@@ -54,4 +54,4 @@ Owner 可以一次核准工程分工與整批整合。工程人員分別提出�
 
 預覽摘要綁定基準、版次、分工、模型輸入、預留額及計費期間。它用於核對變更，Owner 身分仍由本機工作階段驗證。監察事件包括 `build.launched`、`build.tested`、`build.repair`、`build.failed`、`build.integrated`、`build.checked` 與 `build.cancelled`。
 
-升級前停妥 Core，備份 PostgreSQL 與 Arch 資料目錄內的 studio。schema v19 新增 [dev_batch 與 dev_job](../../crates/adapters/src/development.sql)。每個專案最多一批處於 running 或 failed。工程執行透過 code_run 隔離於一般聊天歷史及直接訓練資料之外，plan_charge 將費用計入計畫與部門。回退須還原同一時間點的備份。驗證步驟見[開發指南](../../CONTRIBUTING.md)。
+升級前停妥 Core，[備份整個 Arch 資料目錄](../v0.1.0/PORTABILITY.md)。schema v19 新增 [dev_batch 與 dev_job](../../crates/adapters/src/development.sql)。每個專案最多一批處於 running 或 failed。工程執行透過 code_run 隔離於一般聊天歷史及直接訓練資料之外，plan_charge 將費用計入計畫與部門。回退須還原同一時間點的備份。驗證步驟見[開發指南](../../CONTRIBUTING.md)。

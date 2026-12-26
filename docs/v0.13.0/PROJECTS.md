@@ -67,6 +67,6 @@ def run(data):
 - Core 在執行前後檢查基準、派任和計畫版次。候選未通過只記錄收據與 build.checked 事件。現有版本的重測與成功提交才產生持久報告。結果內的 module 與 tests.index 均從零起算，模組順序為 modules 後接 dependencies。
 - build.run 接受 project_id、head、report_id 及 JSON 字串 input。只有目前提交的最新通過報告且模組摘要相符才能預覽。回傳 value 不寫入建置報告。
 - workspace.compare 接受 project_id、head、target，限同一專案的 Owner 版本。workspace.restore 送回預覽的 request 和 approval，成功記錄 workspace.restored。
-- schema v20 的 [ws_inclusion 與 ws_merged](../../crates/adapters/src/bundle.sql)保留多個來源分支與整合版本的關係。product_check 增加 project 類別。Git 物件在資料庫交易外寫入，以已提交的版本登記決定可見性。升級前請停妥 Core，備份 PostgreSQL 與 studio，降版須還原同一時間點的兩份備份。
+- schema v20 的 [ws_inclusion 與 ws_merged](../../crates/adapters/src/bundle.sql)保留多個來源分支與整合版本的關係。product_check 增加 project 類別。Git 物件在資料庫交易外寫入，以已提交的版本登記決定可見性。升級前請停妥 Core，[備份整個 Arch 資料目錄](../v0.1.0/PORTABILITY.md)，降版須還原同一時間點的完整備份。
 
 [開發與測試](../../CONTRIBUTING.md) · [安全邊界](../../SECURITY.md)

@@ -61,5 +61,5 @@ Owner 可以把格式、版本和同名指標核對交給 Arch，自己處理例
 - `plan.preview` 目標和 `plan.create.request` 新增布林 `team_review`，省略等於 false。啟用時預覽含 `contract`，授權納入 `preview_hash`。變更選項須重新預覽。
 - `plan.get` 回傳 `team_review`。啟用時另有 `briefing`，包括當前規則通過、人工放行、模擬、待處理節點、費用預留和問題清單。交接數按所有嘗試累計，含重做，表示已建立派送輸入，不保證供應商已收到。各次 `attempts` 可查 `review` 和 `handoffs`。
 - 繼續使用 `plan.quote` 和 `plan.decide`。監察事件 `team.reviewed` 記錄判定、原因、身分與摘要雜湊，不附交付原文。送 Owner 與阻擋結果可從監察清單追查。計畫放行與監察結案是兩個獨立動作。
-- 先停止 Core，備份 PostgreSQL 及 Arch 資料目錄的 studio。啟動時將 schema v1 至 v17 升至 v18，新增 [team_plan、team_verdict、team_handoff](../../crates/adapters/src/delivery.sql)。回退需還原先前備份。
+- 先停止 Core，[備份整個 Arch 資料目錄](../v0.1.0/PORTABILITY.md)。啟動時將 schema v1 至 v17 升至 v18，新增 [team_plan、team_verdict、team_handoff](../../crates/adapters/src/delivery.sql)。回退需還原先前備份。
 - [驗證步驟](../../CONTRIBUTING.md)使用 Linux 暫存公司、PostgreSQL、合成 HTTPS 端點與 Chromium 測試橋接。尚未驗證真實供應商的格式遵循率、實際費用或各平台原生 WebView。

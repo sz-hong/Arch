@@ -53,6 +53,6 @@ PROJECT 是本機專案 UUID。ENV 為 development、staging 或 production。�
 | infra.preview | [Request](../../crates/runtime/src/infra.rs) 包含 project_id、deployment、head、service、revision、mode、account、action、image。mode 為 simulate 或 live。演練的 account 與不適用的 image 填空字串。action 可用 create、check、watch、deploy、rollback 或 billing |
 | infra.apply | 原 request 加上 approval 和 confirmation。核准摘要涵蓋目的地、操作、版本、資源、費用、適用的派任及期間。連線模式回傳 pending 收據，用 infra.status 查結果。同一請求 ID 重放只取回原收據 |
 
-[主庫 v27](../../crates/adapters/src/infra.sql) 新增唯增的 infra_log。升級前停妥 Core，完整備份 PostgreSQL 叢集、database.key 與 studio。回退須還原備份。恢復備份後請先核對遠端資源，還原本機狀態不會撤銷雲端變更。
+[主庫 v27](../../crates/adapters/src/infra.sql) 新增唯增的 infra_log。升級前停妥 Core，[備份整個 Arch 資料目錄](../v0.1.0/PORTABILITY.md)。回退須還原備份。恢復備份後請先核對遠端資源，還原本機狀態不會撤銷雲端變更。
 
 [供應商介面](../../crates/adapters/src/postgres/infra/provider.rs)限制目的地、請求和可保存欄位。[整合測試](../../scripts/check_infra.py)使用臨時 PostgreSQL、Git、合成回應與不可用的鑰匙圈。可指定官方 OpenAPI 檔案做離線格式檢查，見[測試說明](../../CONTRIBUTING.md)。尚未以真實帳戶測試建立、發布、回復或費用同步。
