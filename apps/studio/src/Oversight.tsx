@@ -129,6 +129,8 @@ const names: Record<string, string> = {
   "oversight.protected": "攔截監察人事變動",
   "oversight.automatic": "監察部門自動凍結",
   "oversight.changed": "Owner 介入",
+  "official.changed": "官方技術資料審查與派發",
+  "official.synced": "官方來源版本檢查",
   "build.infra_requested": "Owner 核准雲端作業",
   "build.infra_finished": "雲端作業結果",
   "build.cloud_meeting":"總經理召集部署會審",
@@ -272,6 +274,17 @@ type Note = {
   }
 }
 type Detail = {
+  official?: {
+    key: string
+    action: string
+    digest: string
+    version: string
+    deprecated: boolean
+    compatible: boolean
+    approval?: string
+    author?: string
+    qa?: string
+  } | null
   infra?: {
     target: string
     mode: string
@@ -698,6 +711,17 @@ export function Oversight({ projects, profiles, control, sync }: Props) {
                   <h4>改善與複查</h4>
                   {detail.history.map(note)}
                 </>
+              )}
+              {detail.official && (
+                <p>
+                  {detail.official.key} · {detail.official.action} · {detail.official.version || "文件版本"}
+                  <br />
+                  SHA-256 {detail.official.digest.slice(0, 16)}
+                  {detail.official.deprecated && " · 棄用訊號"}
+                  {!detail.official.compatible && " · 格式不相容"}
+                  {detail.official.approval && " · 核准摘要 " + detail.official.approval.slice(0, 12)}
+                  {detail.official.author && " · 研發 " + detail.official.author + " · QA " + detail.official.qa}
+                </p>
               )}
               {detail.infra && (
                 <p>

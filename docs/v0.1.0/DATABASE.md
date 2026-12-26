@@ -1,5 +1,7 @@
 # 單機資料與交易
 
+> [Stage 44 官方技術庫](../v0.13.0/OFFICIAL.md)。主庫 v28 新增 official_log 和 official_grant。升級前請停止 Core，備份完整叢集、database.key 和 studio。
+
 > [Stage 43 雲端基礎設施](../v0.13.0/INFRA.md)。主庫 v27 新增唯增的 infra_log。按專案、資源及模式隔離，保留部署決策與核准摘要。升級前先停妥 Core，備份整個 PostgreSQL 叢集、database.key 和 studio。
 
 > [Stage 42 雲端規劃](../v0.13.0/CLOUD.md)。主庫 v26 新增 ws_deployment.assessment、cloud_review 和 cloud_observation。驗收綁定部署版本與程式提交，費用依專案、環境、UTC 月份、服務及供應商合計。

@@ -135,6 +135,17 @@ fn verified(row: &Row) -> Result<Document<'_>, Failure> {
 }
 
 pub(super) async fn bind(tx: &Transaction<'_>, b: Binding) -> Result<Value, Failure> {
+    // Managed guides are bound once, inside the reviewed publication transaction.
+    if tx
+        .query_opt(
+            "SELECT FROM official_grant WHERE skill_id=$1",
+            &[&b.skill_id],
+        )
+        .await?
+        .is_some()
+    {
+        return Err(Rejected("skill_denied"));
+    }
     if !(1..=86400).contains(&b.ttl_seconds)
         || b.grant_ids.len() > 3
         || b.grant_ids

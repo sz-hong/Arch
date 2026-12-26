@@ -26,6 +26,7 @@ mod management;
 mod mcp;
 mod memory;
 mod metrics;
+mod official;
 mod operations;
 mod organization;
 mod oversight;
@@ -128,7 +129,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=27) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=28) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -282,6 +283,9 @@ impl Store {
         tx.batch_execute(include_str!("infra.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("official.sql"))
+            .await
+            .map_err(io::Error::other)?;
         // Existing project histories must never be replaced by an empty repository.
         if cfg!(target_os = "linux") {
             for row in tx.query("SELECT id FROM project WHERE NOT EXISTS (SELECT FROM ws_repo WHERE project_id=project.id)",&[]).await.map_err(io::Error::other)?{
@@ -411,6 +415,7 @@ impl Store {
                     project_id,
                     revision,
                 } => release::inspect(&tx, &self.root, &project_id, revision).await?,
+                Operation::OfficialList { project_id } => official::list(&tx, &project_id).await?,
                 Operation::InfraStatus { project_id } => infra::status(&tx, &project_id).await?,
                 Operation::InfraPreview(r) => infra::preview(&tx, &r).await?,
                 Operation::CloudCompare(r) => cloud::compare(&tx, &r).await?,
@@ -743,6 +748,7 @@ impl Store {
                 release::open(&tx, self, &request, &approval).await?
             }
             Operation::ReleaseAction(d) => release::act(&tx, self, d).await?,
+            Operation::OfficialChange(c) => official::change(&tx, self, c).await?,
             Operation::InfraApply {
                 request,
                 approval,
@@ -1065,6 +1071,13 @@ impl Store {
             _ => 0,
         };
         tx.commit().await?;
+        if kind == "official.changed" && result["pending"] == true {
+            tokio::spawn(official::sync(
+                self.clone(),
+                result.clone(),
+                self.stop_product.subscribe(),
+            ));
+        }
         if kind == "build.infra_requested" && result["pending"] == true {
             tokio::spawn(infra::dispatch(
                 self.clone(),
@@ -1098,7 +1111,8 @@ impl Store {
             permit.send(job);
         }
         if kind == "memory.published"
-            || (kind == "learning.decided" && result["source_id"].is_string())
+            || (matches!(kind, "learning.decided" | "official.changed")
+                && result["source_id"].is_string())
         {
             self.enqueue(
                 result["project_id"].as_str().unwrap().to_owned(),

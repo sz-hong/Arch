@@ -6,6 +6,8 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 ## v0.13.0 開發進度
 
+**Stage 44　[官方技術庫](docs/v0.13.0/OFFICIAL.md)** 可搜尋 Render、Cloudflare 與 Vercel 的[官方技能索引](docs/v0.13.0/images/discovery.png)，按專案部署目標推薦指引。經研發與 QA 的本機規則檢查、[Owner 核准](docs/v0.13.0/images/official.png)後，可將 Arch 指引與來源加入部門記憶，向指定員工派發限時文字 Skill。索引套件未自動安裝。
+
 **Stage 43　[雲端基礎設施](docs/v0.13.0/INFRA.md)** 新增[服務操作與費用畫面](docs/v0.13.0/images/infra.png)，可查閱官方指引、預覽請求、演練或逐次核准 Render、Cloudflare Pages 與 Vercel 作業。含 DevOps 短期追蹤及 Vercel 專案費用推估。已做離線規格和模擬測試，未使用真實雲端帳戶。
 
 **Stage 42　[雲端規劃與服務驗收](docs/v0.13.0/CLOUD.md)** 可在開發前[比較四組架構與報價](docs/v0.13.0/images/cloud-plan.png)，由總經理召集工程、DevOps、財務會審，Owner 核准後寫入 Git。可下載部署設定草稿、[追蹤各層驗收與當月支出](docs/v0.13.0/images/cloud-cost.png)。費用與驗收由 Owner 填報，監察追蹤異常。部分服務可從 Stage 43 基礎設施操作。
@@ -28,7 +30,7 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 [Stage 34 跨部門交付審查](docs/v0.13.0/DELIVERY.md)讓 Owner 在新計畫啟用主管與 QA 的本機規則。總經理彙整[數值分歧](docs/v0.13.0/images/conflict.png)與補件，並記錄[上游版本及分享範圍](docs/v0.13.0/images/handoff.png)。啟用後仍由 Owner 裁決風險、核准付費補件與最終驗收。
 
-**升級前先停妥 Core，備份完整 PostgreSQL 叢集與 Arch 資料目錄下的 database.key、studio。** 本版將 schema v1 至 v26 升至 v27，回退須還原升級前的備份。
+**升級前先停妥 Core，備份完整 PostgreSQL 叢集與 Arch 資料目錄下的 database.key、studio。** 本版將 schema v1 至 v27 升至 v28，回退須還原升級前的備份。
 
 ## v0.12.0 開發進度
 

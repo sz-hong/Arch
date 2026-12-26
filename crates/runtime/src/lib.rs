@@ -13,6 +13,7 @@ pub mod learning;
 pub mod management;
 pub mod mcp;
 pub mod memory;
+pub mod official;
 pub mod operations;
 pub mod organization;
 pub mod oversight;
@@ -224,6 +225,10 @@ pub enum Operation {
     },
     #[serde(rename = "release.act")]
     ReleaseAction(release::Action),
+    #[serde(rename = "official.list")]
+    OfficialList { project_id: String },
+    #[serde(rename = "official.change")]
+    OfficialChange(official::Change),
     #[serde(rename = "infra.status")]
     InfraStatus { project_id: String },
     #[serde(rename = "infra.preview")]
@@ -655,6 +660,7 @@ impl Operation {
             Self::RestoreWorkspace { .. } => Some("workspace.restored"),
             Self::ReleaseOpen { .. } => Some("build.release_opened"),
             Self::ReleaseAction(_) => Some("build.release_action"),
+            Self::OfficialChange(_) => Some("official.changed"),
             Self::InfraApply { .. } => Some("build.infra_requested"),
             Self::CloudConvene(_) => Some("build.cloud_meeting"),
             Self::CloudApprove(_) => Some("workspace.deployment_confirmed"),

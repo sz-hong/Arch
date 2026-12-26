@@ -184,6 +184,23 @@ fn allowed(method: &str, params: &Value) -> bool {
                 && params.as_object().unwrap().len() == 2
                 && params["revision"].is_i64()
         }
+        "official.list" => params.as_object().unwrap().len() == 1 && uuid(&params["project_id"]),
+        "official.change" => {
+            params.as_object().unwrap().len() == 6
+                && uuid(&params["project_id"])
+                && params["revision"].is_u64()
+                && params["key"].as_str().is_some_and(|v| {
+                    v.len() <= 32 && v.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
+                })
+                && (params["session_id"] == "" || uuid(&params["session_id"]))
+                && params["approval"].as_str().is_some_and(|v| {
+                    v.is_empty() || v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit())
+                })
+                && matches!(
+                    params["action"].as_str(),
+                    Some("review" | "publish" | "withdraw" | "sync")
+                )
+        }
         "infra.preview" => infra_request(params),
         "infra.apply" => {
             params.as_object().unwrap().len() == 3
@@ -1680,4 +1697,12 @@ fn restrict_infrastructure() {
     ));
     r["url"] = json!("https://example.org");
     assert!(!allowed("infra.preview", &r));
+}
+
+#[test]
+fn official_catalog_only_allows_bounded_decisions() {
+    let mut p = json!({"project_id":"134f7b69-b772-4b26-b818-afdd04152149","session_id":"","key":"render-api","action":"sync","revision":0,"approval":""});
+    assert!(allowed("official.change", &p));
+    p["url"] = json!("https://example.invalid");
+    assert!(!allowed("official.change", &p));
 }

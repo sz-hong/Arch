@@ -81,6 +81,13 @@ pub(super) async fn detail(tx: &Transaction<'_>, seq: i64) -> Result<Value, Fail
             EXISTS(SELECT FROM held_run h WHERE h.run_id=f.run_id)),
           'action',CASE WHEN f.kind IN ('oversight.changed','oversight.automatic')
             THEN (SELECT to_jsonb(d) FROM oversight_action d WHERE d.revision=f.revision::bigint) END,
+          'official',CASE WHEN f.kind IN ('official.changed','official.synced') THEN (
+              SELECT jsonb_build_object('key',source_key,'action',state->'action','digest',state#>'{snapshot,digest}',
+                    'version',state#>'{snapshot,version}','deprecated',state#>'{snapshot,deprecated}',
+                    'compatible',state#>'{snapshot,compatible}','approval',coalesce(state->'approval',state#>'{review,approval}'),
+                    'author',state#>'{review,author,name}','qa',state#>'{review,qa,name}')
+              FROM official_log WHERE revision=f.revision::bigint AND project_id=f.project_id
+          ) END,
           'infra',CASE WHEN f.kind IN ('build.infra_requested','build.infra_finished') THEN (
               SELECT jsonb_build_object('target',state->'target','mode',mode,'environment',state->'environment',
                    'resource',resource,'phase',state->'phase','head',state->'head','approval',state->'approval')

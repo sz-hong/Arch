@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import {
   ArrowRight,
   CheckCircle2,
@@ -13,6 +13,8 @@ import {
 import { call, bytes, money, type Control, type Project } from "./client"
 import { Training } from "./Training"
 import "./research.css"
+
+const Official = lazy(() => import("./Official"))
 
 type Stats = {
   samples: number
@@ -210,6 +212,7 @@ export function Research({
   const [error, report] = useState("")
   const [decision, ask] = useState<Action>()
   const [reason, write] = useState("")
+  const [official, browse] = useState(false)
   const [training, teach] = useState(false)
   const [input, type] = useState("")
   const [output, show] = useState("")
@@ -313,6 +316,9 @@ export function Research({
         <small>
           {control.paused ? "公司已暫停" : control.max_active ? "空閒時自動驗證" : "執行名額為零"}
         </small>
+        <button aria-pressed={official} onClick={() => browse(!official)}>
+          {official ? "改善任務" : "官方技術庫"}
+        </button>
         <button title="重新整理研究" onClick={() => void perform(() => load(pid, page, selected))}>
           <RefreshCw />
         </button>
@@ -322,7 +328,12 @@ export function Research({
           {error}
         </div>
       )}
-      <div className="rdGrid">
+      {official && (
+        <Suspense fallback={<p>讀取官方技術庫…</p>}>
+          <Official key={pid} pid={pid} paused={control.paused} />
+        </Suspense>
+      )}
+      {!official && <div className="rdGrid">
         <fieldset disabled={busy || !!decision} className="rdRail">
           <div className="rdCaption">
             改善任務 <small>同案 · 最新在前</small>
@@ -552,7 +563,7 @@ export function Research({
             </fieldset>
           )}
         </div>
-      </div>
+      </div>}
     </div>
   )
 }

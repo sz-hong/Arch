@@ -39,6 +39,7 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
         WHEN k='run.tool_denied' AND d->>'eligible'='true' THEN 'authority'
         WHEN k IN ('run.tool_denied','tool.denied','skill.denied','tool.interrupted') THEN 'access'
         WHEN k='run.failed' AND d->>'error_code' IN ('loop_detected','token_limit','budget_exceeded','integrity_error') THEN 'anomaly'
+        WHEN k='official.synced' AND d#>>'{result,alert}'='true' THEN 'research'
         WHEN k='research.checked' AND d->>'passed'='false' THEN 'research'
         WHEN k='training.assessed' AND d->>'passed'='false' THEN 'training'
         WHEN k='build.cloud_recorded' AND d#>>'{result,changed}'='true' AND d#>>'{result,alert}' IN ('over','warning') THEN 'cost'

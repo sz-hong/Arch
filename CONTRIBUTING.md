@@ -572,3 +572,20 @@ python3 -B scripts/check_organization_upgrade.py /path/to/stage42/arch-core --st
 ```
 
 設定 ARCH_INFRA_SHOTS 可保留 Studio 截圖。選用 ARCH_OPENAPI_DIR 指向存有官方 JSON 規格的目錄，需 Python jsonschema。分別將 [Render](https://api-docs.render.com/v1.0/openapi/render-public-api-1.json)、[Cloudflare](https://raw.githubusercontent.com/cloudflare/api-schemas/main/openapi.json)、[Vercel](https://openapi.vercel.sh/) 存為 render.json、cf.json、vercel.json。測試會對預覽中的建立及映像更新請求內容做本機 JSON Schema 檢查。Render 的 serviceDetails 依 web_service 選取 webServiceDetailsPOST 分支。此檢查無法涵蓋平台的即時業務規則，CI 不自動下載外部檔案。
+
+## Stage 44　官方技術庫
+
+先完成 cargo build --locked -p arch-core 和 pnpm build，再執行以下測試。CI 使用臨時專案及內建資料，不讀外部網址。
+
+```sh
+python3 -B scripts/check_official.py --studio
+python3 -B scripts/check_organization_upgrade.py /path/to/stage43/arch-core --stage43
+python3 -B scripts/check_skills.py
+python3 -B scripts/check_mcp.py
+python3 -B scripts/check_memory.py
+python3 -B scripts/check_oversight.py
+python3 -B scripts/check_research.py
+python3 -B scripts/check_research_studio.py
+```
+
+ARCH_OFFICIAL_SHOTS 可指定畫面截圖目錄。另可用 `python3 -B scripts/check_official.py --public` 逐項比對[目錄](crates/adapters/src/official.json)的 12 個公開 HTTPS 來源，不使用雲端帳戶。更新基準時核對官方網址、原始檔 SHA-256、格式標記與繁中指引。技能索引只保留 name、type、digest，同步調整測試與手冊中的快照數量。禁止將下載指令或未審查的上游內容加入派發流程。

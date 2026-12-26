@@ -38,7 +38,7 @@ def check(home, scenario=None, *, started=None):
         child.wait()
         raise TimeoutError("Core startup")
 
-    def request(key, method, error=None, **params):
+    def request(key, /, method, error=None, **params):
         payload = dict(v=1, id=key, method=method, params=params)
         reply = json.loads(cli("--request", input=json.dumps(payload), check=True).stdout)
         assert reply["id"] == key and reply["v"] == 1
