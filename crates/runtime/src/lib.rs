@@ -2,6 +2,7 @@
 pub mod agent;
 pub mod backend;
 pub mod bundle;
+pub mod cloud;
 pub mod collaboration;
 pub mod context;
 pub mod delivery;
@@ -222,6 +223,22 @@ pub enum Operation {
     },
     #[serde(rename = "release.act")]
     ReleaseAction(release::Action),
+    #[serde(rename = "cloud.compare")]
+    CloudCompare(cloud::Request),
+    #[serde(rename = "cloud.convene")]
+    CloudConvene(cloud::Choice),
+    #[serde(rename = "cloud.approve")]
+    CloudApprove(cloud::Choice),
+    #[serde(rename = "cloud.status")]
+    CloudStatus { project_id: String },
+    #[serde(rename = "cloud.record")]
+    CloudRecord(cloud::Observation),
+    #[serde(rename = "cloud.export")]
+    CloudExport {
+        project_id: String,
+        deployment: String,
+        head: String,
+    },
     #[serde(rename = "deployment.confirm")]
     ConfirmDeployment(workspace::Deployment),
     #[serde(rename = "workspace.status")]
@@ -627,6 +644,9 @@ impl Operation {
             Self::RestoreWorkspace { .. } => Some("workspace.restored"),
             Self::ReleaseOpen { .. } => Some("build.release_opened"),
             Self::ReleaseAction(_) => Some("build.release_action"),
+            Self::CloudConvene(_) => Some("build.cloud_meeting"),
+            Self::CloudApprove(_) => Some("workspace.deployment_confirmed"),
+            Self::CloudRecord(_) => Some("build.cloud_recorded"),
             Self::ConfirmDeployment(_) => Some("workspace.deployment_confirmed"),
             Self::SaveFile(_) => Some("workspace.saved"),
             Self::StartEdit { .. } => Some("workspace.started"),

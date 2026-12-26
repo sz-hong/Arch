@@ -95,6 +95,18 @@ pub const TEMPLATES: &[Template] = &[
         focus: "獨立驗證交付成果，列出反例與重現步驟。",
     },
     Template {
+        id: "devops",
+        department: "DevOps 部",
+        specialist: "雲端維運工程師",
+        focus: "核對服務依賴、環境隔離、容量、監控與復原程序。",
+    },
+    Template {
+        id: "finance",
+        department: "財務部",
+        specialist: "成本分析師",
+        focus: "核對成本假設、預算上限、實際支出與差異。",
+    },
+    Template {
         id: "hr",
         department: "人資部",
         specialist: "人資專員",

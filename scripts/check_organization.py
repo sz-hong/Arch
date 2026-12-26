@@ -26,7 +26,7 @@ def scenario(request, cli, restart):
     gm = request("session", "session.create", **pa)
     initial = snapshot()
     assert initial["gm"] == gm["agent_id"] != initial["oversight"]
-    assert len(initial["templates"]) == 7 and not initial["employees"]
+    assert len(initial["templates"]) == 9 and not initial["employees"]
     change("bad", "establish", "organization_denied", template="oversight", name="A", placement=pa)
     change("bad", "establish", "invalid_request", template="qa", name="A", actor="owner", placement=pa)
     plan = dict(action="establish", name="Aria", template="research", placement=pa)

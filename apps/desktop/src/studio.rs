@@ -88,6 +88,31 @@ fn release_plan(p: &Value) -> bool {
         })
 }
 
+fn cloud_oid(v: &Value) -> bool {
+    v.as_str()
+        .is_some_and(|s| s.is_empty() || s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+fn cloud_request(p: &Value) -> bool {
+    p.as_object().is_some_and(|o| o.len() == 7)
+        && uuid(&p["project_id"])
+        && cloud_oid(&p["head"])
+        && cloud_oid(&p["previous"])
+        && matches!(
+            p["environment"].as_str(),
+            Some("development" | "staging" | "production")
+        )
+        && matches!(
+            p["workload"].as_str(),
+            Some("site" | "fullstack" | "ai" | "mobile" | "mobile_ai")
+        )
+        && p["limit"].is_u64()
+        && p["quotes"].as_array().is_some_and(|a| {
+            a.len() == 4
+                && a.iter()
+                    .all(|q| q.is_null() || release_budget(&json!({"costs":q,"limit":p["limit"]})))
+        })
+}
+
 fn allowed(method: &str, params: &Value) -> bool {
     if !params.is_object() {
         return false;
@@ -140,6 +165,37 @@ fn allowed(method: &str, params: &Value) -> bool {
             uuid(&params["project_id"])
                 && params.as_object().unwrap().len() == 2
                 && params["revision"].is_i64()
+        }
+        "cloud.status" => uuid(&params["project_id"]) && params.as_object().unwrap().len() == 1,
+        "cloud.compare" => cloud_request(params),
+        "cloud.approve" | "cloud.convene" => {
+            params.as_object().unwrap().len() == 3
+                && cloud_request(&params["request"])
+                && params["option"].as_u64().is_some_and(|i| i < 4)
+                && params["approval"]
+                    .as_str()
+                    .is_some_and(|v| v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
+        }
+        "cloud.export" | "cloud.record" => {
+            uuid(&params["project_id"])
+                && cloud_oid(&params["deployment"])
+                && cloud_oid(&params["head"])
+                && if method == "cloud.export" {
+                    params.as_object().unwrap().len() == 3
+                } else {
+                    params.as_object().unwrap().len() == 8
+                        && params["revision"].is_i64()
+                        && params["spent"].is_u64()
+                        && params["period"].as_str().is_some_and(|s| s.len() == 7)
+                        && matches!(
+                            params["service"].as_str(),
+                            Some("database" | "frontend" | "backend" | "model" | "mobile")
+                        )
+                        && matches!(
+                            params["status"].as_str(),
+                            Some("pending" | "ready" | "failed")
+                        )
+                }
         }
         "release.status" => uuid(&params["project_id"]) && params.as_object().unwrap().len() == 1,
         "release.plan" => release_plan(params),
@@ -1565,4 +1621,20 @@ fn release_approval_is_bounded() {
     assert!(allowed("release.act", &op));
     op["action"] = json!("merge");
     assert!(!allowed("release.act", &op));
+}
+
+#[test]
+fn restrict_cloud_decisions() {
+    let mut r = json!({"project_id":"12345678-1234-1234-1234-123456789abc","head":"","previous":"","environment":"staging","workload":"site","limit":100,"quotes":[[99,0,0,0,0],null,null,null]});
+    assert!(allowed("cloud.compare", &r));
+    assert!(allowed(
+        "cloud.approve",
+        &json!({"request":r,"option":0,"approval":"b".repeat(64)})
+    ));
+    r["override"] = json!(true);
+    assert!(!allowed("cloud.compare", &r));
+    assert!(!allowed(
+        "cloud.convene",
+        &json!({"request":r,"option":0,"approval":"b".repeat(64)})
+    ));
 }

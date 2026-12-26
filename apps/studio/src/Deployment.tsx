@@ -118,7 +118,7 @@ export default function Deployment({
       <section>
         <small>PROJECT　/　DEPLOYMENT</small>
         <h2>確認部署環境</h2>
-        <p>先為每項服務指定目標。可以跨平台組合，不需要的項目請選「不使用」。</p>
+        <p>可從上方「雲端規劃」比較方案及召集會審，或在此自行指定目標。不需要的項目請選「不使用」。</p>
         {fields.map(([key, title, Icon]) => (
           <label key={key}>
             <Icon />

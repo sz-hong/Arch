@@ -129,6 +129,8 @@ const names: Record<string, string> = {
   "oversight.protected": "攔截監察人事變動",
   "oversight.automatic": "監察部門自動凍結",
   "oversight.changed": "Owner 介入",
+  "build.cloud_meeting":"總經理召集部署會審",
+  "build.cloud_recorded":"服務驗收與雲端支出填報",
   "build.release_opened": "建立送審快照",
   "build.release_action": "Owner 發布決策",
   "build.release_finished": "遠端發布作業結果",
@@ -268,6 +270,7 @@ type Note = {
   }
 }
 type Detail = {
+  cloud?: {service:string;status:string;spent:number;period:string;provider:string;environment:string;total:number;limit:number|null} | null
   item: Entry
   action: Note | null
   history: Note[]
@@ -685,6 +688,11 @@ export function Oversight({ projects, profiles, control, sync }: Props) {
                   {detail.history.map(note)}
                 </>
               )}
+              {detail.cloud && <p>
+                {detail.cloud.period} · {detail.cloud.environment} · {detail.cloud.provider} · {detail.cloud.status}<br/>
+                本月服務支出 ${(detail.cloud.spent/100).toFixed(2)}，環境合計 ${(detail.cloud.total/100).toFixed(2)}
+                {detail.cloud.limit!==null&&" ／ 上限 $"+(detail.cloud.limit/100).toFixed(2)}
+              </p>}
               <h4>決策證據</h4>
               <dl>
                 {Object.entries({

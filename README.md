@@ -6,6 +6,8 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 ## v0.13.0 開發進度
 
+**Stage 42　[雲端規劃與服務驗收](docs/v0.13.0/CLOUD.md)** 可在開發前[比較四組架構與報價](docs/v0.13.0/images/cloud-plan.png)，由總經理召集工程、DevOps、財務會審，Owner 核准後寫入 Git。可下載部署設定草稿、[追蹤各層驗收與當月支出](docs/v0.13.0/images/cloud-cost.png)。費用與驗收由 Owner 填報，監察追蹤異常。新平台尚未接入帳戶同步或自動部署。
+
 **Stage 41　[發布中心](docs/v0.13.0/RELEASE.md)** 支援開發前的服務月費預算、[送審預覽](docs/v0.13.0/images/release.png)、GitHub PR 與 GitLab MR。預設[本機演練](docs/v0.13.0/images/release-history.png)。雲端發布先支援 Vercel 靜態網站，核對合併與 CI 後由 Owner 啟動，並提供健康檢查及回滾。遠端 API 以模擬回應驗證，尚未實測真實帳戶。
 
 **Stage 40　每個專案都使用 Git，開發前先[確認部署環境](docs/v0.13.0/DEPLOYMENT.md)。** Owner 可[分層選擇雲端目標](docs/v0.13.0/images/deployment.png)。選擇會記錄在獨立 Git 分支，並納入工程派送預覽，尚不會部署或收費。
@@ -24,7 +26,7 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 [Stage 34 跨部門交付審查](docs/v0.13.0/DELIVERY.md)讓 Owner 在新計畫啟用主管與 QA 的本機規則。總經理彙整[數值分歧](docs/v0.13.0/images/conflict.png)與補件，並記錄[上游版本及分享範圍](docs/v0.13.0/images/handoff.png)。啟用後仍由 Owner 裁決風險、核准付費補件與最終驗收。
 
-**升級前先停妥 Core，備份完整 PostgreSQL 叢集與 Arch 資料目錄下的 database.key、studio。** 本版將 schema v1 至 v24 升至 v25，回退須還原升級前的備份。
+**升級前先停妥 Core，備份完整 PostgreSQL 叢集與 Arch 資料目錄下的 database.key、studio。** 本版將 schema v1 至 v25 升至 v26，回退須還原升級前的備份。
 
 ## v0.12.0 開發進度
 

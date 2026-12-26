@@ -1,0 +1,195 @@
+.cloudPanel {
+  line-height: 1.55;
+  background: var(--bg);
+}
+.cloudPanel header,
+.cloudPanel header b,
+.cloudPanel h4,
+.cloudActions,
+.cloudPanel label,
+.cloudPanel button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.cloudPanel header,
+.cloudInputs {
+  padding: 12px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.cloudPanel header b {
+  color: var(--text);
+  font-size: 17px;
+}
+.cloudPanel header button:last-child {
+  margin-left: auto;
+}
+.cloudPanel svg {
+  width: 16px;
+  height: 16px;
+  color: var(--violet);
+}
+.cloudPanel fieldset {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+.cloudInputs {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr;
+  gap: 24px;
+  background: var(--side);
+}
+.cloudPanel label {
+  justify-content: space-between;
+  min-width: 0;
+}
+.cloudPanel input,
+.cloudPanel select {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  min-width: 0;
+  width: 58%;
+  font: inherit;
+  padding: 7px;
+}
+.cloudCols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.cloudCols section {
+  padding: clamp(15px, 2.3vw, 32px);
+  min-width: 0;
+}
+.cloudCols section + section {
+  background: var(--side);
+  border-left: 1px solid var(--line);
+}
+.cloudCols small {
+  font: 12px monospace;
+  letter-spacing: 0.05em;
+  color: var(--violet);
+}
+.cloudCols h3,
+.cloudCols h4 {
+  font-size: 17px;
+  margin: 6px 0;
+  color: var(--text);
+}
+.cloudBill {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.cloudBill b {
+  font-variant-numeric: tabular-nums;
+}
+.cloudCols h4 {
+  justify-content: flex-start;
+  font-size: 14px;
+  margin-top: 20px;
+}
+.cloudCols p,
+.cloudCols ul {
+  color: var(--sub);
+  margin: 6px 0 14px;
+}
+.cloudCols ul {
+  padding-left: 18px;
+}
+.cloudCols .cloudOption {
+  justify-content: space-between;
+  text-align: left;
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  white-space: normal;
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.75;
+  padding: 12px 15px;
+  margin: 9px 0;
+}
+.cloudOption b {
+  color: var(--text);
+  font-size: 14px;
+}
+.cloudOption em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--mint);
+  padding-left: 5px;
+}
+.cloudCols .cloudOption[aria-pressed="true"] {
+  border-color: var(--violet);
+  background: color-mix(in srgb, var(--violet) 9%, var(--panel));
+}
+.cloudCols strong {
+  color: var(--mint);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.cloudCols label {
+  margin: 4px 0;
+}
+.cloudLine span {
+  min-width: 46px;
+}
+.cloudLine b {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 500;
+}
+.cloudLine input {
+  width: 28%;
+}
+.cloudCols .primary {
+  background: var(--mint);
+  color: var(--bg);
+  font-weight: 700;
+  padding: 10px 14px;
+  border-radius: 8px;
+}
+.cloudCols .primary svg {
+  color: inherit;
+}
+.cloudActions {
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.cloudCols button:disabled {
+  opacity: 0.45;
+}
+.cloudCols progress {
+  width: 100%;
+  display: block;
+  accent-color: var(--mint);
+  margin: 12px 0;
+  height: 10px;
+}
+.cloudPanel [role="alert"] {
+  color: #e88f59;
+}
+@media (max-width: 850px) {
+  .cloudCols,
+  .cloudInputs {
+    display: block;
+  }
+  .cloudInputs label {
+    margin: 7px 0;
+  }
+  .cloudPanel header {
+    padding: 12px;
+    flex-wrap: wrap;
+  }
+  .cloudOption span {
+    min-width: 0;
+  }
+}

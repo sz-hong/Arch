@@ -546,3 +546,18 @@ python3 -B scripts/check_organization_upgrade.py /path/to/stage40/arch-core --st
 ```
 
 [發布中心](docs/v0.13.0/RELEASE.md)的 Rust 測試模擬 GitHub、GitLab、Vercel 回應。整合測試使用臨時 Git、PostgreSQL、Mock 員工與不可用的測試鑰匙圈，不需要任何供應商權杖。Studio 測試只預覽遠端請求，實際發布流程選本機演練。ARCH_RELEASE_SHOTS 可指定截圖目錄。
+
+## Stage 42　雲端規劃
+
+沿用 Stage 41 測試環境並先完成 pnpm build 和 cargo build --locked -p arch-core。以合成資料測試，不使用真實金鑰。
+
+```sh
+python3 -B scripts/check_cloud.py --studio
+python3 -B scripts/check_organization.py
+python3 -B scripts/check_collaboration.py
+python3 -B scripts/check_oversight.py
+python3 -B scripts/check_release.py --studio
+python3 -B scripts/check_organization_upgrade.py /path/to/stage41/arch-core --stage41
+```
+
+設定 ARCH_CLOUD_SHOTS 可保留雲端規劃與驗收截圖。選用的 ARCH_RENDER_SCHEMA 指向本機 [Render JSON Schema](https://render.com/schema/render.yaml.json) 檔案，另需 Python jsonschema 套件，用於檢查實際下載的兩個 Blueprint。日常 CI 不依賴網路取得供應商規格。

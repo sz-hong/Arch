@@ -233,6 +233,9 @@ async fn verify(tx: &Transaction<'_>, store: &Store, state: &Value) -> Result<Fi
     } else {
         source(tx, &d, &oid).await?;
     }
+    if state["action"] == "deploy" {
+        super::cloud::gate(tx, &d.project_id, &d.head).await?;
+    }
     snapshot(tx, &store.root, a).await
 }
 

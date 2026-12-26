@@ -41,6 +41,8 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
         WHEN k='run.failed' AND d->>'error_code' IN ('loop_detected','token_limit','budget_exceeded','integrity_error') THEN 'anomaly'
         WHEN k='research.checked' AND d->>'passed'='false' THEN 'research'
         WHEN k='training.assessed' AND d->>'passed'='false' THEN 'training'
+        WHEN k='build.cloud_recorded' AND d#>>'{result,changed}'='true' AND d#>>'{result,alert}' IN ('over','warning') THEN 'cost'
+        WHEN k='build.cloud_recorded' AND d#>>'{result,status}'='failed' THEN 'build'
         WHEN k='build.failed' THEN 'build'
         WHEN k='build.checked' AND d#>>'{result,passed}'='false' THEN 'build'
         WHEN k='plan.progress' AND d->>'state'='blocked' THEN 'blocked'
@@ -67,7 +69,7 @@ SELECT e.seq,e.at,e.kind,e.actor,oversight_risk(e.kind,e.payload_json) AS risk,
     v.kind AS review, p.id AS project_id, p.name AS project,
     a.id AS agent_id,a.role,emp.name AS employee,dept.name AS department,dept.id AS department_id,
     s.id AS session_id,r.id AS run_id,r.state,m.id AS profile_id,m.model,u.reserved,u.actual,u.status AS usage,
-    CASE WHEN e.kind IN ('org.changed','plan.delegated','plan.created','run.routed','build.launched') THEN
+    CASE WHEN e.kind IN ('org.changed','plan.delegated','plan.created','run.routed','build.launched','build.cloud_meeting') THEN
         (SELECT id FROM agent WHERE role='gm') END AS gm_id,
     coalesce(d->>'plan_id',wa.plan_id) AS plan_id,coalesce(d->>'key',wa.key) AS node,
     coalesce(d->>'room_id',ct.room_id) AS room_id,

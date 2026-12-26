@@ -57,6 +57,7 @@ pub(super) async fn confirm(
     tx: &Transaction<'_>,
     root: &Path,
     d: Deployment,
+    assessment: Value,
 ) -> Result<Value, Failure> {
     validate(&d.targets)?;
     if let Some(b) = &d.budget
@@ -96,7 +97,7 @@ pub(super) async fn confirm(
     let revision = current["revision"].as_i64().unwrap_or(0) as i32 + 1;
     let repo = workspace::repo(tx, root, p, false).await?;
     let file = serde_json::to_string_pretty(
-        &json!({"project_id":p,"revision":revision,"source_head":source,"targets":d.targets,"budget":budget}),
+        &json!({"project_id":p,"revision":revision,"source_head":source,"targets":d.targets,"budget":budget,"assessment":assessment}),
     )
     .unwrap()
         + "\n";
@@ -110,8 +111,8 @@ pub(super) async fn confirm(
             None,
         )
         .await?;
-    tx.execute("INSERT INTO ws_deployment(project_id,revision,oid,branch,source_head,targets,budget) VALUES($1,$2,$3,$4,$5,$6,$7)",&[p,&revision,&oid,&branch,&source,&d.targets,&budget]).await?;
+    tx.execute("INSERT INTO ws_deployment(project_id,revision,oid,branch,source_head,targets,budget,assessment) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",&[p,&revision,&oid,&branch,&source,&d.targets,&budget,&assessment]).await?;
     Ok(
-        json!({"project_id":p,"oid":oid,"branch":branch,"revision":revision,"targets":d.targets,"budget":budget}),
+        json!({"project_id":p,"oid":oid,"branch":branch,"revision":revision,"targets":d.targets,"budget":budget,"assessment":assessment}),
     )
 }

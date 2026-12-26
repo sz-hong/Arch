@@ -22,6 +22,7 @@ import { BuildPanel, type Products } from "./BuildPanel"
 import Deployment, { type DeploymentState } from "./Deployment"
 import "./code.css"
 
+const Cloud = lazy(() => import("./Cloud"))
 const Release = lazy(() => import("./Release"))
 const ProjectBuild = lazy(() => import("./ProjectBuild"))
 export type Draft = { path: string; text: string; original: string | null }
@@ -90,6 +91,11 @@ type Props = { project: Project; sessions: Session[]; control: Control; drafts: 
 const labels = { save: "儲存", agent: "提案", integrate: "整合" }
 const errors: Record<string, string> = {
   dependency_mismatch: "依賴檔與 arch.json 的 SHA-256 不符。請確認來源與鎖定版本。",
+  invalid_cloud: "請檢查部署需求、報價、服務和回報格式。",
+  cloud_stale: "專案、派任或會審已更新，請重新整理工作區並再次核對。",
+  cloud_dependency: "請先在「雲端規劃」驗收本次提交的前置服務。",
+  cloud_staff: "會審需要本案的工程、DevOps 和財務人員。",
+  cloud_review: "請先在「協作與會議」完成本案的部署會審。",
   invalid_release: "請核對來源、檔案、版本庫名稱及預算，並先處理衝突標記。",
   release_budget: "超過部署預算，請重新評估月費。",
   release_stale: "送審內容或狀態已改變，請重新整理並核對。",
@@ -238,6 +244,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
   const key = (p: string) => project_id + "/" + p
   const [settings, configure] = useState(false)
   const [bundle, showBundle] = useState(false)
+  const [cloud, showCloud] = useState(false)
   const [releasing, showRelease] = useState(false)
   const [building, showBuild] = useState(false)
   const [status, setStatus] = useState<Status>()
@@ -931,7 +938,16 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
       onKeyDown={(e) => {
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
           e.preventDefault()
-          if (!releasing && !building && !review && !old && !busy && !settings && status?.deployment.current)
+          if (
+            !cloud &&
+            !releasing &&
+            !building &&
+            !review &&
+            !old &&
+            !busy &&
+            !settings &&
+            status?.deployment.current
+          )
             save()
         }
       }}
@@ -943,7 +959,19 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
           <GitBranch />
           {status?.branch?.slice(0, 14) ?? "尚無版本"}
         </span>
-        {!releasing && !building && !settings && status?.deployment.current && (
+        {!cloud && !releasing && !building && status && (
+          <button
+            disabled={busy || unavailable || !!review || !!old}
+            onClick={() => {
+              report("")
+              notify("")
+              showCloud(true)
+            }}
+          >
+            雲端規劃
+          </button>
+        )}
+        {!cloud && !releasing && !building && !settings && status?.deployment.current && (
           <>
             <button
               disabled={busy || unavailable || !!review || !!old}
@@ -960,7 +988,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
             </button>
           </>
         )}
-        {!releasing && !building && !settings && status?.deployment.current && (
+        {!cloud && !releasing && !building && !settings && status?.deployment.current && (
           <button
             className="cwBuild"
             disabled={busy || unavailable || !!review || !!old}
@@ -997,7 +1025,28 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
         <p>本版需要 Linux 與 /usr/bin/git。</p>
       ) : (
         status &&
-        (!status.deployment.current || settings ? (
+        (cloud ? (
+          <Suspense fallback="讀取雲端規劃…">
+            <Cloud
+              key={project_id + status.head + status.deployment.current?.oid}
+              project_id={project_id}
+              head={status.head}
+              previous={status.deployment.current?.oid ?? ""}
+              busy={busy}
+              work={work}
+              back={() => {
+                showCloud(false)
+                report("")
+              }}
+              done={async () => {
+                await load(path || undefined)
+                configure(false)
+                showCloud(false)
+                notify("已核准部署方案並存入 Git，尚未建立雲端資源。")
+              }}
+            />
+          </Suspense>
+        ) : !status.deployment.current || settings ? (
           <Deployment
             key={status.deployment.current?.oid ?? "first"}
             state={status.deployment}

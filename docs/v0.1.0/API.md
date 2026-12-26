@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 42 雲端規劃](../v0.13.0/CLOUD.md)。新增 cloud.status、compare、convene、approve、record、export。部署報價與填報使用整數美分。
+
 > [Stage 41 發布中心](../v0.13.0/RELEASE.md)。新增 release.status、plan、open、inspect、act。deployment.confirm 可附各服務預算。非同步遠端操作請以 status 查詢最終結果。
 
 > [Stage 40 部署環境](../v0.13.0/DEPLOYMENT.md)與[通用後端](../v0.13.0/BACKEND.md)。新增 deployment.confirm 和 backend.design、plan、start、status、token、call、stop。workspace.status 提供目標清單與目前決策。

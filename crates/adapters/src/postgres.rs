@@ -9,6 +9,7 @@ mod agent;
 mod backend;
 mod budget;
 mod bundle;
+mod cloud;
 mod collaboration;
 mod context;
 mod delivery;
@@ -126,7 +127,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=25) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=26) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -274,6 +275,9 @@ impl Store {
         tx.batch_execute(include_str!("release.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("cloud.sql"))
+            .await
+            .map_err(io::Error::other)?;
         // Existing project histories must never be replaced by an empty repository.
         if cfg!(target_os = "linux") {
             for row in tx.query("SELECT id FROM project WHERE NOT EXISTS (SELECT FROM ws_repo WHERE project_id=project.id)",&[]).await.map_err(io::Error::other)?{
@@ -403,6 +407,15 @@ impl Store {
                     project_id,
                     revision,
                 } => release::inspect(&tx, &self.root, &project_id, revision).await?,
+                Operation::CloudCompare(r) => cloud::compare(&tx, &r).await?,
+                Operation::CloudStatus { project_id } => {
+                    cloud::status(&tx, &self.root, &project_id).await?
+                }
+                Operation::CloudExport {
+                    project_id,
+                    deployment,
+                    head,
+                } => cloud::export(&tx, &project_id, &deployment, &head).await?,
                 Operation::ReleaseStatus { project_id } => {
                     release::status(&tx, &project_id).await?
                 }
@@ -724,7 +737,12 @@ impl Store {
                 release::open(&tx, self, &request, &approval).await?
             }
             Operation::ReleaseAction(d) => release::act(&tx, self, d).await?,
-            Operation::ConfirmDeployment(d) => deployment::confirm(&tx, &self.root, d).await?,
+            Operation::CloudConvene(c) => cloud::convene(&tx, c).await?,
+            Operation::CloudApprove(c) => cloud::approve(&tx, &self.root, c).await?,
+            Operation::CloudRecord(o) => cloud::record(&tx, o).await?,
+            Operation::ConfirmDeployment(d) => {
+                deployment::confirm(&tx, &self.root, d, Value::Null).await?
+            }
             Operation::SaveFile(save) => workspace::save(&tx, &self.root, save).await?,
             Operation::StartEdit { request, approval } => {
                 workspace::start(&tx, &self.root, request, &approval, self.mismatch).await?

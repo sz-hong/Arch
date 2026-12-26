@@ -1,5 +1,7 @@
 # 單機資料與交易
 
+> [Stage 42 雲端規劃](../v0.13.0/CLOUD.md)。主庫 v26 新增 ws_deployment.assessment、cloud_review 和 cloud_observation。驗收綁定部署版本與程式提交，費用依專案、環境、UTC 月份、服務及供應商合計。
+
 > [Stage 41 發布中心](../v0.13.0/RELEASE.md)。主庫 v25 新增 ws_deployment.budget、release_target 與唯增的 release_log。快照內容在 Git，憑證在系統鑰匙圈。升級前備份整個叢集、database.key 和 studio。
 
 > [Stage 40 部署環境](../v0.13.0/DEPLOYMENT.md)與[通用後端](../v0.13.0/BACKEND.md)。主庫升級至 v24，新增 ws_deployment 和 ws_version.deployment_oid。升級前請停妥 Core，備份整個 PostgreSQL 叢集、database.key 和 studio。

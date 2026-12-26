@@ -49,7 +49,7 @@ pub(super) async fn feed(tx: &Transaction<'_>, q: Feed) -> Result<Value, Failure
          WHEN 'gm' THEN f.role='gm' OR f.gm_id IS NOT NULL
          WHEN 'active' THEN f.kind='run.queued' AND f.state IN ('queued','running','cancelling')
          WHEN 'controls' THEN f.kind LIKE 'oversight.%' OR f.kind IN ('system.paused','system.resumed')
-         WHEN 'cost' THEN f.kind LIKE 'usage.%' OR f.kind IN ('limits.changed','budget.rejected','run.provider','run.model_observed') OR f.kind LIKE 'governance.%' OR f.risk='pending'
+         WHEN 'cost' THEN f.kind LIKE 'usage.%' OR f.kind IN ('limits.changed','budget.rejected','run.provider','run.model_observed') OR f.kind LIKE 'governance.%' OR f.risk='pending' OR f.kind='build.cloud_recorded'
          WHEN 'build' THEN f.kind LIKE 'workspace.%' OR f.kind LIKE 'build.%'
          ELSE true END ORDER BY f.seq DESC LIMIT 31",
         &[&q.before_seq,&q.project_id,&q.agent_id,&q.department_id,&q.profile_id,&scope]).await?;
@@ -81,6 +81,13 @@ pub(super) async fn detail(tx: &Transaction<'_>, seq: i64) -> Result<Value, Fail
             EXISTS(SELECT FROM held_run h WHERE h.run_id=f.run_id)),
           'action',CASE WHEN f.kind IN ('oversight.changed','oversight.automatic')
             THEN (SELECT to_jsonb(d) FROM oversight_action d WHERE d.revision=f.revision::bigint) END,
+          'cloud',CASE WHEN f.kind='build.cloud_recorded' THEN (
+              SELECT jsonb_build_object('service',o.service,'status',o.status,'spent',o.spent,
+                  'period',o.period,'provider',d.targets->o.service,'environment',d.targets->'environment',
+                  'total',e.payload_json#>'{result,total}','limit',d.budget->'limit')
+              FROM cloud_observation o JOIN ws_deployment d ON d.project_id=o.project_id AND d.oid=o.deployment_oid
+              JOIN event e ON e.seq=f.seq WHERE o.revision=f.revision::bigint AND o.project_id=f.project_id
+          ) END,
           'tests',CASE WHEN f.kind='build.checked'
             THEN (SELECT report->'tests' FROM product_check WHERE id=f.report_id) END,
           'history',coalesce((SELECT jsonb_agg(d ORDER BY revision DESC) FROM (
