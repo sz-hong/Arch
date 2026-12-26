@@ -20,7 +20,7 @@ fn digest(data: &Value) -> String {
     sha256(data.to_string().as_bytes())
 }
 
-async fn team(tx: &Transaction<'_>, p: &str) -> Result<Vec<Value>, Failure> {
+pub(super) async fn team(tx: &Transaction<'_>, p: &str) -> Result<Vec<Value>, Failure> {
     Ok(tx.query("SELECT DISTINCT ON (d.template)
         jsonb_build_object('session',s.id,'department',d.template,'name',e.name)
         FROM live_session s JOIN department d ON d.id=s.department_id JOIN employee e ON e.agent_id=s.agent_id
@@ -166,7 +166,12 @@ fn dependencies(k: &str, t: &Value) -> Vec<&'static str> {
     inputs.iter().copied().filter(|s| t[s] != "none").collect()
 }
 
-async fn inventory(tx: &Transaction<'_>, p: &str, d: &Value, head: &str) -> Result<Value, Failure> {
+pub(super) async fn inventory(
+    tx: &Transaction<'_>,
+    p: &str,
+    d: &Value,
+    head: &str,
+) -> Result<Value, Failure> {
     let oid = d["oid"].as_str().ok_or(STALE)?;
     let period: String = tx
         .query_one("SELECT to_char(now() AT TIME ZONE 'UTC','YYYY-MM')", &[])

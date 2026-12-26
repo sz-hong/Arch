@@ -43,6 +43,7 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
         WHEN k='training.assessed' AND d->>'passed'='false' THEN 'training'
         WHEN k='build.cloud_recorded' AND d#>>'{result,changed}'='true' AND d#>>'{result,alert}' IN ('over','warning') THEN 'cost'
         WHEN k='build.cloud_recorded' AND d#>>'{result,status}'='failed' THEN 'build'
+        WHEN k='build.infra_finished' AND d#>>'{result,phase}' IN ('failed','interrupted','unknown') THEN 'build'
         WHEN k='build.failed' THEN 'build'
         WHEN k='build.checked' AND d#>>'{result,passed}'='false' THEN 'build'
         WHEN k='plan.progress' AND d->>'state'='blocked' THEN 'blocked'

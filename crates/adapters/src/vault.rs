@@ -66,3 +66,21 @@ pub fn release_binding(
         format!("release-v1\0{project}\0{environment}\0{provider}\0{target}").as_bytes(),
     ))
 }
+
+pub fn cloud_binding(
+    project: &str,
+    environment: &str,
+    provider: &str,
+    account: &str,
+) -> Result<String, &'static str> {
+    if project.len() != 36
+        || !project.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+        || !matches!(environment, "development" | "staging" | "production")
+        || !arch_runtime::infra::account(provider, account)
+    {
+        return Err("invalid_infra");
+    }
+    Ok(crate::postgres::sha256(
+        format!("cloud-v1\0{project}\0{environment}\0{provider}\0{account}").as_bytes(),
+    ))
+}

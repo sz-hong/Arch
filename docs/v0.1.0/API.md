@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 43 雲端基礎設施](../v0.13.0/INFRA.md)。新增 infra.status、infra.preview、infra.apply。外部操作回傳未決收據，最終狀態由 infra.status 查詢。
+
 > [Stage 42 雲端規劃](../v0.13.0/CLOUD.md)。新增 cloud.status、compare、convene、approve、record、export。部署報價與填報使用整數美分。
 
 > [Stage 41 發布中心](../v0.13.0/RELEASE.md)。新增 release.status、plan、open、inspect、act。deployment.confirm 可附各服務預算。非同步遠端操作請以 status 查詢最終結果。

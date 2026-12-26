@@ -81,6 +81,11 @@ pub(super) async fn detail(tx: &Transaction<'_>, seq: i64) -> Result<Value, Fail
             EXISTS(SELECT FROM held_run h WHERE h.run_id=f.run_id)),
           'action',CASE WHEN f.kind IN ('oversight.changed','oversight.automatic')
             THEN (SELECT to_jsonb(d) FROM oversight_action d WHERE d.revision=f.revision::bigint) END,
+          'infra',CASE WHEN f.kind IN ('build.infra_requested','build.infra_finished') THEN (
+              SELECT jsonb_build_object('target',state->'target','mode',mode,'environment',state->'environment',
+                   'resource',resource,'phase',state->'phase','head',state->'head','approval',state->'approval')
+              FROM infra_log WHERE revision=f.revision::bigint AND project_id=f.project_id
+          ) END,
           'cloud',CASE WHEN f.kind='build.cloud_recorded' THEN (
               SELECT jsonb_build_object('service',o.service,'status',o.status,'spent',o.spent,
                   'period',o.period,'provider',d.targets->o.service,'environment',d.targets->'environment',

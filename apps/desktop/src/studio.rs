@@ -92,6 +92,24 @@ fn cloud_oid(v: &Value) -> bool {
     v.as_str()
         .is_some_and(|s| s.is_empty() || s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit()))
 }
+fn infra_request(p: &Value) -> bool {
+    p.as_object().is_some_and(|o| o.len() == 9)
+        && uuid(&p["project_id"])
+        && cloud_oid(&p["head"])
+        && cloud_oid(&p["deployment"])
+        && p["revision"].is_u64()
+        && matches!(p["mode"].as_str(), Some("simulate" | "live"))
+        && matches!(
+            p["action"].as_str(),
+            Some("create" | "check" | "deploy" | "rollback" | "watch" | "billing")
+        )
+        && matches!(
+            p["service"].as_str(),
+            Some("frontend" | "backend" | "database")
+        )
+        && p["image"].as_str().is_some_and(|s| s.len() <= 256)
+        && p["account"].as_str().is_some_and(|s| s.len() <= 80)
+}
 fn cloud_request(p: &Value) -> bool {
     p.as_object().is_some_and(|o| o.len() == 7)
         && uuid(&p["project_id"])
@@ -166,7 +184,20 @@ fn allowed(method: &str, params: &Value) -> bool {
                 && params.as_object().unwrap().len() == 2
                 && params["revision"].is_i64()
         }
-        "cloud.status" => uuid(&params["project_id"]) && params.as_object().unwrap().len() == 1,
+        "infra.preview" => infra_request(params),
+        "infra.apply" => {
+            params.as_object().unwrap().len() == 3
+                && infra_request(&params["request"])
+                && params["approval"]
+                    .as_str()
+                    .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                && params["confirmation"]
+                    .as_str()
+                    .is_some_and(|s| s.len() <= 96)
+        }
+        "infra.status" | "cloud.status" => {
+            uuid(&params["project_id"]) && params.as_object().unwrap().len() == 1
+        }
         "cloud.compare" => cloud_request(params),
         "cloud.approve" | "cloud.convene" => {
             params.as_object().unwrap().len() == 3
@@ -1637,4 +1668,16 @@ fn restrict_cloud_decisions() {
         "cloud.convene",
         &json!({"request":r,"option":0,"approval":"b".repeat(64)})
     ));
+}
+
+#[test]
+fn restrict_infrastructure() {
+    let mut r = json!({"project_id":"134f7b69-b772-4b26-b818-afdd04152149","head":"a".repeat(40),"deployment":"b".repeat(40),"service":"frontend","mode":"simulate","account":"","image":"","action":"create","revision":0});
+    assert!(allowed("infra.preview", &r));
+    assert!(allowed(
+        "infra.apply",
+        &json!({"request":r,"approval":"b".repeat(64),"confirmation":""})
+    ));
+    r["url"] = json!("https://example.org");
+    assert!(!allowed("infra.preview", &r));
 }

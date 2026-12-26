@@ -8,6 +8,7 @@ pub mod context;
 pub mod delivery;
 pub mod experiment;
 pub mod governance;
+pub mod infra;
 pub mod learning;
 pub mod management;
 pub mod mcp;
@@ -223,6 +224,16 @@ pub enum Operation {
     },
     #[serde(rename = "release.act")]
     ReleaseAction(release::Action),
+    #[serde(rename = "infra.status")]
+    InfraStatus { project_id: String },
+    #[serde(rename = "infra.preview")]
+    InfraPreview(infra::Request),
+    #[serde(rename = "infra.apply")]
+    InfraApply {
+        request: infra::Request,
+        approval: String,
+        confirmation: String,
+    },
     #[serde(rename = "cloud.compare")]
     CloudCompare(cloud::Request),
     #[serde(rename = "cloud.convene")]
@@ -644,6 +655,7 @@ impl Operation {
             Self::RestoreWorkspace { .. } => Some("workspace.restored"),
             Self::ReleaseOpen { .. } => Some("build.release_opened"),
             Self::ReleaseAction(_) => Some("build.release_action"),
+            Self::InfraApply { .. } => Some("build.infra_requested"),
             Self::CloudConvene(_) => Some("build.cloud_meeting"),
             Self::CloudApprove(_) => Some("workspace.deployment_confirmed"),
             Self::CloudRecord(_) => Some("build.cloud_recorded"),

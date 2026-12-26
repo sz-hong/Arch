@@ -19,6 +19,7 @@ mod embedding;
 mod experiment;
 mod git;
 mod governance;
+mod infra;
 mod learning;
 mod local_app;
 mod management;
@@ -127,7 +128,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=26) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=27) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -278,6 +279,9 @@ impl Store {
         tx.batch_execute(include_str!("cloud.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("infra.sql"))
+            .await
+            .map_err(io::Error::other)?;
         // Existing project histories must never be replaced by an empty repository.
         if cfg!(target_os = "linux") {
             for row in tx.query("SELECT id FROM project WHERE NOT EXISTS (SELECT FROM ws_repo WHERE project_id=project.id)",&[]).await.map_err(io::Error::other)?{
@@ -407,6 +411,8 @@ impl Store {
                     project_id,
                     revision,
                 } => release::inspect(&tx, &self.root, &project_id, revision).await?,
+                Operation::InfraStatus { project_id } => infra::status(&tx, &project_id).await?,
+                Operation::InfraPreview(r) => infra::preview(&tx, &r).await?,
                 Operation::CloudCompare(r) => cloud::compare(&tx, &r).await?,
                 Operation::CloudStatus { project_id } => {
                     cloud::status(&tx, &self.root, &project_id).await?
@@ -737,6 +743,16 @@ impl Store {
                 release::open(&tx, self, &request, &approval).await?
             }
             Operation::ReleaseAction(d) => release::act(&tx, self, d).await?,
+            Operation::InfraApply {
+                request,
+                approval,
+                confirmation,
+            } => {
+                if request.mode == "live" && self.paused() {
+                    return Err(Failure::Rejected("paused"));
+                }
+                infra::apply(&tx, request, approval, confirmation).await?
+            }
             Operation::CloudConvene(c) => cloud::convene(&tx, c).await?,
             Operation::CloudApprove(c) => cloud::approve(&tx, &self.root, c).await?,
             Operation::CloudRecord(o) => cloud::record(&tx, o).await?,
@@ -1049,6 +1065,13 @@ impl Store {
             _ => 0,
         };
         tx.commit().await?;
+        if kind == "build.infra_requested" && result["pending"] == true {
+            tokio::spawn(infra::dispatch(
+                self.clone(),
+                result.clone(),
+                self.stop_product.subscribe(),
+            ));
+        }
         if matches!(kind, "build.release_opened" | "build.release_action")
             && result["pending"] == true
         {

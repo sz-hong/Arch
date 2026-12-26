@@ -129,6 +129,8 @@ const names: Record<string, string> = {
   "oversight.protected": "攔截監察人事變動",
   "oversight.automatic": "監察部門自動凍結",
   "oversight.changed": "Owner 介入",
+  "build.infra_requested": "Owner 核准雲端作業",
+  "build.infra_finished": "雲端作業結果",
   "build.cloud_meeting":"總經理召集部署會審",
   "build.cloud_recorded":"服務驗收與雲端支出填報",
   "build.release_opened": "建立送審快照",
@@ -270,6 +272,15 @@ type Note = {
   }
 }
 type Detail = {
+  infra?: {
+    target: string
+    mode: string
+    environment: string
+    resource: string
+    phase: string
+    head: string
+    approval: string
+  } | null
   cloud?: {service:string;status:string;spent:number;period:string;provider:string;environment:string;total:number;limit:number|null} | null
   item: Entry
   action: Note | null
@@ -687,6 +698,15 @@ export function Oversight({ projects, profiles, control, sync }: Props) {
                   <h4>改善與複查</h4>
                   {detail.history.map(note)}
                 </>
+              )}
+              {detail.infra && (
+                <p>
+                  {detail.infra.mode === "live" ? "連線" : "演練"} · {detail.infra.environment} · {detail.infra.target}
+                  <br />
+                  {detail.infra.resource} · {detail.infra.phase}
+                  <br />
+                  Git {detail.infra.head.slice(0, 8)} · 核准摘要 {detail.infra.approval.slice(0, 12)}
+                </p>
               )}
               {detail.cloud && <p>
                 {detail.cloud.period} · {detail.cloud.environment} · {detail.cloud.provider} · {detail.cloud.status}<br/>

@@ -11,6 +11,7 @@ import {
 import { call } from "./client"
 import { dollars, type DeploymentState } from "./Deployment"
 import { downloadPackage, type Manifest } from "./cloudPackage"
+import Infra from "./Infra"
 import "./cloud.css"
 
 const services: Record<string, string> = {
@@ -550,6 +551,7 @@ function Resources({
 }
 export default function Cloud(props: Props) {
   const [state, set] = useState<Status>()
+  const [infra, manage] = useState(false)
   const [planning, plan] = useState(!props.previous)
   const [error, warn] = useState(false)
   async function load() {
@@ -572,6 +574,17 @@ export default function Cloud(props: Props) {
           雲端規劃
         </b>
         {state?.deployment && (
+          <button
+            disabled={props.busy}
+            onClick={() => {
+              plan(false)
+              manage(!infra)
+            }}
+          >
+            {infra ? "服務與費用" : "基礎設施"}
+          </button>
+        )}
+        {state?.deployment && !infra && (
           <button disabled={props.busy} onClick={() => plan(!planning)}>
             {planning ? "服務與費用" : "比較新方案"}
           </button>
@@ -581,7 +594,9 @@ export default function Cloud(props: Props) {
         <p>讀取失敗，請重新整理工作區。</p>
       ) : state ? (
         <fieldset disabled={props.busy}>
-          {planning || !state.deployment ? (
+          {infra ? (
+            <Infra {...props} />
+          ) : planning || !state.deployment ? (
             <Comparison {...props} state={state} />
           ) : (
             <Resources {...props} state={state} d={state.deployment} load={load} />

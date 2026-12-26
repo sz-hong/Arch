@@ -91,6 +91,9 @@ type Props = { project: Project; sessions: Session[]; control: Control; drafts: 
 const labels = { save: "儲存", agent: "提案", integrate: "整合" }
 const errors: Record<string, string> = {
   dependency_mismatch: "依賴檔與 arch.json 的 SHA-256 不符。請確認來源與鎖定版本。",
+  invalid_infra: "請核對帳戶 ID、映像摘要、Git 提交及可用操作。",
+  infra_pending: "雲端作業進行中，請稍後重新整理。",
+  infra_staff: "追蹤建置需要本案的 DevOps 派任。",
   invalid_cloud: "請檢查部署需求、報價、服務和回報格式。",
   cloud_stale: "專案、派任或會審已更新，請重新整理工作區並再次核對。",
   cloud_dependency: "請先在「雲端規劃」驗收本次提交的前置服務。",

@@ -69,6 +69,9 @@ pub(super) async fn confirm(
     if tx.query_opt("SELECT FROM (SELECT state FROM release_log WHERE project_id=$1 ORDER BY revision DESC LIMIT 1) l WHERE state->>'pending'='true'", &[&d.project_id]).await?.is_some(){
         return Err(Rejected("release_step"));
     }
+    if tx.query_opt("SELECT FROM (SELECT DISTINCT ON(resource,mode) state FROM infra_log WHERE project_id=$1 ORDER BY resource,mode,revision DESC) l WHERE state->>'pending'='true'", &[&d.project_id]).await?.is_some(){
+        return Err(Rejected("infra_pending"));
+    }
     let budget = json!(d.budget);
     let p = &d.project_id;
     let source = workspace::head(tx, p, false).await?;
