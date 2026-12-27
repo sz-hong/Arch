@@ -30,7 +30,26 @@ fn run(cmd: &mut Command) -> io::Result<()> {
     }
 }
 
+pub fn configure_vault() -> io::Result<()> {
+    let root = dirs::data_local_dir()
+        .ok_or(io::ErrorKind::NotFound)?
+        .join("Arch");
+    let mut marker = String::new();
+    arch_ipc::private_file(&root.join("managed-v1"), false)?
+        .take(64)
+        .read_to_string(&mut marker)?;
+    arch_adapters::vault::configure(&marker)
+}
+
 impl Cluster {
+    pub fn write_inventory(&self, mut data: serde_json::Value) -> io::Result<()> {
+        data["core"] = serde_json::json!(env!("CARGO_PKG_VERSION"));
+        let root = self.data.parent().ok_or(io::ErrorKind::InvalidData)?;
+        let mut file = arch_ipc::private_file(&root.join("backup-inventory.json"), true)?;
+        serde_json::to_writer(&mut file, &data)?;
+        file.sync_all()
+    }
+
     pub async fn open(socket: &Path) -> io::Result<(Self, arch_adapters::Store)> {
         let bin = env::var_os("ARCH_PG_BIN")
             .map(PathBuf::from)
@@ -87,6 +106,12 @@ impl Cluster {
         arch_ipc::prepare(&data)?;
         if !marker.is_file() || !data.join("PG_VERSION").is_file() {
             return Err(io::Error::other("incomplete Arch cluster"));
+        }
+        configure_vault()?;
+        // Invalidate the previous clean shutdown inventory before touching PG.
+        let inventory = root.join("backup-inventory.json");
+        if inventory.try_exists()? {
+            fs::remove_file(inventory)?;
         }
         let mut ctl = command(&bin, "pg_ctl");
         ctl.arg("-D").arg(&data);

@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 46 公司備份](../v0.13.0/BACKUP.md)。profile.get 新增 vault_scope，供原生綁定工具比對 Core 與 CLI 的鑰匙圈範圍。備份由離線工具操作，不經模型或 IPC。
+
 > [Stage 45 產品驗收](../v0.13.0/ACCEPTANCE.md)。plan.preview 與 plan.create.request 新增 deliverable、site_title。plan.get 回傳 delivery，accept 可帶 approval，網站必填。release.plan 可關聯 plan_id。
 
 > [Stage 44 官方技術庫](../v0.13.0/OFFICIAL.md)。新增 official.list 和 official.change。sync 回傳未決收據，review、publish 和 withdraw 依專案及來源版本核對。

@@ -145,6 +145,7 @@ async fn run() -> io::Result<()> {
             let [project, environment, provider, target] = args.as_slice() else {
                 return Err(io::Error::other("expected PROJECT ENV PROVIDER TARGET"));
             };
+            cluster::configure_vault()?;
             let binding = if mode.ends_with("-cloud-key") {
                 arch_adapters::vault::cloud_binding
             } else {
@@ -174,6 +175,12 @@ async fn run() -> io::Result<()> {
             let endpoint = info["endpoint"]
                 .as_str()
                 .ok_or(io::ErrorKind::InvalidInput)?;
+            cluster::configure_vault()?;
+            if info["vault_scope"].as_str() != arch_adapters::vault::scope().as_deref() {
+                return Err(io::Error::other(
+                    "Core and CLI use different credential scopes",
+                ));
+            }
             let account = arch_adapters::vault::binding(&id, endpoint, model);
             if mode == "--bind-key" {
                 if info["disabled"] == true {
@@ -215,7 +222,7 @@ async fn run() -> io::Result<()> {
         Some("--serve") => {
             let dir = arch_ipc::directory()?;
             let server = arch_ipc::Server::acquire(&dir)?;
-            let (_cluster, store) = cluster::Cluster::open(&dir).await?;
+            let (cluster, store) = cluster::Cluster::open(&dir).await?;
             store.interrupt_active().await.map_err(io::Error::other)?;
             let store = Arc::new(store);
             store.start_embeddings();
@@ -226,7 +233,11 @@ async fn run() -> io::Result<()> {
                 result=tokio::signal::ctrl_c()=>result,
             }?;
             // Listener and scheduler are dropped before finalizing any in-flight run.
-            store.interrupt_active().await.map_err(io::Error::other)
+            store.interrupt_active().await.map_err(io::Error::other)?;
+            if let Some(inventory) = store.backup_inventory().await? {
+                cluster.write_inventory(inventory)?;
+            }
+            Ok(())
         }
         Some(mode @ ("--request" | "--watch")) => {
             let mut bytes = Vec::new();
