@@ -6,21 +6,36 @@ Arch 讓一位 Owner 經營一間可同時推進多個產品的 AI 公司。日�
 
 底層執行架構已確認採用 [Hybrid Actor Runtime](RUNTIME.md)。首版以單一總經理驗證，信箱與恢復細節仍為工程提案。
 
-混合儲存與完整公司資料可攜性已確認。首版以單一 SQLite 為交易核心，搭配檔案系統與 Git。
+已確認由 Arch 原生 Runtime 直接呼叫模型 API，外部 Agent 為選配。長期採用[按用途配置多模型與動態路由](../decisions.md)，首版由 Owner 為總經理選定單一模型設定。
+
+混合儲存與完整公司資料可攜性已確認。[PostgreSQL](DATABASE.md) 是唯一核心交易資料庫，搭配檔案系統與 Git，其他專用儲存按需加入。[三種部署模式](../platform.md#已確認的部署模式)共用 Core、資料模型及 API，預設由 Arch 管理本機 PostgreSQL。
 
 已確認採用[混合通訊協議](INTEGRATIONS.md)，產品將提供 Public API、CLI、SDK 與 MCP Server。首版本機介面與後續對外整合分階段交付。
 
 已確認採用[混合式外掛執行架構與 Arch Marketplace](PLUGINS.md)。首版保留內部擴充介面，後續支援開發者發布、分享及販售套件。
 
+[外部工具](TOOLS.md)一律經混合式 Sandbox，依預授權自動執行。優先採 OS 原生隔離與 WASM，另支援容器及 VM。瀏覽器及桌面預設隔離，另支援授權的本機桌面操作。
+
 ## 文件怎麼用
 
 | 讀者要解決的問題 | 入口 |
 | --- | --- |
-| 這次要交付什麼、如何驗收 | 本頁與[驗收矩陣](ACCEPTANCE.md) |
+| 工程骨架、模組依賴與編譯方式 | [工程指南](ENGINEERING.md) |
+| 這次要交付什麼、如何驗收 | 本頁、[驗收矩陣](ACCEPTANCE.md)與[候選版實測](CANDIDATE.md) |
 | 系統怎麼分工、日後如何增加部門 | [架構與決策](ARCHITECTURE.md) |
+| 如何決定並行量、跨專案順序與四層經費 | [資源調度](../platform.md#資源調度的已確認決策) |
+| 如何召集會議、整合意見與裁決分歧 | [動態通訊與跨部門會議](../communication.md) |
+| 誰能提出專案、如何追蹤 OKR 與營運狀態 | [公司營運與自主優化](../autonomy.md) |
+| 如何分工、重用計畫與局部重規劃 | [Planning Engine](PLANNING.md) |
+| 如何串接外部與本地模型、何時允許切換 | [Model Gateway](MODEL_GATEWAY.md) |
+| 長期資料如何進入模型視窗 | [Context Engine](../context.md) 與 [GraphRAG 與本地 Embedding](../memory.md) |
+| 工具如何取得授權、派送與核對結果 | [Tool Execution Engine](TOOLS.md) |
+| 成果是否通過、如何補件或返工 | [Verification Engine](VERIFICATION.md) |
+| 如何追蹤員工能力、安排培養與升遷 | [員工績效與能力成長](../performance.md) |
+| 如何選擇下一步、控制模型成本與核對外部操作 | [Agent Harness 架構與執行提案](HARNESS.md) |
 | 一次工作如何啟動、取消、恢復 | [Runtime](RUNTIME.md) |
 | 前後端如何並行開發 | [介面契約](API.md)與[互動流程](STUDIO.md) |
-| 資料如何保存、升級與追查 | [資料模型](DATABASE.md)與[SQLite 草案](schema.sql) |
+| 資料如何保存、升級與追查 | [資料模型](DATABASE.md)與[PostgreSQL 草案](schema.sql) |
 | 金鑰、工具、監察與發布如何隔離 | [安全設計](../../SECURITY.md) |
 | 開發順序、環境、交付證據 | [開發指南](../../CONTRIBUTING.md)、[Agent 指引](../../AGENTS.md)、[版本路線](ROADMAP.md) |
 
@@ -51,7 +66,7 @@ Arch 讓一位 Owner 經營一間可同時推進多個產品的 AI 公司。日�
 
 ## 開發前保留的選項
 
-- [公司資料匯出、匯入、備份與遷移](PORTABILITY.md)的格式、排程與保留政策待定。搜尋與向量擴充、伺服器資料庫、佇列及 WASM 引擎依量測選型。
+- [公司資料匯出、匯入、備份與遷移](PORTABILITY.md)的格式、排程與保留政策待定。向量索引參數、[BGE-M3 獨立 ONNX Runtime Worker](../memory.md) 的量化與批次參數、佇列及 WASM 引擎依量測選型。
 - 首個相容端點提案採 Chat Completions 文字子集。實際服務、模型、費率來源與支援清單待整合驗證。
 - 最低作業系統版本、資源預設值、資料保存期限、發布簽章及通路尚未決定。
 - Open Core 已確認。正式名稱、英文全稱、開源授權與付費分界仍待 Owner 決定。此文件未授予軟體授權。

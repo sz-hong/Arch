@@ -1,0 +1,18 @@
+[package]
+name = "arch-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+arch-ipc.workspace = true
+tokio.workspace = true
+arch-protocol.workspace = true
+arch-runtime.workspace = true
+arch-adapters.workspace = true
+serde_json.workspace = true
+dirs = "6"
+getrandom = "0.4"
+rpassword = "7"
+zeroize = "1"

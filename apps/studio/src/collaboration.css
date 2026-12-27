@@ -1,0 +1,353 @@
+dialog:has(.collab) {
+  width: min(1020px, 96vw);
+  max-height: 95dvh;
+}
+dialog:has(.collab) .dialogBody {
+  padding: 0;
+}
+dialog:has(.collab) .dialogBody > header {
+  padding: 14px 22px;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+.collab {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.collab h2,
+.collab h3 {
+  margin: 0;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.collab h2 {
+  font-size: 19px;
+}
+.collab h3 {
+  font-size: 15px;
+}
+.collab p {
+  margin: 2px 0;
+  color: var(--sub);
+  white-space: pre-wrap;
+}
+.collab p.error {
+  color: var(--error);
+}
+.coTop,
+.coLine,
+.coPerson,
+.coActions,
+.coTag,
+.coHint,
+.collab h3,
+.coLine small,
+.coMetrics,
+.coModes {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.coTop,
+.coMetrics,
+.coActions,
+.coLine,
+.coPerson,
+.coModes {
+  flex-wrap: wrap;
+}
+.coTop {
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--side);
+}
+.coTop strong {
+  margin-right: auto;
+}
+.coTop button,
+.coRail button {
+  color: var(--sub);
+}
+.collab button[aria-pressed="true"],
+.coTag {
+  background: var(--tag);
+  color: var(--violet);
+}
+.coGrid {
+  display: grid;
+  grid-template-columns: 238px minmax(0, 1fr);
+}
+.coRail,
+.coBody {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  min-width: 0;
+  max-height: min(calc(95dvh - 120px), 820px);
+  scrollbar-width: thin;
+}
+.coRail {
+  gap: 5px;
+  padding: 16px 12px;
+  border-right: 1px solid var(--line);
+  background: var(--side);
+}
+.coRail button {
+  justify-content: flex-start;
+  text-align: left;
+  padding: 10px;
+  white-space: normal;
+  flex: none;
+}
+.coRail button span {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.coRail button svg {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.coRail small,
+.coPeople small,
+.coPerson small {
+  display: block;
+  margin-top: 3px;
+}
+.coRail > small {
+  padding: 10px;
+}
+.coRail .coNew {
+  color: var(--violet);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  margin-bottom: 8px;
+}
+.coBody {
+  gap: 12px;
+  padding: 18px 24px;
+  min-height: min(55dvh, 500px);
+}
+.coBody > * {
+  flex: none;
+}
+.coBody label {
+  display: grid;
+  gap: 7px;
+}
+.coBody textarea,
+.coBody select {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+  background: var(--bg);
+  width: 100%;
+  min-width: 0;
+}
+.coBody textarea {
+  resize: vertical;
+  min-height: 64px;
+  line-height: 1.7;
+}
+.coBody label:has(select) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.coBody label select {
+  width: auto;
+  max-width: 100%;
+  background: var(--surface);
+}
+.coLine {
+  justify-content: space-between;
+}
+.coModes button {
+  border: 1px solid var(--border);
+  flex: 1;
+  padding: 9px;
+}
+.coModes button[aria-pressed="true"],
+.coPeople button[aria-pressed="true"] {
+  border-color: var(--violet);
+}
+.coPeople {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-height: 246px;
+  overflow: auto;
+  padding: 2px;
+}
+.coPeople button {
+  justify-content: flex-start;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  white-space: normal;
+  padding: 8px 10px;
+}
+.coPeople i {
+  font-style: normal;
+  margin-left: auto;
+}
+.coAvatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-size: 15px;
+  background: var(--tag);
+  color: var(--violet);
+  font-weight: 600;
+}
+.coPeople button:nth-child(2n) .coAvatar,
+.coTurn:nth-child(2n) .coAvatar {
+  background: color-mix(in srgb, var(--mint) 14%, transparent);
+  color: var(--mint);
+}
+.coHint,
+.coTag {
+  font-size: 12px;
+}
+.coTag {
+  padding: 4px 12px;
+  border-radius: 14px;
+}
+.coHint {
+  color: var(--sub);
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--surface);
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+.coHint svg {
+  color: var(--violet);
+}
+.coActions {
+  justify-content: flex-end;
+}
+.coActions button {
+  padding: 8px 15px;
+}
+.coMetrics {
+  gap: 0;
+  border-block: 1px solid var(--line);
+  padding: 14px 0;
+}
+.coMetrics span {
+  flex: 1;
+  padding: 0 14px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.coMetrics span:first-child {
+  padding-left: 0;
+}
+.coMetrics span + span {
+  border-left: 1px solid var(--line);
+}
+.coMetrics b {
+  display: block;
+  font-size: 16px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.coPerson > span:nth-child(3) {
+  margin-left: auto;
+  font-size: 12px;
+}
+.coPerson button,
+.coTurn summary {
+  color: var(--violet);
+}
+.coTurn {
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--line);
+}
+.coTurn details {
+  padding: 3px 0 0 43px;
+}
+.coTurn summary {
+  cursor: pointer;
+  font-size: 12px;
+}
+.coCheck {
+  display: grid;
+  gap: 9px;
+  padding: 14px;
+  background: var(--surface);
+  border-radius: 10px;
+}
+.coTurn .coCheck {
+  margin-top: 10px;
+}
+.collab pre {
+  white-space: pre-wrap;
+  font: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: 7px;
+  overflow: auto;
+  max-height: 240px;
+  margin: 6px 0;
+}
+.collab .coGood {
+  color: var(--mint);
+}
+.collab .coWarn {
+  color: var(--warm);
+}
+@media (max-width: 760px) {
+  .coGrid {
+    display: block;
+  }
+  .coRail {
+    flex-direction: row;
+    border-bottom: 1px solid var(--line);
+    border-right: 0;
+    padding: 6px;
+  }
+  .coRail button {
+    max-width: 185px;
+  }
+  .coRail .coNew {
+    margin: 0;
+  }
+  .coBody {
+    padding: 16px;
+    max-height: none;
+    min-height: 0;
+  }
+  .coTop {
+    padding: 9px;
+    gap: 3px;
+  }
+  .coTop strong {
+    width: 100%;
+    padding-left: 10px;
+  }
+  .coModes button {
+    padding: 7px;
+  }
+}
+@media (max-width: 490px) {
+  .coPeople {
+    grid-template-columns: 1fr;
+  }
+  .coMetrics span {
+    padding: 0 6px;
+  }
+  .coMetrics b {
+    font-size: 13px;
+  }
+  .coTurn details {
+    padding-left: 0;
+  }
+}

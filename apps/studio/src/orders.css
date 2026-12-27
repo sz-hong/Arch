@@ -1,0 +1,105 @@
+.os {
+  color: var(--body);
+  background: var(--bg);
+  min-width: 0;
+}
+.os header,
+.osTools,
+.osLaunch,
+.osMenu,
+.osTools code {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.os header,
+.osTools,
+.os footer {
+  padding: 11px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.os header {
+  background: var(--side);
+}
+.os header b {
+  font-size: 15px;
+  color: var(--text);
+}
+.os header span {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--mint);
+}
+.os small,
+.os footer,
+.osTools code,
+.osMenu span {
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.osTools code {
+  margin-left: auto;
+}
+.osTools button {
+  background: var(--tag);
+  color: var(--violet);
+  padding: 6px 12px;
+}
+.os iframe {
+  display: block;
+  background: #f8f7f0;
+  width: 100%;
+  height: clamp(350px, calc(94dvh - 262px), 780px);
+  border: none;
+}
+.os section {
+  padding: 24px 18px 32px;
+  max-width: 620px;
+  margin: auto;
+  line-height: 1.7;
+}
+.os section > svg {
+  width: 30px;
+  height: 30px;
+  color: var(--violet);
+}
+.os h2 {
+  font-size: 21px;
+  color: var(--text);
+  margin: 4px 0;
+}
+.os pre {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  font: 12px/1.7 monospace;
+  max-height: 220px;
+  white-space: pre-wrap;
+  overflow: auto;
+}
+.osMenu {
+  justify-content: space-between;
+  margin: 18px 0 12px;
+}
+.osLaunch {
+  margin: 18px 0 10px;
+}
+@media (max-width: 680px) {
+  .os header,
+  .osTools {
+    gap: 5px;
+    padding: 8px;
+  }
+  .osTools code {
+    margin: 0;
+  }
+  .osTools button {
+    padding: 6px;
+  }
+  .os footer {
+    padding: 8px;
+  }
+}

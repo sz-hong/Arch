@@ -1,5 +1,7 @@
 # 混合工作環境與人機協作
 
+> [Stage 21 已實作範圍](v0.6.0/WORKSPACE.md)涵蓋 Linux 受管 Git 副本、編輯器與選區結對開發。[Stage 22](v0.6.0/BUILD.md)支援兩個單檔 Python 範例的受控執行與預覽。終端機與除錯仍在規劃中。
+
 ## 已確認的方向
 
 - Arch 採用混合工作環境（D）。系統依任務需求、風險及資料政策，自動選用 Git worktree、Sandbox、本機或遠端 Worker。

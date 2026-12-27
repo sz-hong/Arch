@@ -1,0 +1,420 @@
+[
+  {
+    "key": "render-skill",
+    "provider": "Render",
+    "kind": "skill",
+    "title": "Render 部署規劃",
+    "url": "https://raw.githubusercontent.com/render-oss/skills/main/skills/render-deploy/SKILL.md",
+    "version": "1.2.1",
+    "sha256": "b45cf883bc475cc6ee99eeed7b10acebdb1c3813c0680ea7402be8ed97ad8838",
+    "marker": "name: render-deploy",
+    "guide": "先確認 Git 遠端或映像來源，再選 Blueprint 或映像部署。審核服務類型、區域、費用與回復方式後交由 Owner 核准。"
+  },
+  {
+    "key": "render-mcp",
+    "provider": "Render",
+    "kind": "mcp",
+    "title": "Render MCP",
+    "url": "https://render.com/docs/mcp-server.md",
+    "version": "",
+    "sha256": "06f3807d6d9d5cf92dcdd3829730bc801a0bb58f9ef76f0342f150b12054c224",
+    "marker": "https://mcp.render.com/mcp",
+    "guide": "Render MCP 可存取工作區資源。先核對帳戶與權限，限制金鑰用途，避免分享服務環境變數。Arch 只提供介面說明。"
+  },
+  {
+    "key": "render-api",
+    "provider": "Render",
+    "kind": "api",
+    "title": "Render REST API",
+    "url": "https://render.com/docs/api.md",
+    "version": "v1",
+    "sha256": "aa559fcaaa660f155eb2f946d842e2123ce5708f77170ea9928c859882c6e591",
+    "marker": "https://api.render.com/v1/",
+    "guide": "以 workspace 與服務 ID 核對資源。建立後保存識別碼，查詢部署狀態。逾時時先查平台紀錄，避免重複建立。"
+  },
+  {
+    "key": "vercel-skill",
+    "provider": "Vercel",
+    "kind": "skill",
+    "title": "Vercel React 效能",
+    "url": "https://raw.githubusercontent.com/vercel-labs/agent-skills/main/skills/react-best-practices/SKILL.md",
+    "version": "1.0.0",
+    "sha256": "0d00155e1626c715a89a7d006f46b388df2bbe955cf46f67ca05dce49babeec5",
+    "marker": "name: vercel-react-best-practices",
+    "guide": "檢查 React 與 Next.js 頁面的資料等待順序。平行讀取相互獨立的資料，按需載入大型元件，修改前後比較載入時間與傳輸量。"
+  },
+  {
+    "key": "vercel-mcp",
+    "provider": "Vercel",
+    "kind": "mcp",
+    "title": "Vercel MCP",
+    "url": "https://vercel.com/docs/agent-resources/vercel-mcp.md",
+    "version": "",
+    "sha256": "d413be73f5267394a064c9fd8100dc1735047e0be1e8627a0ff627b8907cde57",
+    "marker": "https://mcp.vercel.com",
+    "guide": "區分公開文件查詢與團隊資源存取。使用 OAuth 取得授權前先核對團隊、專案與操作範圍，部署紀錄可能包含私人資料。"
+  },
+  {
+    "key": "vercel-api",
+    "provider": "Vercel",
+    "kind": "api",
+    "title": "Vercel 專案 API",
+    "url": "https://vercel.com/docs/rest-api/projects/create-a-new-project.md",
+    "version": "v11",
+    "sha256": "457eb56e08a15c568597f63432eeb07cdbf76a309a775bb773584912cd6c0e27",
+    "marker": "POST /v11/projects",
+    "guide": "建立前核對團隊、專案名稱及框架，分開預覽與正式環境的設定。保留回傳的專案 ID，交由發布中心核對 Git 和 CI。"
+  },
+  {
+    "key": "cf-skill",
+    "provider": "Cloudflare",
+    "kind": "skill",
+    "title": "Cloudflare 產品選型",
+    "url": "https://raw.githubusercontent.com/cloudflare/skills/main/skills/cloudflare/SKILL.md",
+    "version": "",
+    "sha256": "b0fe2717858521a8e20b24dfe1a88087dee83577a897ac09c999f5746aa32703",
+    "marker": "name: cloudflare",
+    "guide": "依需求選用 Workers、Pages 或資料服務。盤點現有 CLI 和專案設定，核對執行環境與限制，再挑選對應的產品文件。"
+  },
+  {
+    "key": "cf-mcp",
+    "provider": "Cloudflare",
+    "kind": "mcp",
+    "title": "Cloudflare MCP",
+    "url": "https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/index.md",
+    "version": "",
+    "sha256": "97704221515c48acf93e3a72639e8c26f1157a74b43ca3a8152e4b8579bc18d6",
+    "marker": "https://mcp.cloudflare.com/mcp",
+    "guide": "先區分文件查詢與可管理帳戶資源的 MCP。檢查 OAuth 授權範圍，限制至指定帳戶，僅查文件時不提供寫入權限。"
+  },
+  {
+    "key": "cf-api",
+    "provider": "Cloudflare",
+    "kind": "api",
+    "title": "Cloudflare Pages 直接上傳",
+    "url": "https://developers.cloudflare.com/pages/get-started/direct-upload/index.md",
+    "version": "",
+    "sha256": "2b55b494ea4235619897ecd0a96381b7ad2aeb1cb48663b8542f798527839514",
+    "marker": "cannot switch to Git integration",
+    "guide": "Direct Upload 適合已有建置產物的專案。建立後不能直接改成 Git 整合，需自動跟隨 Git 提交時應在建立前選擇 Git 整合。"
+  },
+  {
+    "key": "render-index",
+    "provider": "Render",
+    "kind": "index",
+    "title": "Render 技能索引",
+    "url": "https://render.com/.well-known/agent-skills/index.json",
+    "version": "0.2.0",
+    "sha256": "bc70860290109211d01934a41330a7ce5e6fe9dec69f95633c09b0cc05931070",
+    "marker": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+    "guide": "公開索引只提供候選名稱、格式和供應商宣告的摘要。未下載或安裝套件。",
+    "skills": [
+      {
+        "name": "render-background-workers",
+        "type": "skill-md",
+        "digest": "sha256:77a69c5d3827b893b7cf44f1d3ab148e870f881aedb7cc235eb5ac8d6faade2c"
+      },
+      {
+        "name": "render-blueprints",
+        "type": "skill-md",
+        "digest": "sha256:b015db77cf4bd45b86000c4d8301a3123b095111a7d7fafcdaad7195bfcc380d"
+      },
+      {
+        "name": "render-cli",
+        "type": "skill-md",
+        "digest": "sha256:58553b1a2ac9d974e629ffb7ed3adf0a40a6a9e5005cfe115c4909784f789417"
+      },
+      {
+        "name": "render-cron-jobs",
+        "type": "skill-md",
+        "digest": "sha256:7b298d6a178e386a38b71ed8d2ccb33aa5ba06b68d86750eb3ad30bd801239cb"
+      },
+      {
+        "name": "render-debug",
+        "type": "skill-md",
+        "digest": "sha256:3d77dbdce89d262b78b6eb723a59f9e36d72cb984ce7fb03c1977275aaff9f6c"
+      },
+      {
+        "name": "render-deploy",
+        "type": "skill-md",
+        "digest": "sha256:b45cf883bc475cc6ee99eeed7b10acebdb1c3813c0680ea7402be8ed97ad8838"
+      },
+      {
+        "name": "render-disks",
+        "type": "skill-md",
+        "digest": "sha256:f9b359bbd3d1cfb3cd110fd13044a54de816ffa537e1f0aec92f00718035ab61"
+      },
+      {
+        "name": "render-docker",
+        "type": "skill-md",
+        "digest": "sha256:68ca7c24bfd22b9b3bc5d053947e4f1ec54d59f3904b93ff793631c2369c45d2"
+      },
+      {
+        "name": "render-domains",
+        "type": "skill-md",
+        "digest": "sha256:23df499f6f091f090b761406b41f0cd64f96c9fe0504716abc97085bac2cbad7"
+      },
+      {
+        "name": "render-env-vars",
+        "type": "skill-md",
+        "digest": "sha256:2a167d3fe01388f634f5604c9d57527742d76ba5c71d6cc774495a156a183d4d"
+      },
+      {
+        "name": "render-keyvalue",
+        "type": "skill-md",
+        "digest": "sha256:393345322ec154ea38c1c6439660610632d67a7b7d33b09b2af7b57fdb3033df"
+      },
+      {
+        "name": "render-mcp",
+        "type": "skill-md",
+        "digest": "sha256:7246ca991b8305f5b859feab3bc6b6283aed29701950afe0ff6b8facaaa6fd29"
+      },
+      {
+        "name": "render-migrate-from-heroku",
+        "type": "skill-md",
+        "digest": "sha256:e622f20f0494981c87bf839fb56d6cbb445060367be45cfa1f35c8cdee1b89e0"
+      },
+      {
+        "name": "render-monitor",
+        "type": "skill-md",
+        "digest": "sha256:7d92bdf9d941676d34c712dfae5fee1e005b77616df1f3bb4a1b21b320572cd1"
+      },
+      {
+        "name": "render-networking",
+        "type": "skill-md",
+        "digest": "sha256:f42252cf5ed9077bb4ada00482f1c06a71f789fee069529599e2c23bf0cb0ce8"
+      },
+      {
+        "name": "render-postgres",
+        "type": "skill-md",
+        "digest": "sha256:26c7bd49c0517e2489de6d3264d58b185bd0206e9b792aab88db0fba2874b0d1"
+      },
+      {
+        "name": "render-private-services",
+        "type": "skill-md",
+        "digest": "sha256:f66473adb88339beae69aeb068603ce3a2c16054f2a0afb168ab1281b3239d73"
+      },
+      {
+        "name": "render-sandboxes",
+        "type": "skill-md",
+        "digest": "sha256:bd0f861d0833e396bae1527213ee63c9d43ba4e9d3030540688cd23a0c86f632"
+      },
+      {
+        "name": "render-scaling",
+        "type": "skill-md",
+        "digest": "sha256:a779f07b3a4f1af1e9436bbf8fe5d69319d6076948410b2b5b6c457dab41a4d3"
+      },
+      {
+        "name": "render-static-sites",
+        "type": "skill-md",
+        "digest": "sha256:da208eee79d6a7edc1f2809c22ef7a339239fcfdab96f2163505ee0060fbb35c"
+      },
+      {
+        "name": "render-web-services",
+        "type": "skill-md",
+        "digest": "sha256:7cd4975abb840287532c6cfa7ebbd141b87364eff1c85460e16c66ef75b8646e"
+      },
+      {
+        "name": "render-workflows",
+        "type": "skill-md",
+        "digest": "sha256:81b3306124d50d93c8dece3c79f0a14b366500bf72c0e940ea93702c08a8165b"
+      }
+    ]
+  },
+  {
+    "key": "vercel-index",
+    "provider": "Vercel",
+    "kind": "index",
+    "title": "Vercel 技能索引",
+    "url": "https://vercel.com/.well-known/agent-skills/index.json",
+    "version": "0.2.0",
+    "sha256": "637d956ad75eea4d917e5f1d86e781a6829bf8f14cd3fd180113afd1ec4ed3a3",
+    "marker": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+    "guide": "公開索引只提供候選名稱、格式和供應商宣告的摘要。未下載或安裝套件。",
+    "skills": [
+      {
+        "name": "deploy-to-vercel",
+        "type": "skill-md",
+        "digest": "sha256:418ca2a60d35c551e6cb645f4e82c1b704a8335486ffe74b1b3d0617a17504e5"
+      },
+      {
+        "name": "vercel-cli-with-tokens",
+        "type": "skill-md",
+        "digest": "sha256:c06bea99e75eab07fde4fae26069baa002f82f39b53f07981704c2901551dd4c"
+      },
+      {
+        "name": "vercel-composition-patterns",
+        "type": "archive",
+        "digest": "sha256:06aa752d7392a9c19aa412407971836857d07fe422962dcd09dacff3d6aa7d69"
+      },
+      {
+        "name": "vercel-optimize",
+        "type": "archive",
+        "digest": "sha256:342667db9359f9f075e6de5c45f1310f2ab523651d5f35dec9ec50293d380356"
+      },
+      {
+        "name": "vercel-react-best-practices",
+        "type": "archive",
+        "digest": "sha256:9e0368e1ef0c15593bddd82d4e5054a564e1e664e830adf417852d7e9c2d4f15"
+      },
+      {
+        "name": "vercel-react-native-skills",
+        "type": "archive",
+        "digest": "sha256:7480cb1c012658139e971e3993d7695ece16e8cc167cf56b49fdeb6de7b01286"
+      },
+      {
+        "name": "vercel-react-view-transitions",
+        "type": "archive",
+        "digest": "sha256:4e0321639013ff8f4a8ecf169c391224b7619780a2a679eda093558ee3d99192"
+      },
+      {
+        "name": "web-design-guidelines",
+        "type": "archive",
+        "digest": "sha256:fac93c20923ff966353c5f82933e4842c0d694b1d2463a3710a39b157238a6d9"
+      },
+      {
+        "name": "writing-guidelines",
+        "type": "skill-md",
+        "digest": "sha256:89a5f581193289b80af58b980090aeed535047c8df2b55ccbaae0de40283a99d"
+      }
+    ]
+  },
+  {
+    "key": "cf-index",
+    "provider": "Cloudflare",
+    "kind": "index",
+    "title": "Cloudflare 技能索引",
+    "url": "https://developers.cloudflare.com/.well-known/agent-skills/index.json",
+    "version": "0.2.0",
+    "sha256": "e9ac798bc47a5a5d8426bf1da86b83ba46b695e987c39da7584120e3d156f74b",
+    "marker": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+    "guide": "公開索引只提供候選名稱、格式和供應商宣告的摘要。未下載或安裝套件。",
+    "skills": [
+      {
+        "name": "agents-sdk",
+        "type": "archive",
+        "digest": "sha256:77c1ff0304453ecca2dbd9cd30ac865836d5727d9fab9fd7a7b405cc200a3d11"
+      },
+      {
+        "name": "artifacts",
+        "type": "archive",
+        "digest": "sha256:7ec76b241f79320c9b046600a3f4477b80ac3f8361a84f9be8823fddc9835eb8"
+      },
+      {
+        "name": "basin",
+        "type": "archive",
+        "digest": "sha256:0ec5dbd0990f0d7f867a808e89d861d6f3c38a7296509970ff9889b374191ad0"
+      },
+      {
+        "name": "cf-cli",
+        "type": "archive",
+        "digest": "sha256:e27411131eb11c8d1369f90d7a9c85b5f25ffcd0be7864f34d6890707cdf5856"
+      },
+      {
+        "name": "cloudflare",
+        "type": "archive",
+        "digest": "sha256:c9230e0d87f0faaee4fbb9935b3c0fd5147dc83f53e77cb6ec580aeae55af417"
+      },
+      {
+        "name": "cloudflare-app-bootstrap",
+        "type": "archive",
+        "digest": "sha256:7392d7074ce4327a902ea9f413b2a0da76a84cd6008948ff21e193e6e8c1c726"
+      },
+      {
+        "name": "cloudflare-email-service",
+        "type": "archive",
+        "digest": "sha256:8e9406d92d73dc3a500868a62ae9197510427b238a012c7d9ddce97a8fca5e37"
+      },
+      {
+        "name": "cloudflare-one",
+        "type": "archive",
+        "digest": "sha256:1943643315744b69250eb0cac427407c1cac444b08a44e0f4449f4f91ea78c53"
+      },
+      {
+        "name": "cloudflare-one-migrations",
+        "type": "archive",
+        "digest": "sha256:c717d4b2796a5993e365735c5fe20597511daf3ec3a70b1f828b97a7837daba8"
+      },
+      {
+        "name": "durable-objects",
+        "type": "archive",
+        "digest": "sha256:a82e90265a6fc075ec43c19fcda2c3f9009d6aa37f0286d71cb5c3063d5a8e4f"
+      },
+      {
+        "name": "flagship",
+        "type": "archive",
+        "digest": "sha256:5b3f0e1794c72c9de8afa1e99d4a997cbfb545fee3b02789389a9f3d2b82d3c7"
+      },
+      {
+        "name": "frameworks-on-cloudflare",
+        "type": "archive",
+        "digest": "sha256:f8f6c9c8787d37491017558ab96cf6b53abac7484fe5b0b35fb69e0aa72d84e6"
+      },
+      {
+        "name": "gateway-workers",
+        "type": "archive",
+        "digest": "sha256:c3c5af2ed7ca4f1f27c2b089258a9b0a3a49a3d98d46e3e505c1be4d00b263cc"
+      },
+      {
+        "name": "k2",
+        "type": "archive",
+        "digest": "sha256:5df6b787b7e394df189e43741390bfa2c4fe33c297e0a737ec03af61a8a7b8cd"
+      },
+      {
+        "name": "nextjs-on-cloudflare",
+        "type": "archive",
+        "digest": "sha256:e160366785a546098c63d33267f15dd29b92c7fe99f29a315f10381bd36880d0"
+      },
+      {
+        "name": "programmable-flow-protection",
+        "type": "archive",
+        "digest": "sha256:7fc1478a334668527b248e96b8f3f7cb95edc05fcb44b0ddfd24d3de2611c283"
+      },
+      {
+        "name": "sandbox-migrate-to-next",
+        "type": "archive",
+        "digest": "sha256:83468e52ab2cc8a9765756edb1b36699c738992d6511319e7ff129985ce663cd"
+      },
+      {
+        "name": "sandbox-next",
+        "type": "archive",
+        "digest": "sha256:74dbe699d9c7b3bc7be30246056e6f28a19635e287ce89dab3e24b6861d5301b"
+      },
+      {
+        "name": "sandbox-stable",
+        "type": "archive",
+        "digest": "sha256:b05e78b2b170d511ab3a2d1b018d435dd4684e56afa65e94748d5fb9c296b554"
+      },
+      {
+        "name": "turnstile-spin",
+        "type": "archive",
+        "digest": "sha256:480c2ca2491b79b5bed1385f2461887c60f462d42bd895ff563b8a925775d36b"
+      },
+      {
+        "name": "web-perf",
+        "type": "archive",
+        "digest": "sha256:327be88ea4c831419d31a846536d9154d5388d4b6c0cb9c8a037805df7ed04e0"
+      },
+      {
+        "name": "workers-best-practices",
+        "type": "archive",
+        "digest": "sha256:be30505714046f976e8fc16d6636fcd461886bf9d191f0ba5411534f153940d5"
+      },
+      {
+        "name": "workers-development",
+        "type": "archive",
+        "digest": "sha256:c337f49f60017e5b0c7b02f050ba464de7cac585c30876cd85e9e719007e884e"
+      },
+      {
+        "name": "workers-profiling",
+        "type": "archive",
+        "digest": "sha256:3e9efeb7864aad17c07e37346ecce0e362ffcbb34ae4a6d635648dfa64b8b934"
+      },
+      {
+        "name": "wrangler",
+        "type": "archive",
+        "digest": "sha256:ead077f92cfa9b96adb660f03d5b384a460e7b6dfcfc68cb3ff5c4e350672fec"
+      }
+    ]
+  }
+]

@@ -1,0 +1,245 @@
+dialog:has(.org) {
+  width: min(960px, 95vw);
+  max-height: 94dvh;
+}
+dialog:has(.org) .dialogBody {
+  padding: 0;
+}
+dialog:has(.org) .dialogBody > header {
+  padding: 16px 22px;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+.org {
+  display: grid;
+  grid-template-columns: 235px minmax(0, 1fr);
+  height: min(660px, 76dvh);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.orgTree,
+.orgBody {
+  min-width: 0;
+  overflow: auto;
+}
+.orgTree {
+  padding: 20px 14px;
+  background: var(--side);
+  border-right: 1px solid var(--line);
+}
+.orgTree button,
+.orgTree strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  justify-content: flex-start;
+  text-align: left;
+}
+.orgTree strong {
+  color: var(--text);
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+.orgTree small,
+.orgPerson code,
+.orgJob button:first-of-type,
+.orgOps button:nth-child(3) {
+  margin-left: auto;
+}
+.orgTree small,
+.org code,
+.org time,
+.org summary span:first-child {
+  color: var(--muted);
+  font-size: 12px;
+}
+.orgTree button[aria-pressed="true"] {
+  background: var(--tag);
+  color: var(--violet);
+}
+.orgTree > button:first-of-type,
+.orgBody h2 .lucide-shield-check {
+  color: var(--mint);
+}
+.orgTree .orgAdd {
+  margin-top: 16px;
+  color: var(--violet);
+}
+.orgBranch {
+  border-left: 1px solid var(--border);
+  padding-left: 8px;
+  margin-left: 16px;
+  min-width: max-content;
+}
+.orgBody {
+  padding: 22px 24px;
+}
+.orgBody h2,
+.orgBar,
+.orgPerson,
+.orgOps,
+.orgJob,
+.orgBody summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.orgBody h2 {
+  margin: 0;
+  font-size: 17px;
+  color: var(--text);
+}
+.orgBar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.orgBar + p {
+  margin: 8px 0 22px;
+}
+.orgBody section {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  margin: 14px 0;
+  overflow: hidden;
+}
+.orgPerson,
+.orgJob {
+  padding: 14px 18px;
+}
+.orgPerson b {
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: var(--tag);
+  color: var(--violet);
+  font-size: 18px;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+}
+.orgPerson strong {
+  font-size: 15px;
+  color: var(--text);
+}
+.orgBody small {
+  display: block;
+  color: var(--sub);
+  font-size: 12px;
+}
+.orgJob {
+  background: var(--panel);
+  border-block: 1px solid var(--line);
+  padding-block: 9px;
+  flex-wrap: wrap;
+}
+.orgJob button:first-of-type,
+.orgOps button:not(.primary) {
+  color: var(--sub);
+  font-size: 12px;
+}
+.orgJob button:last-of-type {
+  color: var(--violet);
+  background: var(--tag);
+}
+.orgOps {
+  padding: 6px 9px;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.orgBody form {
+  margin: 0 auto;
+  max-width: 475px;
+}
+.orgBody label {
+  display: block;
+  margin: 16px 0 0;
+  color: var(--body);
+}
+.orgBody select {
+  padding: 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  display: block;
+  width: 100%;
+  margin: 7px 0;
+}
+.orgBody form .orgOps {
+  justify-content: flex-end;
+  padding: 10px 0;
+}
+.orgBody .orgConfirm {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--warm);
+}
+.orgConfirm input {
+  width: auto;
+  accent-color: var(--button);
+}
+.orgBody [role="alert"] {
+  color: var(--error);
+}
+.orgEmpty {
+  text-align: center;
+  padding: 60px 0;
+}
+.orgEmpty > svg {
+  color: var(--violet);
+  width: 38px;
+  height: 38px;
+}
+.orgBody details {
+  border-top: 1px solid var(--line);
+  padding: 11px 4px;
+}
+.orgBody summary {
+  cursor: pointer;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.orgBody summary b {
+  color: var(--violet);
+}
+.orgBody summary time {
+  margin-left: auto;
+}
+.orgBody details div {
+  padding-top: 6px;
+}
+@media (max-width: 760px) {
+  .org {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(96px, 28%) minmax(0, 1fr);
+  }
+  .orgTree {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--line);
+    border-right: none;
+  }
+  .orgTree button,
+  .orgTree strong {
+    padding: 5px 9px;
+  }
+  .orgBody {
+    padding: 14px;
+  }
+  .orgJob,
+  .orgPerson {
+    padding: 10px;
+  }
+  .orgJob > div {
+    width: 100%;
+  }
+  .orgOps button {
+    gap: 5px;
+    padding: 6px;
+  }
+  .orgBody summary {
+    gap: 6px;
+  }
+}

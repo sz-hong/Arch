@@ -1,0 +1,17 @@
+{
+  "$schema": "../../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Arch Studio",
+  "version": "0.1.0",
+  "identifier": "dev.arch.studio",
+  "build": {
+    "beforeDevCommand": "pnpm -w run dev",
+    "beforeBuildCommand": "pnpm -w run build",
+    "devUrl": "http://127.0.0.1:1420",
+    "frontendDist": "../studio/dist"
+  },
+  "app": {
+    "windows": [{"title":"Arch Studio","width":1360,"height":860,"minWidth":680,"minHeight":540}],
+    "security": {"csp":"default-src 'self'; frame-src 'self' http://127.0.0.1:*; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"}
+  },
+  "bundle": {"active":false}
+}

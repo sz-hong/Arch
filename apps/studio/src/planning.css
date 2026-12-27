@@ -1,0 +1,410 @@
+dialog:has(.planning) {
+  width: min(1120px, 96vw);
+  max-height: 95dvh;
+}
+dialog:has(.planning) .dialogBody {
+  padding: 0;
+}
+dialog:has(.planning) .dialogBody > header {
+  padding: 15px 22px;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+.planning {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.planNav,
+.planTitle,
+.planStats,
+.planFoot,
+.planActions,
+.planDetail h3,
+.planCheck,
+.planRoot,
+.planLayer span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.planNav,
+.planTitle,
+.planStats,
+.planFoot {
+  padding: 12px 22px;
+  flex-wrap: wrap;
+}
+.planNav {
+  background: var(--side);
+  border-bottom: 1px solid var(--line);
+}
+.planNav select {
+  flex: 1;
+  min-width: 0;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.planNav strong {
+  max-width: 26%;
+}
+.planNav button:last-child,
+.planDetail dd button {
+  color: var(--violet);
+}
+.planTitle {
+  padding-bottom: 2px;
+}
+.planTitle h2 {
+  margin: 0;
+  flex: 1;
+  font-size: 18px;
+  color: var(--text);
+  max-height: 84px;
+  overflow: auto;
+}
+.planTitle b {
+  border-radius: 16px;
+  padding: 4px 12px;
+  background: var(--tag);
+  color: var(--violet);
+  font-weight: 500;
+}
+.planStats {
+  gap: 16px;
+  color: var(--sub);
+  padding-top: 6px;
+  font-size: 12px;
+}
+.planStats progress {
+  width: 128px;
+  height: 7px;
+  accent-color: var(--mint);
+}
+.planStats span:last-child {
+  margin-left: auto;
+}
+.planMain {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  border-block: 1px solid var(--line);
+}
+.planGraph,
+.planDetail {
+  max-height: min(560px, 58dvh);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.planGraph {
+  background:
+    radial-gradient(var(--dots) 1px, transparent 1px) 0 0 /16px 16px,
+    var(--bg);
+  padding: 17px 22px;
+  border-right: 1px solid var(--line);
+  text-align: center;
+}
+.planRoot {
+  width: fit-content;
+  margin: auto;
+  justify-content: center;
+  padding: 6px 16px;
+  border-radius: 22px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-weight: 550;
+}
+.planRoot svg {
+  color: var(--violet);
+}
+.planCanvas {
+  position: relative;
+}
+.planCanvas svg.planEdges {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  fill: none;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.planLayer,
+.planCanvas [data-step="owner"] {
+  margin-top: 31px;
+}
+.planLayer > div {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+}
+.planLayer button {
+  flex: 1;
+  max-width: 275px;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 11px;
+  display: block;
+  text-align: left;
+  white-space: normal;
+}
+.planLayer span {
+  gap: 6px;
+  color: var(--sub);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.planLayer small {
+  margin-left: auto;
+  font-size: 11px;
+}
+.planLayer strong {
+  display: block;
+  margin: 3px 0 4px;
+  color: var(--text);
+  font-size: 14px;
+}
+.planLayer button:hover {
+  background: var(--hover);
+}
+.planLayer button[aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--violet);
+  border-color: var(--violet);
+  background: var(--hint);
+}
+.planLayer .verified :is(svg, small) {
+  color: var(--mint);
+}
+.planLayer :is(.approval, .review, .blocked) :is(svg, small) {
+  color: var(--warm);
+}
+.planLayer .submitted :is(svg, small) {
+  color: var(--sky);
+}
+.planLayer button:disabled {
+  opacity: 0.85;
+}
+.planDetail {
+  padding: 20px 24px;
+}
+.planDetail h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--text);
+}
+.planDetail h3 svg {
+  color: var(--violet);
+}
+.planDetail dl {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 10px;
+  margin: 16px 0;
+}
+.planDetail dt,
+.planning small,
+.planDetail code {
+  color: var(--sub);
+  font-size: 12px;
+}
+.planDetail dd {
+  margin: 0;
+}
+.planDetail dd button {
+  padding: 0 7px 0 0;
+  white-space: normal;
+}
+.planDetail details {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.planDetail summary {
+  cursor: pointer;
+  margin-bottom: 6px;
+}
+.planDetail pre {
+  padding: 12px;
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  white-space: pre-wrap;
+  font-size: 12px;
+  line-height: 1.8;
+  font-family: inherit;
+  user-select: text;
+}
+.planDetail code {
+  font-size: 11px;
+  user-select: text;
+}
+.planConfirm {
+  padding: 15px;
+  background: var(--surface);
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  margin-top: 14px;
+}
+.planConfirm p {
+  margin: 0 0 12px;
+  color: var(--body);
+}
+.planCheck input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--button);
+}
+.planCheck {
+  margin-bottom: 12px;
+}
+.planActions {
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.planFoot {
+  color: var(--sub);
+  min-height: 58px;
+}
+.planFoot > svg {
+  color: var(--mint);
+}
+.planFoot .planActions {
+  margin-left: auto;
+}
+.planNew {
+  max-width: 600px;
+  padding: 55px 22px;
+  margin: auto;
+  text-align: center;
+}
+.planNew > svg {
+  width: 36px;
+  height: 36px;
+  color: var(--violet);
+}
+.planNew h2 {
+  margin: 16px 0 8px;
+}
+.planNew .planActions {
+  justify-content: space-between;
+}
+.planning textarea {
+  resize: vertical;
+}
+.planning [role="alert"] {
+  color: var(--error);
+  margin-inline: 20px;
+}
+@media (max-width: 810px) {
+  .planMain {
+    grid-template-columns: 1fr;
+  }
+  .planGraph,
+  .planDetail {
+    padding: 14px;
+    max-height: none;
+    border-right: none;
+  }
+  .planGraph {
+    border-bottom: 1px solid var(--line);
+  }
+  .planNav,
+  .planStats,
+  .planTitle,
+  .planFoot {
+    padding: 10px 14px;
+    gap: 6px;
+  }
+  .planLayer button {
+    padding: 9px;
+  }
+  .planLayer > div {
+    gap: 8px;
+  }
+  .planTitle h2 {
+    font-size: 15px;
+  }
+  .planNav strong {
+    max-width: none;
+    width: 100%;
+  }
+  .planLayer span {
+    font-size: 11px;
+  }
+  .planStats progress {
+    width: 70px;
+  }
+}
+.govPublic {
+  text-align: left;
+  line-height: 1.65;
+  margin-top: 10px;
+}
+.govPublic input {
+  accent-color: var(--violet);
+  flex-shrink: 0;
+}
+.govPreview {
+  padding: 12px 22px;
+  background: var(--hint);
+  line-height: 1.6;
+  max-height: 20dvh;
+  overflow: auto;
+}
+.govPreview strong {
+  color: var(--warm);
+}
+.govPreview small {
+  display: block;
+}
+.teamReport,
+.teamReceipt {
+  background: var(--hint);
+  line-height: 1.65;
+}
+.teamReport,
+.teamReport strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.teamReport {
+  flex-wrap: wrap;
+  padding: 10px 22px;
+  column-gap: 16px;
+}
+.teamReport strong,
+.teamReceipt strong {
+  color: var(--violet);
+}
+.teamReport b {
+  margin-left: auto;
+}
+.teamReport button {
+  text-align: left;
+  white-space: normal;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  background: var(--surface);
+}
+.teamReport button,
+.teamReceipt b {
+  color: var(--warm);
+}
+.teamReceipt {
+  margin-top: 8px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--violet);
+}
+.teamReceipt small {
+  display: block;
+}

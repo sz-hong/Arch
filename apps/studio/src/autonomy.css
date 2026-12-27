@@ -1,0 +1,64 @@
+.auto .rdStats b {
+  font-size: 14px;
+}
+.auto .autoVerified,
+.autoSignals summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.auto .autoVerified {
+  margin: 13px 0;
+  color: var(--mint);
+}
+.autoSignals {
+  background: var(--hint);
+  padding: 6px 12px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+}
+.autoSignals summary {
+  color: var(--violet);
+}
+.auto .autoChoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 10px 0;
+}
+.autoChoices section {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.autoChoices .rdLine small {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.autoChoices section button {
+  align-self: flex-start;
+  color: var(--violet);
+  background: var(--hint);
+  margin-top: auto;
+}
+.auto pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--hint);
+  padding: 12px;
+  border-radius: 8px;
+}
+@media (max-width: 820px) {
+  .auto .autoChoices {
+    grid-template-columns: 1fr;
+  }
+  .auto .rdStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

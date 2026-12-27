@@ -1,0 +1,121 @@
+.projectBuild {
+  overflow-wrap: anywhere;
+}
+.projectBuild section,
+.pbHistory,
+.pbReview,
+.pbChanges,
+.pbReport {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.projectBuild section > *,
+.projectBuild aside > * {
+  flex-shrink: 0;
+}
+.projectBuild h3,
+.projectBuild .bpNote,
+.projectBuild p {
+  margin: 0;
+}
+.projectBuild select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+}
+.projectBuild .primary {
+  justify-content: center;
+}
+.pbTags,
+.pbFile,
+.pbPick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pbTags {
+  flex-wrap: wrap;
+}
+.pbTags span,
+.pbFile i {
+  color: var(--violet);
+  background: var(--tag);
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-style: normal;
+  flex-shrink: 0;
+}
+.pbFile button {
+  padding: 5px;
+  gap: 7px;
+  min-width: 0;
+}
+.pbFile button:first-child {
+  flex: 1;
+  text-align: left;
+  justify-content: start;
+  font: 12px monospace;
+}
+.pbFile span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pbFile svg {
+  flex-shrink: 0;
+  color: var(--sub);
+  width: 15px;
+}
+.pbHistory {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  gap: 8px;
+}
+.pbReview,
+.pbChanges,
+.pbReport {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 16px;
+  gap: 10px;
+}
+.pbChanges summary {
+  color: var(--violet);
+  cursor: pointer;
+  font-size: 13px;
+}
+.projectBuild textarea,
+.projectBuild pre {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 14px;
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 9px;
+  font: 13px/1.6 monospace;
+  white-space: pre-wrap;
+  margin: 0;
+}
+.projectBuild textarea {
+  resize: vertical;
+  min-height: 190px;
+  border: 1px solid var(--line);
+}
+.projectBuild .pbOutput {
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.projectBuild .pbReport h3 svg {
+  color: inherit;
+}
+.projectBuild .bpCase {
+  margin: 0;
+  padding: 6px 0;
+  font-size: 13px;
+}

@@ -1,0 +1,85 @@
+.infra {
+  overflow-wrap: anywhere;
+}
+.infra .cloudOption span {
+  flex: 1;
+}
+.infra .cloudOption svg {
+  flex-shrink: 0;
+}
+.infraRow,
+.infraRecord,
+.infraModes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.infraModes,
+.infraBill,
+.infraPlan pre {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 5px;
+}
+.infraModes button {
+  flex: 1;
+  justify-content: center;
+  border-radius: 6px;
+  padding: 8px;
+}
+.infraModes button[aria-pressed="true"] {
+  color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 12%, var(--panel));
+}
+.infraRecord {
+  font-size: 12px;
+  color: var(--sub);
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.infraBill {
+  padding: 17px;
+  margin: 20px 0;
+}
+.infraBill strong {
+  font-size: 22px;
+}
+.infraBill .infraRow {
+  margin-top: 12px;
+}
+.infra details {
+  margin: 14px 0;
+}
+.infra summary {
+  cursor: pointer;
+  color: var(--violet);
+}
+.infra code,
+.infraPlan pre {
+  font: 12px/1.6 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.infraPlan pre {
+  padding: 12px;
+  max-height: 280px;
+  overflow: auto;
+}
+.infraPlan input {
+  width: 100%;
+  margin: 8px 0;
+  box-sizing: border-box;
+}
+.infraGuides > div {
+  margin: 8px 0;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-radius: 6px;
+}
+.infraGuides code {
+  user-select: text;
+}

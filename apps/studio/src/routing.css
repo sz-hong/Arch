@@ -1,0 +1,54 @@
+.routeEditor,
+.routeEvidence {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  margin-block: 14px;
+  line-height: 1.6;
+}
+.routeEditor article,
+.routeEvidence article {
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+.routeEditor > article,
+.routeEvidence article div,
+.routeEditor label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.routeEditor article label {
+  justify-content: start;
+}
+.routeEditor input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+  accent-color: var(--violet);
+}
+.routeEditor select {
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.routeEditor small,
+.routeEvidence small {
+  display: block;
+  width: 100%;
+}
+.routeEvidence article span {
+  color: var(--warm);
+  font-size: 12px;
+}
+.routeEvidence article[data-selected="true"] {
+  background: var(--hint);
+  border-color: var(--violet);
+}
+.routeEvidence article[data-selected="true"] span {
+  color: var(--mint);
+}

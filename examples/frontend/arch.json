@@ -1,0 +1,13 @@
+{
+  "runtime": "react-vite-v1",
+  "entry": "App",
+  "modules": ["src/App.tsx", "src/Drink.tsx", "src/menu.ts"],
+  "style": "src/theme.css",
+  "npm": {"react": "19.3.1", "clsx": "2.1.1"},
+  "dependencies": [],
+  "tests": [
+    {"name":"開啟菜單","input":[],"expected":"今日特選"},
+    {"name":"加入兩款飲品","input":["latte","tea","bag"],"expected":"NT$ 250"},
+    {"name":"清空購物袋","input":["latte","bag","clear"],"expected":"還沒有選擇飲品"}
+  ]
+}

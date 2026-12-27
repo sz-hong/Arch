@@ -1,0 +1,8 @@
+/target/
+/examples/orders/target/
+node_modules/
+dist/
+*.tsbuildinfo
+/apps/desktop/gen/
+.env
+.env.*

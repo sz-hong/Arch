@@ -1,0 +1,135 @@
+.deploy {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  line-height: 1.7;
+  background: var(--bg);
+  color: var(--body);
+}
+.deploy section {
+  padding: clamp(18px, 3vw, 44px);
+  min-width: 0;
+}
+.deploy section + section {
+  background: var(--side);
+  border-left: 1px solid var(--line);
+}
+.deploy small {
+  color: var(--violet);
+  font: 12px monospace;
+  letter-spacing: 0.09em;
+}
+.deploy h2 {
+  margin: 6px 0;
+  color: var(--text);
+  font-size: 23px;
+}
+.deploy h3,
+.deploy label,
+.deploy article > div,
+.deploy button,
+.depActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.deploy h3 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text);
+}
+.deploy p {
+  color: var(--sub);
+  margin: 8px 0 20px;
+}
+.deploy label {
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+.deploy svg {
+  width: 16px;
+  height: 16px;
+  color: var(--violet);
+  flex: none;
+}
+.deploy select {
+  margin-left: auto;
+  width: 68%;
+  padding: 9px 12px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}
+.deploy article {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 18px 20px;
+  margin: 25px 0;
+  border-radius: 12px;
+}
+.deploy article h3 {
+  padding-bottom: 12px;
+}
+.deploy article > div {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.deploy article b {
+  margin-left: auto;
+  text-align: right;
+  width: 60%;
+}
+.deploy .primary {
+  background: var(--mint);
+  color: var(--bg);
+  padding: 10px 16px;
+  font-weight: 700;
+  border-radius: 9px;
+}
+.deploy button svg {
+  color: inherit;
+}
+.depActions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+@media (max-width: 780px) {
+  .deploy {
+    display: block;
+  }
+  .deploy select {
+    width: 60%;
+  }
+}
+.monthly {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+  margin: 8px 0 16px;
+}
+.monthly label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 0;
+  border: 0;
+}
+.monthly input {
+  min-width: 0;
+  width: 56%;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 7px;
+  border-radius: 6px;
+  color: var(--text);
+}
+.monthly strong {
+  grid-column: 1/-1;
+  color: var(--mint);
+  font-variant-numeric: tabular-nums;
+}
+.monthly [role="alert"] {
+  color: #e98a62;
+}

@@ -1,0 +1,160 @@
+//! Only the Core holding the account lease may start or stop this cluster.
+use std::{
+    env, fs,
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+
+pub struct Cluster {
+    data: PathBuf,
+    bin: PathBuf,
+}
+
+fn command(bin: &Path, name: &str) -> Command {
+    let mut cmd = Command::new(bin.join(format!("{name}{}", env::consts::EXE_SUFFIX)));
+    cmd.stdin(Stdio::null()).stdout(Stdio::null());
+    for (k, _) in env::vars_os() {
+        if k.to_string_lossy().starts_with("PG") {
+            cmd.env_remove(k);
+        }
+    }
+    cmd
+}
+
+fn run(cmd: &mut Command) -> io::Result<()> {
+    if cmd.status()?.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other("PostgreSQL command failed"))
+    }
+}
+
+impl Cluster {
+    pub async fn open(socket: &Path) -> io::Result<(Self, arch_adapters::Store)> {
+        let bin = env::var_os("ARCH_PG_BIN")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        if !bin.as_os_str().is_empty() && !bin.is_absolute() {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let base = dirs::data_local_dir().ok_or(io::ErrorKind::NotFound)?;
+        fs::create_dir_all(&base)?;
+        let root = base.join("Arch");
+        arch_ipc::prepare(&root)?;
+        let data = root.join("postgres");
+        let key = root.join("database.key");
+        let mut password = String::new();
+        let marker = root.join("managed-v1");
+        if !data.try_exists()? && marker.try_exists()? {
+            return Err(io::Error::other(
+                "missing managed cluster, restore required",
+            ));
+        }
+        if !data.try_exists()? && !key.try_exists()? {
+            let mut bytes = [0u8; 32];
+            getrandom::fill(&mut bytes).map_err(io::Error::other)?;
+            let mut file = arch_ipc::private_file(&key, true)?;
+            for b in bytes {
+                write!(file, "{b:02x}")?;
+            }
+            file.sync_all()?;
+        }
+        arch_ipc::private_file(&key, false)?.read_to_string(&mut password)?;
+        if password.len() != 64 || !password.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        if !data.try_exists()? {
+            run(command(&bin, "initdb")
+                .args([
+                    "-U",
+                    "arch_admin",
+                    "--auth=scram-sha-256",
+                    "--encoding=UTF8",
+                    "--no-locale",
+                    "--pwfile",
+                ])
+                .arg(&key)
+                .arg("-D")
+                .arg(&data))?;
+            let mut conf = fs::OpenOptions::new()
+                .append(true)
+                .open(data.join("postgresql.conf"))?;
+            writeln!(conf, "\ninclude = 'arch.conf'")?;
+            conf.sync_all()?;
+            arch_ipc::private_file(&marker, true)?.sync_all()?;
+        }
+        arch_ipc::prepare(&data)?;
+        if !marker.is_file() || !data.join("PG_VERSION").is_file() {
+            return Err(io::Error::other("incomplete Arch cluster"));
+        }
+        let mut ctl = command(&bin, "pg_ctl");
+        ctl.arg("-D").arg(&data);
+        match ctl.arg("status").status()?.code() {
+            Some(0) => {} // Reattach after an unclean Core exit.
+            Some(3) => {
+                #[cfg(unix)]
+                let config = {
+                    let path = socket.to_str().ok_or(io::ErrorKind::InvalidData)?;
+                    if path.contains(['\n', '\r', ',', '"']) {
+                        return Err(io::ErrorKind::InvalidInput.into());
+                    }
+                    format!(
+                        "listen_addresses=''\nunix_socket_directories='{}'\nport=5432",
+                        path.replace('\\', "\\\\").replace('\'', "''")
+                    )
+                };
+                #[cfg(windows)]
+                let config = {
+                    let port = std::net::TcpListener::bind(("127.0.0.1", 0))?
+                        .local_addr()?
+                        .port();
+                    format!("listen_addresses='127.0.0.1'\nport={port}")
+                };
+                let temp = data.join("arch.tmp");
+                fs::write(
+                    &temp,
+                    format!(
+                        "{config}\nshared_buffers='32MB'\nmax_connections=12\nlog_min_error_statement=panic\n"
+                    ),
+                )?;
+                fs::rename(temp, data.join("arch.conf"))?;
+                run(command(&bin, "pg_ctl")
+                    .arg("-D")
+                    .arg(&data)
+                    .arg("-l")
+                    .arg(root.join("postgres.log"))
+                    .args(["-w", "-t", "15", "start"]))?;
+            }
+            _ => return Err(io::Error::other("cannot inspect Arch cluster")),
+        }
+        let cluster = Self { bin, data };
+        #[cfg(unix)]
+        let host = socket.to_str().ok_or(io::ErrorKind::InvalidData)?;
+        #[cfg(windows)]
+        let host = {
+            let _ = socket;
+            "127.0.0.1"
+        };
+        let port = fs::read_to_string(cluster.data.join("postmaster.pid"))?
+            .lines()
+            .nth(3)
+            .and_then(|s| s.parse().ok())
+            .ok_or(io::ErrorKind::InvalidData)?;
+        let store = arch_adapters::Store::open(host, port, &password, root).await?;
+        Ok((cluster, store))
+    }
+}
+
+impl Drop for Cluster {
+    fn drop(&mut self) {
+        if run(command(&self.bin, "pg_ctl")
+            .arg("-D")
+            .arg(&self.data)
+            .args(["-w", "-m", "fast", "stop"]))
+        .is_err()
+        {
+            eprintln!("Failed to stop Arch PostgreSQL");
+        }
+    }
+}
