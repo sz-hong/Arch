@@ -2,6 +2,16 @@
 
 先讀[v0.1.0 手冊](docs/v0.1.0/README.md)與[驗收矩陣](docs/v0.1.0/ACCEPTANCE.md)。目前已有[工程骨架](docs/v0.1.0/ENGINEERING.md)、背景 Core、本機 IPC 握手與 PostgreSQL 儲存。
 
+## PR 流程
+
+這項規則同時適用於開發 Arch 本身，以及 Arch 員工為專案開發產品。
+
+1. 先界定一個能獨立驗收的工作項目，記錄派任、負責部門、驗收條件和基底分支。從該基底建立專用分支，例如 `codex/fix/deployment-retest`。同一功能所需的測試、文件和資料遷移隨該項目提交。
+2. 一個工作項目完成即送一份 PR。兩項可獨立驗收的功能或修復應各自送審。依賴未合併的 PR 時只包含增量，註明前置 PR，合併前核對 base。審查中的同一問題可在原分支修訂，獨立的缺陷另開 fix PR。
+3. 標題用單一類型，如 `[feat] 增加計畫驗收`。支援 feat、fix、refactor、test、docs、perf、build、ci、chore、revert、security。依[範本](.github/pull_request_template.md)寫明工作項目、範圍、驗收條件、測試證據、風險與回復。可用 `python3 -B scripts/check_pr.py --test` 檢查範本與規則。
+4. 部門主管先看差異、測試、權限與回復，再交總經理核對需求、跨部門影響與驗收條件。兩者各自留下針對最新提交的審查紀錄。作者不可自批，退回或新增提交後重新審查。重大決策、產品驗收與正式發布仍交 Owner。
+5. CI、兩層審查及必要的 Owner 決策均通過才可合併。PR review 工作流程檢查格式與交接欄位，無法判斷內容是否混入其他需求。核取方塊只作追蹤，不能替代實際核准。GitHub 分支保護須在各倉庫另行配置。
+
 ## 現在可執行的檢查
 
 從 repo 根目錄使用 Python 3 執行。預設檢查文件與協議。修改交易、SQL 或備份時加跑 --postgres。此項需要非 root 的 Unix 環境、psycopg 3 及同版本 PostgreSQL 工具（initdb、pg_ctl、pg_dump、pg_restore）在 PATH 中。檢查會在私有暫存目錄啟動僅使用 Unix socket 的測試叢集，結束時停止並清理。此測試不涵蓋桌面安裝或遠端部署。
