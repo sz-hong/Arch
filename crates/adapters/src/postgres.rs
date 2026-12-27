@@ -82,6 +82,8 @@ async fn connect(cfg: &Config) -> io::Result<Client> {
     Ok(client)
 }
 
+const SCHEMA_VERSION: i32 = 29;
+
 impl Store {
     pub async fn open(
         host: &str,
@@ -130,7 +132,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=29) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=SCHEMA_VERSION) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -326,6 +328,24 @@ impl Store {
             wake: tokio::sync::Notify::new(),
             changed: tokio::sync::watch::channel(()).0,
         })
+    }
+
+    /// Captured only after the listener and scheduler have stopped. A physical
+    /// backup must additionally hold the account lock and check pg_controldata.
+    pub async fn backup_inventory(&self) -> io::Result<Option<Value>> {
+        let row = self.client.lock().await.query_opt(
+            "SELECT jsonb_build_object('company',company_uuid,'event',coalesce((SELECT max(seq) FROM event),0),
+             'postgres',current_setting('server_version_num'),
+             'extensions',(SELECT jsonb_object_agg(extname,extversion) FROM pg_extension),
+             'projects',coalesce((SELECT jsonb_object_agg(p.id,r.directory) FROM project p
+                LEFT JOIN ws_repo r ON r.project_id=p.id),'{}'::jsonb))
+             FROM company WHERE id=1 AND paused=1", &[]
+        ).await.map_err(io::Error::other)?;
+        Ok(row.map(|row| {
+            let mut data: Value = row.get(0);
+            data["schema"] = json!(SCHEMA_VERSION);
+            data
+        }))
     }
 
     pub fn changes(&self) -> tokio::sync::watch::Receiver<()> {

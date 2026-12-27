@@ -6,3 +6,5 @@ dist/
 /apps/desktop/gen/
 .env
 .env.*
+*.arch
+recovery.key

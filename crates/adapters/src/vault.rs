@@ -1,6 +1,35 @@
 //! The binding is local to the OS login, immutable profile and exact destination.
 use keyring::Entry;
+use std::{io, sync::OnceLock};
 use zeroize::Zeroizing;
+
+// Keep endpoint bindings stable in PostgreSQL. A restored company has its
+// own OS service, even on the same login as the original installation.
+static SERVICE: OnceLock<String> = OnceLock::new();
+
+fn service(marker: &str) -> io::Result<String> {
+    let base = "Arch.ChatCompletions";
+    if marker.is_empty() {
+        return Ok(base.to_owned());
+    }
+    let id = marker
+        .strip_prefix("restore-v1:")
+        .filter(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or(io::ErrorKind::InvalidData)?;
+    Ok(format!("{base}.restore.{id}"))
+}
+
+pub fn configure(marker: &str) -> io::Result<()> {
+    SERVICE
+        .set(service(marker)?)
+        .map_err(|_| io::ErrorKind::AlreadyExists.into())
+}
+
+pub fn scope() -> Option<String> {
+    SERVICE
+        .get()
+        .map(|name| crate::postgres::sha256(name.as_bytes()))
+}
 
 pub fn binding(id: &str, endpoint: &str, model: &str) -> String {
     crate::postgres::sha256(format!("{id}\0{endpoint}\0{model}").as_bytes())
@@ -13,7 +42,7 @@ fn entry(account: &str) -> Result<Entry, &'static str> {
     )) {
         return Err("vault_unavailable");
     }
-    Entry::new("Arch.ChatCompletions", account).map_err(|_| "vault_unavailable")
+    Entry::new(SERVICE.get().ok_or("vault_unavailable")?, account).map_err(|_| "vault_unavailable")
 }
 fn valid(key: &str) -> bool {
     (8..=1024).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_graphic())
@@ -83,4 +112,15 @@ pub fn cloud_binding(
     Ok(crate::postgres::sha256(
         format!("cloud-v1\0{project}\0{environment}\0{provider}\0{account}").as_bytes(),
     ))
+}
+
+#[test]
+fn restored_services_are_distinct_and_malformed_markers_fail_closed() {
+    assert_eq!(service("").unwrap(), "Arch.ChatCompletions");
+    let first = service(&format!("restore-v1:{}", "a".repeat(32))).unwrap();
+    let second = service(&format!("restore-v1:{}", "b".repeat(32))).unwrap();
+    assert_ne!(first, second);
+    assert_ne!(first, service("").unwrap());
+    assert!(service("restore-v1:").is_err());
+    assert!(service("unknown").is_err());
 }

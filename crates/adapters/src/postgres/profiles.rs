@@ -41,7 +41,7 @@ pub async fn get(tx: &Transaction<'_>, id: &str) -> Result<Value, Failure> {
     ).await?
     .ok_or(Rejected("not_found"))?;
     Ok(
-        json!({"profile_id":id,"endpoint":row.get::<_,&str>(0),"model":row.get::<_,&str>(1),"disabled":row.get::<_,bool>(2)}),
+        json!({"profile_id":id,"vault_scope":vault::scope(),"endpoint":row.get::<_,&str>(0),"model":row.get::<_,&str>(1),"disabled":row.get::<_,bool>(2)}),
     )
 }
 pub async fn list(
