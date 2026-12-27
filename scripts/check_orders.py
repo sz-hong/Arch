@@ -281,6 +281,7 @@ def check_export(page, path):
         "Cargo.toml",
         "Cargo.lock",
         "README.md",
+        "render.yaml",
         "shop.json",
         "public/index.html",
         "public/shop.css",
@@ -359,6 +360,64 @@ def check_export(page, path):
                 site.close()
                 child.terminate()
                 child.wait(timeout=10)
+            check_render(target / "debug/mori-orders", dest, env, connect)
+
+
+def check_render(binary, dest, env, connect):
+    import secrets
+    import subprocess
+
+    host = "mori-test.onrender.com"
+    proxy = secrets.token_hex(24)
+    render = dict(env, SHOP_MODE="render", RENDER_EXTERNAL_HOSTNAME=host, PORT="0", SHOP_PROXY_KEY=proxy)
+    for change in [
+        dict(SHOP_MODE="unknown"),
+        dict(SHOP_PROXY_KEY=""),
+        dict(SHOP_PROXY_KEY=env["SHOP_MANAGER_KEY"]),
+        dict(RENDER_EXTERNAL_HOSTNAME=host + ".invalid"),
+        dict(SHOP_DATABASE_URL="postgresql://dpg-service.external.invalid/test"),
+    ]:
+        invalid = subprocess.run(
+            [binary], cwd=dest, env={**render, **change}, capture_output=True, timeout=8
+        )
+        assert invalid.returncode != 0 and b"Invalid" in invalid.stderr
+
+    child = subprocess.Popen([binary], cwd=dest, env=render, stdout=subprocess.PIPE, text=True)
+    try:
+        url = child.stdout.readline().strip()
+        assert url.startswith("http://127.0.0.1:")
+        service = dict(url=url)
+
+        def probe(path, status):
+            conn = http.client.HTTPConnection("127.0.0.1", urlsplit(url).port, timeout=5)
+            try:
+                conn.request("GET", path, headers={"Host": host})
+                reply = conn.getresponse()
+                assert reply.status == status
+                return json.loads(reply.read())
+            finally:
+                conn.close()
+
+        assert probe("/healthz", 200) == {"ready": True}
+        probe("/", 404)
+        probe("/shop.js", 404)
+        headers = {"Host": host, "Origin": "https://" + host, "X-Shop-Proxy": proxy}
+        body = {"code": env["SHOP_CUSTOMER_KEY"]}
+        for changes in ({"X-Shop-Proxy": ""}, {"Origin": "http://" + host}, {"Host": "other.onrender.com"}):
+            api(service, "login", body=body, want=404, **{**headers, **changes})
+        api(service, "login", body=body, want=404, Host=host, Origin="https://" + host)
+        token = api(service, "login", body=body, **headers)["token"]
+        assert len(api(service, "orders", token, **headers)["orders"]) == 2
+        # Kill only the disposable service connection and verify readiness fails.
+        with connect() as db:
+            assert db.execute(
+                "SELECT pg_terminate_backend(pid, 2000) FROM pg_stat_activity WHERE datname='mori'"
+            ).fetchall() == [(True,)]
+        probe("/healthz", 503)
+        print("Render mode, proxy isolation and database health OK (local)")
+    finally:
+        child.terminate()
+        child.wait(timeout=10)
 
 
 if __name__ == "__main__":

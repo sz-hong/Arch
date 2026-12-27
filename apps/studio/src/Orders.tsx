@@ -10,6 +10,7 @@ const templates = import.meta.glob<string>(
     "../../../examples/orders/Cargo.toml",
     "../../../examples/orders/Cargo.lock",
     "../../../examples/orders/README.md",
+    "../../../examples/orders/render.yaml",
     "../../../examples/orders/public/*.{js,css,html}",
     "../../../examples/orders/src/*.{rs,sql}",
   ],
