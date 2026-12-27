@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 45 產品驗收](../v0.13.0/ACCEPTANCE.md)。plan.preview 與 plan.create.request 新增 deliverable、site_title。plan.get 回傳 delivery，accept 可帶 approval，網站必填。release.plan 可關聯 plan_id。
+
 > [Stage 44 官方技術庫](../v0.13.0/OFFICIAL.md)。新增 official.list 和 official.change。sync 回傳未決收據，review、publish 和 withdraw 依專案及來源版本核對。
 
 > [Stage 43 雲端基礎設施](../v0.13.0/INFRA.md)。新增 infra.status、infra.preview、infra.apply。外部操作回傳未決收據，最終狀態由 infra.status 查詢。

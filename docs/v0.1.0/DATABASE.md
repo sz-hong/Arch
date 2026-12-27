@@ -1,5 +1,7 @@
 # 單機資料與交易
 
+> [Stage 45 產品驗收](../v0.13.0/ACCEPTANCE.md)。主庫 v29 增加 work_plan 的交付類型與標題、product_check 的部署版本，以及僅供應用程式新增和查詢的 delivery_acceptance。舊結案保留為 legacy。
+
 > [Stage 44 官方技術庫](../v0.13.0/OFFICIAL.md)。主庫 v28 新增 official_log 和 official_grant。升級前請停止 Core，備份完整叢集、database.key 和 studio。
 
 > [Stage 43 雲端基礎設施](../v0.13.0/INFRA.md)。主庫 v27 新增唯增的 infra_log。按專案、資源及模式隔離，保留部署決策與核准摘要。升級前先停妥 Core，備份整個 PostgreSQL 叢集、database.key 和 studio。

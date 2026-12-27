@@ -66,6 +66,7 @@ const errors: Record<string, string> = {
   invalid_request: "請檢查目標或退回理由的長度。",
   sensitive_input: "請移除疑似機密或金鑰的文字。",
   build_required: "請到開發工作區重新連結計畫，並通過目前版本的測試。",
+  delivery_stale: "驗收證據已變更，請核對最新版本後再確認。",
   plan_stale: "計畫或派任已變更，請重新預覽或檢查最新進度。",
   busy: "尚有工作執行中或待對帳，請稍後再試。",
   project_budget: "已達專案計畫費用上限，請在公司營運中心核對。",
@@ -124,11 +125,70 @@ type NodeData = {
   disabled?: boolean
   allocation?: { load: number; busy: boolean; decided: number; passed: number }
 }
-type Graph = { team_review?: boolean; goal: string; template: string; nodes: NodeData[] }
+type Version = { head: string; deployment: string | null; environment: string | null }
+type Delivery = Version & {
+  required: string[]
+  blocker?: string
+  approval?: string
+  site?: { files: string[]; hash?: string }
+  accepted?: { at: string; approval: string; evidence: Version }
+  same_version?: boolean
+  release?: { phase: string; provider: string; revision: number }
+}
+const kinds: Record<string, string> = {
+  report: "規劃與研究", software: "軟體", site: "靜態網站", legacy: "歷史計畫",
+}
+const obstacles: Record<string, string> = {
+  planning: "等待節點核對完成",
+  developing: "工程交付進行中",
+  staff: "請確認工程與 QA 由不同的在職員工負責",
+  deployment: "請先確認部署設定",
+  code: "請先在開發工作區提交程式碼",
+  tests: "請重新連結計畫並通過測試",
+  environment: "部署設定已更新，請重測",
+  frontend: "請設定前端部署平台",
+  site: "請檢查 public/ 的發布限制及 index.html 的標題與正文",
+  missing: "請在開發工作區連結計畫並補齊必要測試",
+}
+function DeliveryBar({ graph, delivery }: { graph: Graph; delivery?: Delivery | null }) {
+  const receipt = delivery?.accepted
+  const version = receipt?.evidence ?? delivery
+  const release = delivery?.release
+  return (
+    <div className="planDelivery">
+      <strong>{kinds[graph.deliverable]}</strong>
+      {graph.deliverable === "legacy" || graph.deliverable === "report" ? (
+        <span>僅核對節點成果，無產品驗收憑證。</span>
+      ) : graph.deliverable === "site" ? (
+        <span>public/index.html 須含 &lt;title&gt;{graph.site_title}&lt;/title&gt; 與非空的 &lt;body&gt;。僅檢查靜態文字。</span>
+      ) : (
+        <span>須通過同版本、同部署設定的測試 {delivery?.required.join("、")}</span>
+      )}
+      {version?.head && <code title={version.head}>Git {version.head.slice(0, 8)}</code>}
+      {version?.deployment && <code title={version.deployment}>{version.environment} · {version.deployment.slice(0, 8)}</code>}
+      {receipt ? (
+        <>
+          <span title={receipt.approval}>已驗收 {receipt.approval.slice(0, 12)} · {new Date(receipt.at).toLocaleString()}</span>
+          {!delivery?.same_version && <b>目前版本或測試狀態已變更</b>}
+          {graph.deliverable === "site" && (release
+            ? <span>最近關聯發布 #{release.revision} · {release.provider === "local" ? "本機模擬" : release.provider} · {release.phase}</span>
+            : <span>尚未關聯發布</span>)}
+        </>
+      ) : delivery && (
+        <>
+          {delivery.site && <span title={delivery.site.files.join(", ")}>{delivery.site.files.length} 個檔案 · {delivery.site.hash?.slice(0, 12)}</span>}
+          <b>{delivery.blocker ? obstacles[delivery.blocker] : "可供 Owner 驗收"}</b>
+        </>
+      )}
+    </div>
+  )
+}
+type Graph = { deliverable: string; site_title?: string; team_review?: boolean; goal: string; template: string; nodes: NodeData[] }
 type Plan = Graph & {
+  delivery?: Delivery | null
   developing?: boolean
   briefing?: Briefing
-  checks?: { recipe: string; oid: string; report_id: string; current: boolean; passed: boolean }[]
+  checks?: { recipe: string; oid: string; report_id: string; environment_current: boolean; current: boolean; passed: boolean }[]
   id: string
   revision: number
   state: string
@@ -336,6 +396,8 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
   const [teamReview, enableTeam] = useState(false)
   const [publicGoal, declarePublic] = useState(false)
   const [governing, govern] = useState(false)
+  const [deliverable, setKind] = useState("")
+  const [title, setTitle] = useState("")
   const [goal, write] = useState("")
   const [selected, pick] = useState("market")
   const [busy, lock] = useState(false)
@@ -349,7 +411,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
   const ref = { project_id, plan_id: current }
   const graph = draft ?? plan
   const node = graph?.nodes.find((n) => n.key === selected)
-  const blockedByBuild = plan?.checks?.some((c) => !c.current || !c.passed)
+  const blockedByBuild = !!plan?.delivery?.blocker || plan?.checks?.some((c) => !c.current || !c.passed || !c.environment_current)
   const terminal = plan?.state === "accepted" || plan?.state === "cancelled"
   const submitted = plan?.nodes.some((n) => n.state === "submitted")
   const paid = graph?.nodes.filter((n) => n.profile_id !== "mock").length ?? 0
@@ -384,7 +446,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
       await fn()
     } catch (e) {
       const code = e instanceof Error ? e.message : String(e)
-      if (code === "plan_stale") {
+      if (code === "plan_stale" || code === "delivery_stale") {
         ask(undefined)
         preview(undefined)
         reloadNow((n) => n + 1)
@@ -441,6 +503,8 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
         request: {
           project_id,
           goal: draft.goal,
+          deliverable: draft.deliverable,
+          ...(draft.site_title && { site_title: draft.site_title }),
           public_goal: !!draft.public_goal,
           team_review: !!draft.team_review,
         },
@@ -449,6 +513,8 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
       setHistory((old) => [{ plan_id: result.plan_id, goal: draft.goal }, ...old])
       open(result.plan_id)
       write("")
+      setKind("")
+      setTitle("")
       await sync()
     })
   }
@@ -461,7 +527,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
           ? { kind: confirm, node: node.key, approval: quote?.approval }
           : confirm === "verify"
             ? { kind: confirm, node: node.key }
-            : { kind: confirm }
+            : { kind: confirm, ...(confirm === "accept" && plan.delivery?.approval && { approval: plan.delivery.approval }) }
     void work(async () => {
       await call("plan.decide", { ...ref, revision: plan.revision, action })
       clear()
@@ -484,7 +550,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
           <p>停止後續工作並取消佇列。已送出的請求可能產生費用，已建立的員工會保留。</p>
         )}
         {confirm === "accept" && (
-          <p>確認接受第 {plan?.revision} 版全部成果。模擬結果僅驗證流程，驗收後不會發布產品。</p>
+          <p>確認接受第 {plan?.revision} 版全部成果。模擬結果僅驗證流程，驗收後不會發布產品。{plan?.delivery?.approval && <code> 驗收摘要 {plan.delivery.approval.slice(0, 12)}</code>}</p>
         )}
         {confirm === "verify" && (
           <p>確認已核對此成果，允許同專案直接下游節點引用全文。遠端派送仍須另行核准。</p>
@@ -584,6 +650,8 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
                   await call<Preview>("plan.preview", {
                     project_id,
                     goal: goal.trim(),
+                    ...(deliverable && { deliverable }),
+                    ...(deliverable === "site" && { site_title: title.trim() }),
                     public_goal: publicGoal,
                     team_review: teamReview,
                   }),
@@ -606,6 +674,18 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
                 enableTeam(false)
               }}
             />
+            <div className="deliveryFields">
+              <select aria-label="交付類型" value={deliverable} disabled={busy} onChange={(e) => setKind(e.target.value)}>
+                <option value="">由總經理依目標判定交付類型</option>
+                <option value="report">規劃與研究</option>
+                <option value="software">軟體</option>
+                <option value="site">靜態網站</option>
+              </select>
+              {deliverable === "site" && (
+                <input required disabled={busy} aria-label="驗收網頁標題" placeholder="驗收網頁標題（限 120 bytes）"
+                  maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
+              )}
+            </div>
             <label className="planCheck govPublic">
               <input
                 type="checkbox"
@@ -663,6 +743,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
               </>
             )}
           </div>
+          <DeliveryBar graph={graph} delivery={plan?.delivery} />
           {draft?.public_goal && (
             <div className="govPreview">
               <strong>
@@ -868,13 +949,13 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
               {plan?.checks?.map((c) => (
                 <span key={c.recipe} title={c.report_id}>
                   {c.recipe === "project" ? "專案建置" : c.recipe + ".py"} · {c.oid.slice(0, 8)} ·{" "}
-                  {terminal ? "結案紀錄" : !c.current ? "須重測" : c.passed ? "通過" : "未通過"}　
+                  {terminal ? "結案紀錄" : !c.current || !c.environment_current ? "須重測" : c.passed ? "通過" : "未通過"}　
                 </span>
               ))}
               {plan?.developing
                 ? "工程交付尚未完成，請到開發工作區查看。"
                 : blockedByBuild && !terminal
-                  ? "請至開發工作區連結此計畫並重測。"
+                  ? (plan?.delivery?.blocker ? obstacles[plan.delivery.blocker] : "請至開發工作區連結此計畫並重測。")
                   : blocked && !terminal
                     ? blocked
                     : paid === 0

@@ -22,6 +22,9 @@ from check_storage import CORE, check
 
 def accept(r, ref):
     plan = r("view", "plan.get", **ref)
+    if blocker := (plan.get("delivery") or {}).get("blocker"):
+        r("accept", "plan.decide", "build_required", **ref, revision=plan["revision"], action={"kind": "accept"})
+        return {"plan": plan["state"], "checks": len(plan["checks"]), "blocker": blocker}
     result = r("accept", "plan.decide", **ref, revision=plan["revision"], action={"kind": "accept"})
     state = r("view", "plan.get", **ref)["state"]
     return {"plan": state, "checks": len(result["checks"]), "nodes": len(result["manifest"])}

@@ -6,6 +6,10 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 ## v0.13.0 開發進度
 
+[v1.0 發布清單](docs/V1.md)依原定功能與驗收證據追蹤。目前仍在系統整合階段。
+
+**Stage 45　[產品驗收](docs/v0.13.0/ACCEPTANCE.md)** 串起計畫、測試、Git 與部署設定。[驗收紀錄](docs/v0.13.0/images/acceptance.png)可追查靜態網站發布，區分本機演練及獨立送審。
+
 [Stage 01–44 技術審核](docs/v0.13.0/AUDIT.md)涵蓋各階段的驗收範圍、模擬限制、跨模組重現案例與下一階段建議。
 
 **Stage 44　[官方技術庫](docs/v0.13.0/OFFICIAL.md)** 可搜尋 Render、Cloudflare 與 Vercel 的[官方技能索引](docs/v0.13.0/images/discovery.png)，按專案部署目標推薦指引。經研發與 QA 的本機規則檢查、[Owner 核准](docs/v0.13.0/images/official.png)後，可將 Arch 指引與來源加入部門記憶，向指定員工派發限時文字 Skill。索引套件未自動安裝。

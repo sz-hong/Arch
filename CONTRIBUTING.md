@@ -589,3 +589,7 @@ python3 -B scripts/check_research_studio.py
 ```
 
 ARCH_OFFICIAL_SHOTS 可指定畫面截圖目錄。另可用 `python3 -B scripts/check_official.py --public` 逐項比對[目錄](crates/adapters/src/official.json)的 12 個公開 HTTPS 來源，不使用雲端帳戶。更新基準時核對官方網址、原始檔 SHA-256、格式標記與繁中指引。技能索引只保留 name、type、digest，同步調整測試與手冊中的快照數量。禁止將下載指令或未審查的上游內容加入派發流程。
+
+## Stage 45　產品驗收
+
+沿用發布中心測試環境，先建置 Core 與 Studio。執行 `python3 -B scripts/check_acceptance.py --studio` 核對無關測試、換環境、網站驗收、QA 停權、發布及監察回查。`python3 -B scripts/check_organization_upgrade.py /path/to/stage44/arch-core --stage44` 另需可信的舊執行檔。見[驗收說明](docs/v0.13.0/ACCEPTANCE.md)。
