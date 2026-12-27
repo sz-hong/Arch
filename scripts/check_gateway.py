@@ -354,6 +354,10 @@ def exercise():
     home = Path(os.environ["HOME"])
     subprocess.run(["gnome-keyring-daemon", "--unlock", "--components=secrets"],
                    input=b"temporary-only", check=True)
+    if "--backup" in sys.argv:
+        import check_backup
+        check_backup.exercise(home, bind)
+        return
     cert, key = home / "cert.pem", home / "key.pem"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
                     "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
