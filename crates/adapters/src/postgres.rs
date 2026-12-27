@@ -82,7 +82,7 @@ async fn connect(cfg: &Config) -> io::Result<Client> {
     Ok(client)
 }
 
-const SCHEMA_VERSION: i32 = 30;
+const SCHEMA_VERSION: i32 = 31;
 
 impl Store {
     pub async fn open(
@@ -293,6 +293,9 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("roadmap.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("order_checks.sql"))
             .await
             .map_err(io::Error::other)?;
         // Existing project histories must never be replaced by an empty repository.
@@ -760,6 +763,7 @@ impl Store {
             Operation::Coach(d) => research::training::decide(&tx, d).await?,
             Operation::ReviewResearch(d) => research::decide(&tx, d).await?,
             Operation::Intervene(d) => oversight::change(&tx, d).await?,
+            Operation::CheckOrders(d) => self.check_orders(&tx, &d).await?,
             Operation::LaunchDevelopment { request, approval } => {
                 development::launch(&tx, &self.root, &request, &approval, self.mismatch).await?
             }

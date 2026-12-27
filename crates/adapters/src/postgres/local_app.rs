@@ -4,9 +4,11 @@ pub(super) mod api;
 #[path = "../../../../examples/orders/src/http.rs"]
 pub(super) mod http;
 use super::{Failure, Store, Transaction, backend, bundle, connect, sha256, workspace};
+mod order_checks;
 use Failure::Rejected;
 use api::{Catalog, Service, User};
 use arch_runtime::{Operation, workspace::text_ok};
+pub(super) use order_checks::order_suite;
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,

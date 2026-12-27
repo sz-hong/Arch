@@ -50,6 +50,9 @@ const states: Record<string, string> = {
   cancelling: "取消中",
 }
 const errors: Record<string, string> = {
+  invalid_catalog: "請先在開發工作區提交有效的 shop.json。",
+  workspace_stale: "程式已更新，請重新載入計畫後再測試。",
+  deployment_postgres: "請先確認 Pages、Render API 與 Render Postgres 的部署設定。",
   development_active: "請先在開發工作區完成或取消工程交付。",
   review_unavailable: "審查人員無法執行或有未結監察風險，請人工檢查。",
   restricted_scope: "可能含敏感內容，請先確認可分享範圍。",
@@ -136,9 +139,10 @@ type Delivery = Version & {
   release?: { phase: string; provider: string; revision: number }
 }
 const kinds: Record<string, string> = {
-  report: "規劃與研究", software: "軟體", site: "靜態網站", legacy: "歷史計畫",
+  orders: "訂單管理", report: "規劃與研究", software: "軟體", site: "靜態網站", legacy: "歷史計畫",
 }
 const obstacles: Record<string, string> = {
+  order_targets: "請設定 Cloudflare Pages、Render Web Service 和 Render Postgres",
   planning: "等待節點核對完成",
   developing: "工程交付進行中",
   staff: "請確認工程與 QA 由不同的在職員工負責",
@@ -160,6 +164,8 @@ function DeliveryBar({ graph, delivery }: { graph: Graph; delivery?: Delivery | 
       <strong>{kinds[graph.deliverable]}</strong>
       {graph.deliverable === "legacy" || graph.deliverable === "report" ? (
         <span>僅核對節點成果，無產品驗收憑證。</span>
+      ) : graph.deliverable === "orders" ? (
+        <span>使用 Git 中的 shop.json 和暫存資料表驗證下單、重送與權限隔離。結果僅涵蓋本機服務。</span>
       ) : graph.deliverable === "site" ? (
         <span>public/index.html 須含 &lt;title&gt;{graph.site_title}&lt;/title&gt; 與非空的 &lt;body&gt;。僅檢查靜態文字。</span>
       ) : (
@@ -189,7 +195,7 @@ type Plan = Graph & {
   delivery?: Delivery | null
   developing?: boolean
   briefing?: Briefing
-  checks?: { recipe: string; oid: string; report_id: string; environment_current: boolean; current: boolean; passed: boolean }[]
+  checks?: { tests?: { name: string; passed: boolean }[]; recipe: string; oid: string; report_id: string; environment_current: boolean; current: boolean; passed: boolean }[]
   id: string
   revision: number
   state: string
@@ -679,6 +685,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
               <select aria-label="交付類型" value={deliverable} disabled={busy} onChange={(e) => setKind(e.target.value)}>
                 <option value="">由總經理依目標判定交付類型</option>
                 <option value="report">規劃與研究</option>
+                <option value="orders">訂單管理 · Pages / Render / PostgreSQL</option>
                 <option value="software">軟體</option>
                 <option value="site">靜態網站</option>
               </select>
@@ -745,6 +752,25 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
             )}
           </div>
           <DeliveryBar graph={graph} delivery={plan?.delivery} />
+          {!draft && plan?.deliverable === "orders" && (
+            <div className="planDelivery">
+              {plan.state === "review" && (
+                <button
+                  type="button"
+                  disabled={busy || !!blocked || !plan.delivery?.head || !!plan.delivery?.blocker &&
+                    !["missing", "environment", "tests"].includes(plan.delivery.blocker)}
+                  onClick={() => work(async () => {
+                    await call("orders.check", { ...ref, head: plan.delivery?.head, revision: plan.revision })
+                    ask(undefined)
+                    reloadNow((n) => n + 1)
+                  })}
+                >執行訂單驗收測試</button>
+              )}
+              {plan.checks?.find((c) => c.recipe === "orders")?.tests?.map((t) => (
+                <span key={t.name}>{t.passed ? "✓" : "未通過"} {t.name}</span>
+              ))}
+            </div>
+          )}
           {draft?.public_goal && (
             <div className="govPreview">
               <strong>
@@ -949,7 +975,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
             <small>
               {plan?.checks?.map((c) => (
                 <span key={c.recipe} title={c.report_id}>
-                  {c.recipe === "project" ? "專案建置" : c.recipe + ".py"} · {c.oid.slice(0, 8)} ·{" "}
+                  {c.recipe === "orders" ? "訂單測試" : c.recipe === "project" ? "專案建置" : c.recipe + ".py"} · {c.oid.slice(0, 8)} ·{" "}
                   {terminal ? "結案紀錄" : !c.current || !c.environment_current ? "須重測" : c.passed ? "通過" : "未通過"}　
                 </span>
               ))}

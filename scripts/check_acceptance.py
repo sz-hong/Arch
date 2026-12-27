@@ -122,6 +122,82 @@ def site(r, cli, restart):
     assert not r("list", "release.status", project_id=p)["accepted"]
 
 
+def order_project(r):
+    p = project(r)
+    original = r("ws", "workspace.status", project_id=p)["deployment"]["current"]
+    deployment = configure(r, p, previous=original["oid"], frontend="Cloudflare Pages")
+    catalog = (Path(__file__).resolve().parents[1] / "examples/orders/shop.json").read_text()
+    head = r("catalog", "workspace.save", project_id=p, head="", path="shop.json", content=catalog)["oid"]
+    return p, deployment["oid"], head
+
+
+def orders(r, cli, restart):
+    p, deployment, head = order_project(r)
+    req = dict(project_id=p, goal="建立訂單管理系統", deliverable="orders")
+    preview = r("preview", "plan.preview", **req)
+    plan = r("create", "plan.create", request=req, preview_hash=preview["preview_hash"])
+    ref = dict(project_id=p, plan_id=plan["plan_id"])
+    team = wait(r, ref, lambda x: x["state"] == "review")
+    assert team["delivery"]["required"] == ["orders"]
+    accept(r, "no-qa", ref, "build_required")
+    params = dict(**ref, revision=team["revision"], head=head)
+    r("bad-head", "orders.check", "workspace_stale", **{**params, "head":"f"*40})
+    report = r("qa", "orders.check", **params)
+    assert report == r("qa", "orders.check", **params)
+    assert report["passed"] and report["local"] and len(report["tests"]) == 9, report
+    assert report["deployment"] == deployment and report["oid"] == head
+    r("again", "orders.check", "plan_stale", **params)
+    initial = r("inspect", "plan.get", **ref)["delivery"]
+    assert initial["checks"][0]["report_id"] == report["report_id"]
+    accept(r, "no-hash", ref, "delivery_stale")
+    wrong = configure(r, p, head, deployment)
+    assert r("inspect", "plan.get", **ref)["delivery"]["blocker"] == "order_targets"
+    configure(r, p, head, wrong["oid"], frontend="Cloudflare Pages", environment="development")
+    new = r("inspect", "plan.get", **ref)
+    assert new["delivery"]["blocker"] == "environment"
+    r("retest", "orders.check", **{**params,"revision":new["revision"]})
+    proof = r("inspect", "plan.get", **ref)["delivery"]
+    accept(r, "stale", ref, "delivery_stale", approval=initial["approval"])
+    assert accept(r, "valid", ref, approval=proof["approval"])["delivery"] == proof
+    restart(clean=True)
+    assert r("inspect", "plan.get", **ref)["delivery"]["same_version"]
+    r("new-head", "workspace.save", project_id=p, head=head, path="note.txt", content="changed")
+    assert not r("inspect", "plan.get", **ref)["delivery"]["same_version"]
+
+
+def order_studio(r, cli, restart):
+    from check_gateway import connect_studio
+    from check_studio import run, expect
+
+    order_project(r)
+
+    def exercise(page):
+        connect_studio(page, cli)
+        page.set_default_timeout(15000)
+        page.set_viewport_size(dict(width=1440, height=960))
+        page.locator(".bottom").get_by_text("任務規劃", exact=True).click()
+        panel = page.locator(".planning")
+
+        def button(name):
+            return panel.get_by_role("button", name=name, exact=True)
+
+        panel.get_by_label("專案目標").fill("建立訂單管理系統")
+        panel.get_by_label("交付類型").select_option("orders")
+        button("預覽分工").click()
+        button("確認分工並啟動").click()
+        expect(button("執行訂單驗收測試")).to_be_enabled(timeout=20000)
+        expect(button("驗收計畫")).to_be_disabled()
+        button("執行訂單驗收測試").click()
+        expect(panel.get_by_text("✓ 跨帳號變更遭拒", exact=True)).to_be_visible()
+        button("驗收計畫").click()
+        button("確認驗收").click()
+        expect(panel.locator(".planDelivery").first).to_contain_text("已驗收")
+        page.set_viewport_size(dict(width=390, height=800))
+        assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+
+    run(exercise)
+
+
 def studio(r, cli, restart):
     from check_gateway import connect_studio
     from check_studio import run, expect
@@ -181,7 +257,7 @@ def studio(r, cli, restart):
 if __name__ == "__main__":
     if not __debug__ or sys.platform != "linux" or os.getuid() == 0:
         raise SystemExit("Use non-root Linux with assertions")
-    for scenario in [unsupported, environment, site] + ([studio] if "--studio" in sys.argv else []):
+    for scenario in [unsupported, environment, site, orders] + ([studio, order_studio] if "--studio" in sys.argv else []):
         with tempfile.TemporaryDirectory(prefix="arch45-") as home:
             check(Path(home), scenario)
             print(scenario.__name__, "OK", flush=True)

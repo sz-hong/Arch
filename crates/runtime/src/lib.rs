@@ -165,6 +165,8 @@ pub enum Operation {
         path: String,
         body: Option<serde_json::Value>,
     },
+    #[serde(rename = "orders.check")]
+    CheckOrders(product::Development),
     #[serde(rename = "orders.start")]
     StartOrders { project_id: String, head: String },
     #[serde(rename = "orders.status")]
@@ -655,7 +657,7 @@ impl Operation {
             Self::Intervene(_) => Some("oversight.changed"),
             Self::LaunchDevelopment { .. } => Some("build.launched"),
             Self::CancelDevelopment { .. } => Some("build.cancelled"),
-            Self::CheckProduct(_) => Some("build.checked"),
+            Self::CheckProduct(_) | Self::CheckOrders(_) => Some("build.checked"),
             Self::BuildProject(_) => Some("build.checked"),
             Self::RestoreWorkspace { .. } => Some("workspace.restored"),
             Self::ReleaseOpen { .. } => Some("build.release_opened"),

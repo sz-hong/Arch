@@ -35,7 +35,7 @@ pub(super) async fn status(tx: &Transaction<'_>, project: &str) -> Result<Value,
     let reports: Vec<Value> = tx
         .query(
             "SELECT c.report || jsonb_build_object('report_id',c.id,'at',c.created_at)
-        FROM product_check c WHERE c.project_id=$1 AND recipe<>'project' ORDER BY c.seq DESC LIMIT 20",
+        FROM product_check c WHERE c.project_id=$1 AND recipe IN ('login','todo') ORDER BY c.seq DESC LIMIT 20",
             &[&project],
         )
         .await?
@@ -58,15 +58,16 @@ pub(super) async fn status(tx: &Transaction<'_>, project: &str) -> Result<Value,
 
 pub(super) async fn linked(tx: &Transaction<'_>, plan: &str) -> Result<Value, Failure> {
     let items:Vec<Value>=tx.query("SELECT DISTINCT ON (c.recipe)
+        (CASE WHEN c.recipe='orders' THEN jsonb_build_object('tests',c.report->'tests') ELSE '{}'::jsonb END) ||
         jsonb_build_object('recipe',c.recipe,'oid',c.oid,'report_id',c.id,'passed',c.report->'passed','suite',c.report->>'suite',
          'sha256',c.report->>'sha256','deployment',c.deployment_oid,
          'environment_current',coalesce(c.deployment_oid=(SELECT oid FROM ws_deployment WHERE project_id=c.project_id ORDER BY revision DESC LIMIT 1),false),
-         'current',c.reworks=p.reworks AND CASE WHEN c.recipe='project' THEN c.report->>'suite' IN ($3,'node-json-v1','typescript-json-v1','react-vite-v1') ELSE c.report->>'suite'=$2 END
+         'current',c.reworks=p.reworks AND CASE WHEN c.recipe='orders' THEN c.report->>'suite'=$4 WHEN c.recipe='project' THEN c.report->>'suite' IN ($3,'node-json-v1','typescript-json-v1','react-vite-v1') ELSE c.report->>'suite'=$2 END
           AND NOT EXISTS(SELECT FROM product_check f WHERE f.project_id=c.project_id AND f.recipe=c.recipe
               AND f.seq>c.seq AND f.report->>'passed'='false') AND c.oid=(
            SELECT oid FROM ws_version WHERE project_id=c.project_id AND kind<>'agent' ORDER BY seq DESC LIMIT 1))
         FROM product_check c JOIN work_plan p ON c.plan_id=p.id
-        WHERE c.plan_id=$1 ORDER BY c.recipe,c.seq DESC",&[&plan,&SUITE,&super::bundle::SUITE]).await?.iter().map(|r|r.get(0)).collect();
+        WHERE c.plan_id=$1 ORDER BY c.recipe,c.seq DESC",&[&plan,&SUITE,&super::bundle::SUITE,&super::local_app::order_suite()]).await?.iter().map(|r|r.get(0)).collect();
     Ok(json!(items))
 }
 
