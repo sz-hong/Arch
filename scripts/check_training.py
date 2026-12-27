@@ -5,6 +5,8 @@ import sys
 import tempfile
 import time
 
+import psycopg
+
 from check_oversight import act
 from check_research import decide, job, setup, team, until
 from check_storage import check
@@ -40,14 +42,20 @@ def roster(r, q, dept, name=None, state=None):
     raise AssertionError(row)
 
 
-def scenario(r, cli, restart):
+def scenario(r, cli, restart, home):
     q, study, office, source = prepare(r)
     pid, dept = q["project_id"], office["department_id"]
     rev = study["revision"]
     scope = dict(**q, revision=rev, department_id=dept)
     get = lambda *args: roster(r, q, dept, *args)
     other = r("other", "project.create", name="Other")["project_id"]
-    r("wrong", "training.list", "training_denied", project_id=other, study_id=q["study_id"])
+    # A denied request must not wait for locks on another project's course details.
+    with psycopg.connect(host=str(home / ".arch-ipc"), dbname="postgres", user="arch_admin",
+                         password=(home / "data/Arch/database.key").read_text()) as db:
+        db.execute("LOCK TABLE training_use IN ACCESS EXCLUSIVE MODE")
+        r("wrong", "training.list", "training_denied", project_id=other, study_id=q["study_id"])
+        r("missing", "training.list", "training_denied", project_id=pid,
+          study_id="00000000-0000-4000-8000-000000000000")
     assert not get()["published"]
     assert r("training", "training.list", **q)["example_output"] == "TWD 100.00 / 月（年繳）"
     cost = r("budget", "system.status")["budget"]["spent"]
@@ -147,5 +155,5 @@ if __name__ == "__main__":
     if sys.platform != "linux" or os.getuid() == 0 or not __debug__:
         raise SystemExit("Use non-root Linux with assertions")
     with tempfile.TemporaryDirectory(prefix="arch25-") as home:
-        check(Path(home), scenario)
+        check(Path(home), lambda *args: scenario(*args, Path(home)))
     print("Department training, QA, onboarding, grants, replay, revocation and isolation OK")

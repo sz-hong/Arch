@@ -12,6 +12,17 @@ const STALE: Failure = Rejected("training_stale");
 const SUITE: &str = "handover-v1";
 
 pub(crate) async fn list(tx: &Transaction<'_>, q: Query) -> Result<Value, Failure> {
+    // Reject unrelated studies before planning or taking locks on the roster,
+    // lessons and usage history. Recheck the scope in the detail query as well.
+    tx.query_opt(
+        "SELECT FROM rd_study t JOIN session s ON s.id=t.session_id
+         WHERE s.project_id=$1 AND t.id=$2",
+        &[&q.project_id, &q.study_id],
+    )
+    .await?
+    .ok_or(DENIED)?;
+    // This is an interactive, single-study lookup over several nested views.
+    tx.batch_execute("SET LOCAL jit = off").await?;
     let data=tx.query_opt("SELECT jsonb_build_object(
         'revision',c.revision,'qa_available',EXISTS(SELECT FROM rd_team WHERE session_id=c.report->>'qa_session'),
         'departments',coalesce((SELECT jsonb_agg(jsonb_build_object(
