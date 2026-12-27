@@ -283,6 +283,9 @@ def check_export(page, path):
         "README.md",
         "render.yaml",
         "shop.json",
+        "functions/api/[[path]].js",
+        "public/_headers",
+        "public/_routes.json",
         "public/index.html",
         "public/shop.css",
         "public/shop.js",
@@ -408,6 +411,11 @@ def check_render(binary, dest, env, connect):
         api(service, "login", body=body, want=404, Host=host, Origin="https://" + host)
         token = api(service, "login", body=body, **headers)["token"]
         assert len(api(service, "orders", token, **headers)["orders"]) == 2
+        subprocess.run(
+            [os.environ.get("ARCH_NODE_BIN", "node"), Path(__file__).with_name("check_orders_pages.mjs").resolve(),
+             str(urlsplit(url).port)],
+            cwd=dest, env=render, check=True, timeout=15,
+        )
         # Kill only the disposable service connection and verify readiness fails.
         with connect() as db:
             assert db.execute(

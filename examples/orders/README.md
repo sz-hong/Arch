@@ -35,3 +35,9 @@ cargo run --locked
 SHOP_MODE=render 時使用平台的 PORT、RENDER_EXTERNAL_HOSTNAME 和同區私網資料庫連線。僅接受單一 dpg- 開頭的內部短主機名稱，資料庫連線未使用 TLS。Unix socket 僅供本機測試，仍綁定回環位址。一般本機模式完全不需要 Render 設定。
 
 GET /healthz 會查詢資料庫，成功回傳 200，斷線會回傳 503。Render 只提供 API，透過 HTTPS 反向代理存取，代理須覆寫 X-Shop-Proxy 為 SHOP_PROXY_KEY，POST 的 Origin 為 API 的 HTTPS 來源。服務限單一實例，重新部署後需重新登入。部署前備份資料庫，回復時先核對資料庫版本相容性，再切回經驗證的提交。
+
+## Cloudflare Pages 前端
+
+1. 使用同一專用 Git repo 與已核對的提交，在 [Pages](https://developers.cloudflare.com/pages/functions/routing/) 專案設定根目錄為 repo 根，無框架、建置命令為 true、輸出目錄為 public。functions 位於輸出目錄之外，由 Pages Git 整合建置。請勿把整個 repo 當作公開目錄。
+2. 在對應環境的 [Variables and Secrets](https://developers.cloudflare.com/pages/functions/bindings/#secrets) 設定 SHOP_SITE_HOST 為唯一允許的 Pages 完整主機名稱，SHOP_API_HOST 為 Render 提供的 xxx.onrender.com，兩者均不含協議與路徑。將相同的 SHOP_PROXY_KEY 設為加密 Secret。勿在預覽分支共用正式秘密。登入碼及 DB 連線只存 Render。
+3. 設定後重新部署。確認 HTTPS 首頁和 API 來自同一來源，從顧客 A 下單、顧客 B 查看自己的清單、管理員接單，核對狀態與兩邊的 Git 提交。Render 冷啟動逾時可待健康檢查成功再重試。若部署有問題，回復前後端至相同的已驗證版本並核對資料庫。撤銷存取時同時輪替兩邊的代理金鑰。
