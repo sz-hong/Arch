@@ -1,5 +1,7 @@
 # 單機資料與交易
 
+> [Stage 47 開發前確認版本](../v0.13.0/DEPLOYMENT.md#版本目標)。主庫 v30 加入 ws_deployment.roadmap。舊資料保留 NULL。受管 Git 保存歷次目標，應用程式無更新或刪除權限。
+
 > [Stage 46 公司備份](../v0.13.0/BACKUP.md)。schema 維持 v29。實體快照包含受管 PostgreSQL 中的所有資料庫與專案 Git。還原只允許新的 Arch 目錄。
 
 > [Stage 45 產品驗收](../v0.13.0/ACCEPTANCE.md)。主庫 v29 增加 work_plan 的交付類型與標題、product_check 的部署版本，以及僅供應用程式新增和查詢的 delivery_acceptance。舊結案保留為 legacy。

@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 from zipfile import ZipFile
 from check_storage import check
+from check_deployment import ROADMAP, fill_goals
 from check_collaboration import wait
 from check_release import save, INDEX
 
@@ -70,7 +71,8 @@ def scenario(r, cli, restart):
     room = wait(r, ref, 3)
     assert all(m["view"] == "mock" for m in room["members"])
     r("adopt", "collab.decide", **ref, snapshot=room["snapshot"], outcome="adopt", reason="測試")
-    picked = choice()
+    r("need-roadmap", "cloud.approve", "roadmap_required", **choice())
+    picked = dict(choice(), roadmap=ROADMAP)
     d = r("accept", "cloud.approve", **picked)
     assert d == r("accept", "cloud.approve", **picked) and d["assessment"]["meeting"]["outcome"] == "adopt"
     assert d["targets"]["model"] == "OpenAI API" and d["budget"]["costs"] == req["quotes"][0]
@@ -194,6 +196,8 @@ def studio(r, cli, restart):
             page.screenshot(path=str(Path(folder) / "cloud-plan.png"))
         narrow()
         btn("核對部署決策").click()
+        expect(btn("確認方案並記錄至 Git")).to_be_disabled()
+        fill_goals(panel)
         btn("確認方案並記錄至 Git").click()
         expect(btn("發布中心")).to_be_enabled()
         save(r, p, "", "Studio")
@@ -237,6 +241,7 @@ def studio(r, cli, restart):
             choose(i)
             label("月費上限（USD）").fill("60")
             btn("核對部署決策").click()
+            expect(label("優先開發項目")).to_have_value(ROADMAP["priority"])
             btn("確認方案並記錄至 Git").click()
             expect(btn("發布中心")).to_be_enabled()
             btn("雲端規劃").click()

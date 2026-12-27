@@ -133,3 +133,40 @@
 .monthly [role="alert"] {
   color: #e98a62;
 }
+.cw .versionGoals {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.cw .versionGoals legend {
+  padding: 0 6px;
+  font-weight: 600;
+  color: var(--violet);
+}
+.cw .versionGoals label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  border: 0;
+  padding: 4px 0;
+  color: var(--text);
+}
+.cw .versionGoals input,
+.cw .versionGoals select {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font: inherit;
+  color: var(--text);
+}
+.cw .versionGoals p {
+  margin: 6px 0 0;
+  color: var(--sub);
+  font-size: 12px;
+}

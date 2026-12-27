@@ -142,6 +142,7 @@ pub(super) async fn approve(
         tx,
         root,
         Deployment {
+            roadmap: c.roadmap,
             project_id: r.project_id,
             head: r.head,
             previous: r.previous,

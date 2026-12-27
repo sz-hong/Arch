@@ -109,6 +109,8 @@ const errors: Record<string, string> = {
   release_step: "目前狀態無法進行這項操作，請先確認發布進度。",
   production_confirmation: "請輸入此版本的正式環境確認文字。",
   invalid_deployment: "請為各項服務選擇部署目標，至少啟用一項。",
+  roadmap_required: "開發前請先確認當版優先項目、驗收條件和下一版目標。",
+  invalid_roadmap: "請檢查版本順序、欄位長度、前後空白與敏感資訊。",
   deployment_required: "請先確認部署環境。",
   deployment_stale: "部署設定已更新，請重新整理後確認。",
   deployment_postgres: "此服務需要後端和 PostgreSQL，請先確認部署環境。",
@@ -975,7 +977,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
             雲端規劃
           </button>
         )}
-        {!cloud && !releasing && !building && !settings && status?.deployment.current && (
+        {!cloud && !releasing && !building && !settings && status?.deployment.current?.roadmap && (
           <>
             <button
               disabled={busy || unavailable || !!review || !!old}
@@ -992,7 +994,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
             </button>
           </>
         )}
-        {!cloud && !releasing && !building && !settings && status?.deployment.current && (
+        {!cloud && !releasing && !building && !settings && status?.deployment.current?.roadmap && (
           <button
             className="cwBuild"
             disabled={busy || unavailable || !!review || !!old}
@@ -1050,17 +1052,18 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
               }}
             />
           </Suspense>
-        ) : !status.deployment.current || settings ? (
+        ) : !status.deployment.current?.roadmap || settings ? (
           <Deployment
             key={status.deployment.current?.oid ?? "first"}
             state={status.deployment}
             busy={busy}
             cancel={() => configure(false)}
-            confirm={(targets, budget) =>
+            confirm={(targets, roadmap, budget) =>
               void work(async () => {
                 await call("deployment.confirm", {
                   project_id,
                   targets,
+                  roadmap,
                   ...(budget ? { budget } : {}),
                   head: status.head,
                   previous: status.deployment.current?.oid ?? "",

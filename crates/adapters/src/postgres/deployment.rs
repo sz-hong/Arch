@@ -39,7 +39,10 @@ pub(super) async fn required(
     tx: &Transaction<'_>,
     project: &str,
 ) -> Result<(String, Value), Failure> {
-    let row=tx.query_opt("SELECT oid,targets FROM ws_deployment WHERE project_id=$1 ORDER BY revision DESC LIMIT 1",&[&project]).await?.ok_or(Rejected("deployment_required"))?;
+    let row=tx.query_opt("SELECT oid,targets,roadmap IS NOT NULL FROM ws_deployment WHERE project_id=$1 ORDER BY revision DESC LIMIT 1",&[&project]).await?.ok_or(Rejected("deployment_required"))?;
+    if !row.get::<_, bool>(2) {
+        return Err(Rejected("roadmap_required"));
+    }
     Ok((row.get(0), row.get(1)))
 }
 pub(super) async fn postgres(tx: &Transaction<'_>, project: &str) -> Result<String, Failure> {
@@ -97,10 +100,17 @@ pub(super) async fn confirm(
         SELECT FROM ws_edit w JOIN run r ON r.id=w.run_id WHERE w.project_id=$1 AND r.state IN ('queued','running','cancelling') LIMIT 1",&[p]).await?.is_some(){
         return Err(Rejected("development_active"))
     }
+    // Omitted fields can reuse only a decision pinned by the previous Git OID.
+    let roadmap = match d.roadmap {
+        Some(r) if r.valid(current["roadmap"]["major"].as_u64()) => json!(r),
+        Some(_) => return Err(Rejected("invalid_roadmap")),
+        None if !current["roadmap"].is_null() => current["roadmap"].clone(),
+        None => return Err(Rejected("roadmap_required")),
+    };
     let revision = current["revision"].as_i64().unwrap_or(0) as i32 + 1;
     let repo = workspace::repo(tx, root, p, false).await?;
     let file = serde_json::to_string_pretty(
-        &json!({"project_id":p,"revision":revision,"source_head":source,"targets":d.targets,"budget":budget,"assessment":assessment}),
+        &json!({"project_id":p,"revision":revision,"source_head":source,"roadmap":roadmap,"targets":d.targets,"budget":budget,"assessment":assessment}),
     )
     .unwrap()
         + "\n";
@@ -114,8 +124,8 @@ pub(super) async fn confirm(
             None,
         )
         .await?;
-    tx.execute("INSERT INTO ws_deployment(project_id,revision,oid,branch,source_head,targets,budget,assessment) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",&[p,&revision,&oid,&branch,&source,&d.targets,&budget,&assessment]).await?;
+    tx.execute("INSERT INTO ws_deployment(project_id,revision,oid,branch,source_head,targets,budget,assessment,roadmap) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",&[p,&revision,&oid,&branch,&source,&d.targets,&budget,&assessment,&roadmap]).await?;
     Ok(
-        json!({"project_id":p,"oid":oid,"branch":branch,"revision":revision,"targets":d.targets,"budget":budget,"assessment":assessment}),
+        json!({"project_id":p,"oid":oid,"branch":branch,"revision":revision,"major":roadmap["major"],"targets":d.targets,"budget":budget,"assessment":assessment}),
     )
 }

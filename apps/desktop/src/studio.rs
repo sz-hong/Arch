@@ -57,6 +57,15 @@ fn run_allowed(params: &Value) -> bool {
 
 // Core owns scope, expiry, schema validation and billing. Keep the webview
 // subset explicit, including the only synthetic input allowed for MCP probes.
+fn roadmap(v: &Value) -> bool {
+    v.as_object().is_some_and(|o| o.len() == 4)
+        && v["major"].as_u64().is_some_and(|n| (1..=999).contains(&n))
+        && ["priority", "acceptance", "next_goal"].iter().all(|k| {
+            v[k].as_str().is_some_and(|s| {
+                (1..=512).contains(&s.len()) && s.trim() == s && !s.chars().any(char::is_control)
+            })
+        })
+}
 fn release_budget(p: &Value) -> bool {
     let cents = |v: &Value| v.as_u64().is_some_and(|c| u32::try_from(c).is_ok());
     cents(&p["limit"])
@@ -222,7 +231,10 @@ fn allowed(method: &str, params: &Value) -> bool {
         }
         "cloud.compare" => cloud_request(params),
         "cloud.approve" | "cloud.convene" => {
-            params.as_object().unwrap().len() == 3
+            params.as_object().unwrap().len() == 3 + usize::from(params.get("roadmap").is_some())
+                && params
+                    .get("roadmap")
+                    .is_none_or(|r| method == "cloud.approve" && roadmap(r))
                 && cloud_request(&params["request"])
                 && params["option"].as_u64().is_some_and(|i| i < 4)
                 && params["approval"]
@@ -272,9 +284,11 @@ fn allowed(method: &str, params: &Value) -> bool {
                     .is_some_and(|s| s.len() <= 64)
         }
         "deployment.confirm" => {
-            params
-                .as_object()
-                .is_some_and(|o| o.len() == 4 + usize::from(o.contains_key("budget")))
+            params.as_object().is_some_and(|o| {
+                o.len()
+                    == 4 + usize::from(o.contains_key("budget"))
+                        + usize::from(o.contains_key("roadmap"))
+            }) && params.get("roadmap").is_none_or(roadmap)
                 && params.get("budget").is_none_or(|b| {
                     b.as_object().is_some_and(|o| o.len() == 2) && release_budget(b)
                 })

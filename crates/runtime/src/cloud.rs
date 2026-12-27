@@ -19,6 +19,8 @@ pub struct Request {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Choice {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roadmap: Option<crate::workspace::Roadmap>,
     pub request: Request,
     pub option: u8,
     pub approval: String,

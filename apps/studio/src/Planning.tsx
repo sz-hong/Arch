@@ -143,6 +143,7 @@ const obstacles: Record<string, string> = {
   developing: "工程交付進行中",
   staff: "請確認工程與 QA 由不同的在職員工負責",
   deployment: "請先確認部署設定",
+  roadmap: "請先在開發工作區確認版本目標",
   code: "請先在開發工作區提交程式碼",
   tests: "請重新連結計畫並通過測試",
   environment: "部署設定已更新，請重測",

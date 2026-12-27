@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 import sys
 import tempfile
-from check_deployment import TARGETS
+from check_deployment import TARGETS, ROADMAP
 from check_release import save, COSTS
 from check_storage import check
 
@@ -54,6 +54,7 @@ def setup(r):
         head="",
         previous="",
         targets=TARGETS,
+        roadmap=ROADMAP,
         budget=dict(costs=COSTS, limit=2000),
     )
     head = save(r, p, "", "Infra")

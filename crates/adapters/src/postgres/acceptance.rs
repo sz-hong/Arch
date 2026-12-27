@@ -101,6 +101,8 @@ pub(super) async fn inspect(
         "staff"
     } else if d.is_null() {
         "deployment"
+    } else if d["roadmap"].is_null() {
+        "roadmap"
     } else if head.is_empty() {
         "code"
     } else if checks
