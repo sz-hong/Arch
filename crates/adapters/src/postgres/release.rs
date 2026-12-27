@@ -21,7 +21,23 @@ async fn latest(tx: &Transaction<'_>, p: &str, d: &str) -> Result<Value, Failure
 pub(super) async fn status(tx: &Transaction<'_>, p: &str) -> Result<Value, Failure> {
     let (d, targets) = deployment::required(tx, p).await?;
     let history:Vec<Value>=tx.query("SELECT jsonb_build_object('revision',revision,'phase',state->>'phase','action',state->>'action','source',state#>>'{artifact,request,source}','at',recorded_at,'error',state->>'error') FROM release_log WHERE project_id=$1 AND deployment_oid=$2 ORDER BY revision DESC LIMIT 20",&[&p,&d]).await?.iter().map(|r|r.get(0)).collect();
-    Ok(json!({"deployment":d,"targets":targets,"current":latest(tx,p,&d).await?,"history":history}))
+    let head = workspace::head(tx, p, false).await?;
+    let accepted: Vec<Value> = tx
+        .query(
+            "SELECT jsonb_build_object('plan_id',a.plan_id,'goal',left(w.goal,80),
+        'files',a.evidence#>'{site,files}','approval',a.approval,'revision',a.evidence->'revision')
+        FROM delivery_acceptance a JOIN work_plan w ON w.id=a.plan_id
+        WHERE a.project_id=$1 AND a.deployment_oid=$2 AND a.oid=$3 AND w.deliverable='site'
+        ORDER BY a.accepted_at DESC LIMIT 64",
+            &[&p, &d, &head],
+        )
+        .await?
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    Ok(
+        json!({"deployment":d,"targets":targets,"current":latest(tx,p,&d).await?,"history":history,"accepted":accepted}),
+    )
 }
 
 pub(super) async fn inspect(
@@ -39,6 +55,7 @@ pub(super) async fn inspect(
 }
 
 async fn record(tx: &Transaction<'_>, mut state: Value) -> Result<Value, Failure> {
+    state["plan_id"] = state["artifact"]["request"]["plan_id"].clone();
     let rev:i64=tx.query_one("INSERT INTO release_log(project_id,deployment_oid,state) VALUES($1,$2,$3) RETURNING revision",&[&state["project_id"].as_str(),&state["deployment"].as_str(),&state]).await?.get(0);
     state["revision"] = json!(rev);
     Ok(state)
@@ -120,6 +137,74 @@ fn digest(files: &Files) -> String {
     sha256(&serde_json::to_vec(files).unwrap())
 }
 
+// Local, deterministic HTML smoke test. Do not run any project script.
+pub(super) async fn site_report(
+    tx: &Transaction<'_>,
+    root: &Path,
+    p: &str,
+    head: &str,
+    title: &str,
+) -> Result<Value, Failure> {
+    let repo = workspace::repo(tx, root, p, false).await?;
+    let paths: Vec<_> = repo
+        .files(head)
+        .await?
+        .into_iter()
+        .filter(|path| path.starts_with("public/"))
+        .collect();
+    let mut files = vec![];
+    let mut size = 0;
+    let mut report = json!({"suite":"static-html-v1","passed":false,"files":paths});
+    if !(1..=16).contains(&paths.len()) {
+        return Ok(report);
+    }
+    for path in paths {
+        let text = repo.read(head, &path).await?;
+        size += text.len();
+        if size > 131072 || !resolved(&text) {
+            return Ok(report);
+        }
+        files.push((path, text));
+    }
+    let index = files
+        .iter()
+        .find(|(path, _)| path == "public/index.html")
+        .map_or("", |(_, text)| text);
+    let title_ok = index.contains(&format!("<title>{title}</title>"));
+    let body_ok = index
+        .split_once("<body>")
+        .and_then(|(_, body)| body.split_once("</body>"))
+        .is_some_and(|(body, _)| !body.trim().is_empty());
+    report["title"] = json!(title_ok);
+    report["body"] = json!(body_ok);
+    report["allowed"] = json!(static_site(&files));
+    report["passed"] = json!(title_ok && body_ok && report["allowed"] == true);
+    report["hash"] = json!(digest(&files));
+    Ok(report)
+}
+
+async fn link(tx: &Transaction<'_>, d: &Plan, oid: &str, hash: &str) -> Result<Value, Failure> {
+    let stale = Rejected("delivery_stale");
+    if d.source != d.head || !super::acceptance::staffed(tx, &d.project_id, &d.plan_id).await? {
+        return Err(stale);
+    }
+    let row=tx.query_opt("SELECT jsonb_build_object('plan_id',a.plan_id,'revision',a.evidence->'revision',
+        'approval',a.approval,'at',a.accepted_at) FROM delivery_acceptance a JOIN work_plan p ON p.id=a.plan_id
+        WHERE a.project_id=$1 AND a.plan_id=$2 AND a.oid=$3 AND a.deployment_oid=$4
+        AND p.state='accepted' AND p.deliverable='site' AND a.evidence#>>'{site,hash}'=$5
+        AND a.evidence#>>'{site,passed}'='true'", &[&d.project_id,&d.plan_id,&d.head,&oid,&hash]).await?.ok_or(stale)?;
+    let checks = super::product::linked(tx, &d.plan_id).await?;
+    if checks
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c["current"] != true || c["passed"] != true || c["environment_current"] != true)
+    {
+        return Err(Rejected("delivery_stale"));
+    }
+    Ok(row.get(0))
+}
+
 pub(super) async fn plan(tx: &Transaction<'_>, root: &Path, d: &Plan) -> Result<Value, Failure> {
     let (oid, targets) = deployment::required(tx, &d.project_id).await?;
     let total = validate(d, &targets)?;
@@ -141,7 +226,11 @@ pub(super) async fn plan(tx: &Transaction<'_>, root: &Path, d: &Plan) -> Result<
     if !d.vercel.is_empty() && !site {
         return Err(Rejected("release_static"));
     }
-    let artifact = json!({"request":d,"source_branch":branch,"hash":digest(&files),"total":total,"deployable":site&&(d.provider=="local"||!d.vercel.is_empty())});
+    let mut artifact = json!({"request":d,"source_branch":branch,"hash":digest(&files),"total":total,"deployable":site&&(d.provider=="local"||!d.vercel.is_empty())});
+    if !d.plan_id.is_empty() {
+        artifact["acceptance"] =
+            link(tx, d, &oid, artifact["hash"].as_str().ok_or(INVALID)?).await?;
+    }
     let approval = sha256(&serde_json::to_vec(&(&artifact, &oid, &current["revision"])).unwrap());
     Ok(
         json!({"approval":approval,"artifact":artifact,"deployment":oid,"targets":targets,"files":files,"limit":limit,"over":total>u64::from(limit)}),
@@ -232,6 +321,11 @@ async fn verify(tx: &Transaction<'_>, store: &Store, state: &Value) -> Result<Fi
         bundle::current(tx, &d.project_id, &head).await?;
     } else {
         source(tx, &d, &oid).await?;
+        if !d.plan_id.is_empty()
+            && a["acceptance"] != link(tx, &d, &oid, a["hash"].as_str().ok_or(INVALID)?).await?
+        {
+            return Err(Rejected("delivery_stale"));
+        }
     }
     if state["action"] == "deploy" {
         super::cloud::gate(tx, &d.project_id, &d.head).await?;

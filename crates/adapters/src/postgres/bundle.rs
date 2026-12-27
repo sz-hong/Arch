@@ -679,6 +679,7 @@ impl Store {
         let p = &d.project_id;
         current(&tx, p, &d.head).await?;
         product::check_plan(&tx, p, d.plan.as_ref(), true).await?;
+        let target = super::deployment::required(&tx, p).await?.0;
         let bundle = prepare(&tx, &self.root, &d).await?;
         if preview.is_some() && draft != bundle.frontend() {
             return Err(INVALID);
@@ -708,6 +709,9 @@ impl Store {
             return Err(Rejected("worker_interrupted"));
         }
         current(&tx, p, &d.head).await?;
+        if super::deployment::required(&tx, p).await?.0 != target {
+            return Err(STALE);
+        }
         if let Some((report_id, _)) = preview {
             if !draft {
                 check_preview(&tx, &d, &report_id, &bundle.digest).await?;

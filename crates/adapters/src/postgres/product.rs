@@ -58,7 +58,9 @@ pub(super) async fn status(tx: &Transaction<'_>, project: &str) -> Result<Value,
 
 pub(super) async fn linked(tx: &Transaction<'_>, plan: &str) -> Result<Value, Failure> {
     let items:Vec<Value>=tx.query("SELECT DISTINCT ON (c.recipe)
-        jsonb_build_object('recipe',c.recipe,'oid',c.oid,'report_id',c.id,'passed',c.report->'passed',
+        jsonb_build_object('recipe',c.recipe,'oid',c.oid,'report_id',c.id,'passed',c.report->'passed','suite',c.report->>'suite',
+         'sha256',c.report->>'sha256','deployment',c.deployment_oid,
+         'environment_current',coalesce(c.deployment_oid=(SELECT oid FROM ws_deployment WHERE project_id=c.project_id ORDER BY revision DESC LIMIT 1),false),
          'current',c.reworks=p.reworks AND CASE WHEN c.recipe='project' THEN c.report->>'suite' IN ($3,'node-json-v1','typescript-json-v1','react-vite-v1') ELSE c.report->>'suite'=$2 END
           AND NOT EXISTS(SELECT FROM product_check f WHERE f.project_id=c.project_id AND f.recipe=c.recipe
               AND f.seq>c.seq AND f.report->>'passed'='false') AND c.oid=(
@@ -383,6 +385,7 @@ impl Store {
         if head.is_empty() || workspace::head(&tx, project, true).await? != *head {
             return Err(STALE);
         }
+        let target = super::deployment::required(&tx, project).await?.0;
         let file = workspace::read(&tx, &self.root, project, head, recipe.path()).await?;
         let input =
             json!({"entry":recipe.entry(),"source":file["content"],"inputs":inputs}).to_string();
@@ -397,7 +400,9 @@ impl Store {
         if stop.has_changed().unwrap_or(true) || self.paused() {
             return Err(Rejected("worker_interrupted"));
         }
-        if workspace::head(&tx, project, true).await? != *head {
+        if workspace::head(&tx, project, true).await? != *head
+            || super::deployment::required(&tx, project).await?.0 != target
+        {
             return Err(STALE);
         }
         if let Operation::PreviewProduct(p) = &op {

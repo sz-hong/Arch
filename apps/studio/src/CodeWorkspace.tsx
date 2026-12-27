@@ -101,6 +101,7 @@ const errors: Record<string, string> = {
   cloud_review: "請先在「協作與會議」完成本案的部署會審。",
   invalid_release: "請核對來源、檔案、版本庫名稱及預算，並先處理衝突標記。",
   release_budget: "超過部署預算，請重新評估月費。",
+  delivery_stale: "產品驗收與目前版本不符，請核對驗收檔案、部署環境及工程和 QA 派任。",
   release_stale: "送審內容或狀態已改變，請重新整理並核對。",
   release_isolation: "這個 Vercel 專案已綁定其他專案或環境。",
   release_static: "請選取已整合的 public/index.html 及 public/ 內的靜態文字檔。",

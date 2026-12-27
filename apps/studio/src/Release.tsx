@@ -6,6 +6,7 @@ import { Monthly, blankBudget, dollars, within, type Budget } from "./Deployment
 import "./release.css"
 
 type Plan = Budget & {
+  plan_id?: string
   project_id: string
   head: string
   source: string
@@ -15,6 +16,7 @@ type Plan = Budget & {
   vercel: string
 }
 type Artifact = {
+  acceptance?: { plan_id: string; revision: number; approval: string }
   request: Plan
   source_branch: string
   total: number
@@ -34,6 +36,7 @@ type Preview = {
 }
 type Row = { revision: number; phase: string; action: string; at: string; source: string }
 type State = {
+  accepted: { plan_id: string; goal: string; revision: number; files: string[] }[]
   deployment: string
   current: Row & {
     artifact?: Artifact
@@ -96,6 +99,7 @@ export default function Release({ project_id, status, busy, work, back }: Props)
   const [state, setState] = useState<State>()
   const [editing, edit] = useState(false)
   const [source, pick] = useState(status.head)
+  const [linked, link] = useState("")
   const [files, select] = useState<string[]>([])
   const [provider, choose] = useState("local")
   const [repository, repo] = useState("")
@@ -112,6 +116,7 @@ export default function Release({ project_id, status, busy, work, back }: Props)
   const prod = env.targets.environment === "production"
   const config = editing || s?.phase === "idle"
   const plan: Plan = {
+    ...(linked ? { plan_id: linked } : {}),
     project_id,
     head: status.head,
     source,
@@ -200,6 +205,7 @@ export default function Release({ project_id, status, busy, work, back }: Props)
                     aria-label="Git 來源"
                     value={source}
                     onChange={(e) => {
+                      link("")
                       pick(e.target.value)
                       select([])
                       site("")
@@ -215,12 +221,27 @@ export default function Release({ project_id, status, busy, work, back }: Props)
                       ))}
                   </select>
                 </label>
-                <p>只讀取已提交的檔案。員工提案需先整合才可發布。</p>
+                <label>
+                  產品驗收
+                  <select aria-label="關聯產品驗收" disabled={source !== status.head} value={linked}
+                    onChange={(e) => {
+                      const id = e.target.value
+                      link(id)
+                      select(state.accepted.find(x => x.plan_id === id)?.files ?? [])
+                    }}>
+                    <option value="">獨立送審 · 未關聯計畫</option>
+                    {state.accepted.map(x => (
+                      <option key={x.plan_id} value={x.plan_id}>{x.goal} · v{x.revision} · {short(x.plan_id)}</option>
+                    ))}
+                  </select>
+                </label>
+                <p>{linked ? "已鎖定驗收時的全部網站檔案。" : "只列出此 Git 版本與部署環境已驗收的靜態網站。獨立送審不產生產品驗收紀錄。"}</p>
                 <div className="relPick">
                   {status.files.map((p) => (
                     <label key={p}>
                       <input
                         type="checkbox"
+                        disabled={!!linked}
                         checked={files.includes(p)}
                         onChange={(e) =>
                           select(e.target.checked ? [...files, p] : files.filter((x) => x !== p))
@@ -283,6 +304,8 @@ export default function Release({ project_id, status, busy, work, back }: Props)
                     {demo ? "未連線到雲端。" : a.request.provider + " · " + (a.request.vercel || "僅送審")}
                   </p>
                   <dl>
+                    <dt>驗收</dt>
+                    <dd>{a.acceptance ? "計畫 " + short(a.acceptance.plan_id) + " · v" + a.acceptance.revision + " · " + short(a.acceptance.approval) : "獨立送審 · 未關聯計畫"}</dd>
                     <dt>來源</dt>
                     <dd>
                       {short(a.request.source)} · {a.source_branch}
@@ -435,6 +458,7 @@ export default function Release({ project_id, status, busy, work, back }: Props)
                       </p>
                       {files.length} 個檔案 · 每月 {dollars(preview.artifact.total)} ／{" "}
                       {dollars(preview.limit)}
+                      <p>{preview.artifact.acceptance ? "驗收摘要 " + preview.artifact.acceptance.approval : "獨立送審 · 未關聯計畫"}</p>
                       <p>SHA-256　{preview.artifact.hash}</p>
                     </div>
                     <Contents files={preview.files} />

@@ -8,6 +8,7 @@ use arch_runtime::{
     planning::{Action, Decision, Goal, Reference, workflow},
 };
 use serde_json::{Value, json};
+use std::path::Path;
 use tokio_postgres::{Error, Transaction};
 
 const STALE: Failure = Rejected("plan_stale");
@@ -15,7 +16,13 @@ const STALE: Failure = Rejected("plan_stale");
 pub(super) async fn preview(tx: &Transaction<'_>, goal: &Goal) -> Result<Value, Failure> {
     super::oversight::gm_available(tx).await?;
     let project = &goal.project_id;
-    let (kind, steps) = workflow(&goal.goal).map_err(Rejected)?;
+    let default = workflow(&goal.goal).map_err(Rejected)?;
+    let deliverable = super::acceptance::kind(goal, default.0)?;
+    let (kind, steps) = if deliverable != "report" && default.0 != "product.v1" {
+        workflow("產品").map_err(Rejected)?
+    } else {
+        default
+    };
     tx.query_opt(
         "SELECT id FROM project WHERE id=$1 AND archived_at IS NULL",
         &[project],
@@ -75,6 +82,10 @@ pub(super) async fn preview(tx: &Transaction<'_>, goal: &Goal) -> Result<Value, 
         nodes.push(node);
     }
     let mut result = json!({"project_id":project,"goal":goal.goal,"template":kind,"org_revision":revision,"nodes":nodes});
+    result["deliverable"] = json!(deliverable);
+    if deliverable == "site" {
+        result["site_title"] = json!(goal.site_title);
+    }
     if goal.public_goal {
         result["public_goal"] = json!(true);
     }
@@ -108,8 +119,8 @@ pub(super) async fn create(tx: &Transaction<'_>, goal: Goal, hash: &str) -> Resu
     let project = goal.project_id;
     let plan: String = tx
         .query_one(
-            "INSERT INTO work_plan(project_id,goal,template) VALUES($1,$2,$3) RETURNING id",
-            &[&project, &goal.goal, &preview["template"].as_str().unwrap()],
+            "INSERT INTO work_plan(project_id,goal,template,deliverable,site_title) VALUES($1,$2,$3,$4,$5) RETURNING id",
+            &[&project, &goal.goal, &preview["template"].as_str().unwrap(), &preview["deliverable"].as_str(), &preview["site_title"].as_str()],
         )
         .await?
         .get(0);
@@ -201,7 +212,11 @@ pub(super) async fn list(
     Ok(json!({"items":items,"next_cursor":next}))
 }
 
-pub(super) async fn get(tx: &Transaction<'_>, id: &Reference) -> Result<Value, Failure> {
+pub(super) async fn get(
+    tx: &Transaction<'_>,
+    root: &Path,
+    id: &Reference,
+) -> Result<Value, Failure> {
     let row = tx
         .query_opt(
             "SELECT to_jsonb(p)||jsonb_build_object('team_review',EXISTS(SELECT FROM team_plan t WHERE t.plan_id=p.id)) FROM work_plan p WHERE p.project_id=$1 AND p.id=$2",
@@ -215,6 +230,7 @@ pub(super) async fn get(tx: &Transaction<'_>, id: &Reference) -> Result<Value, F
     }
     plan["developing"] = json!(super::development::active(tx, &id.plan_id).await?);
     plan["checks"] = super::product::linked(tx, &id.plan_id).await?;
+    plan["delivery"] = super::acceptance::inspect(tx, root, &plan).await?;
     let rows=tx.query("SELECT to_jsonb(n)||jsonb_build_object('department',d.name,'name',e.name,'lead',l.name,
          'profile_id',x.profile_id,'disabled',m.disabled_at IS NOT NULL AND NOT EXISTS(SELECT FROM routing_pool z WHERE z.session_id=x.session_id),'model',m.model,
          'routing',coalesce((SELECT mode FROM routing_current z WHERE z.session_id=x.session_id),'fixed'),
@@ -767,6 +783,7 @@ async fn rework(
 
 pub(super) async fn decide(
     tx: &Transaction<'_>,
+    root: &Path,
     d: Decision,
     mismatch: bool,
 ) -> Result<Value, Failure> {
@@ -820,7 +837,7 @@ pub(super) async fn decide(
             reason,
             replace,
         } => rework(tx, project, plan, &node, &reason, replace).await?,
-        Action::Accept {} if row.get::<_, &str>(0) == "review" => {
+        Action::Accept { approval } if row.get::<_, &str>(0) == "review" => {
             if tx
                 .query_opt(
                     "SELECT 1 FROM work_node n LEFT JOIN work_attempt a USING(plan_id,key,attempt)
@@ -843,11 +860,13 @@ pub(super) async fn decide(
             {
                 return Err(Rejected("build_required"));
             }
+            let delivery =
+                super::acceptance::accept(tx, root, project, plan, &checks, &approval).await?;
             let manifest:Value=tx.query_one("SELECT jsonb_object_agg(key,jsonb_build_object('attempt',attempt,'sha256',digest))
                 FROM work_node WHERE plan_id=$1",&[plan]).await?.get(0);
             tx.execute("UPDATE work_plan SET state='accepted' WHERE id=$1", &[plan])
                 .await?;
-            json!({"kind":"accept","manifest":manifest,"checks":checks})
+            json!({"kind":"accept","manifest":manifest,"checks":checks,"delivery":delivery})
         }
         Action::Cancel {} => {
             for run in tx.query("SELECT a.run_id FROM work_node n JOIN work_attempt a USING(plan_id,key,attempt)

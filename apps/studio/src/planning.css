@@ -408,3 +408,36 @@ dialog:has(.planning) .dialogBody > header {
 .teamReceipt small {
   display: block;
 }
+.deliveryFields,
+.planDelivery {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+}
+.deliveryFields {
+  margin: 12px 0;
+}
+.deliveryFields > * {
+  flex: 1 1 210px;
+  min-width: 0;
+  color: var(--text);
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.planDelivery {
+  margin: 0 22px 12px;
+  padding: 10px 12px;
+  background: var(--side);
+  border-radius: 8px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.planDelivery strong {
+  color: var(--violet);
+}
+.planDelivery b {
+  color: var(--text);
+}

@@ -5,6 +5,7 @@ use std::{
     io,
     sync::atomic::{AtomicBool, Ordering},
 };
+mod acceptance;
 mod agent;
 mod backend;
 mod budget;
@@ -129,7 +130,7 @@ impl Store {
             .query("SELECT version FROM schema_migration", &[])
             .await
             .map_err(io::Error::other)?;
-        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=28) {
+        if versions.len() != 1 || !matches!(versions[0].get::<_, i32>(0), 1..=29) {
             return Err(io::Error::other("unsupported Arch schema"));
         }
         let paused = tx
@@ -284,6 +285,9 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("official.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("acceptance.sql"))
             .await
             .map_err(io::Error::other)?;
         // Existing project histories must never be replaced by an empty repository.
@@ -497,7 +501,7 @@ impl Store {
                 Operation::Plans { project_id, cursor } => {
                     planning::list(&tx, &project_id, cursor).await?
                 }
-                Operation::GetPlan(reference) => planning::get(&tx, &reference).await?,
+                Operation::GetPlan(reference) => planning::get(&tx, &self.root, &reference).await?,
                 Operation::QuotePlan {
                     project_id,
                     plan_id,
@@ -810,12 +814,14 @@ impl Store {
                 preview_hash,
             } => planning::create(&tx, request, &preview_hash).await?,
             Operation::DecidePlan(decision) => {
-                if matches!(decision.action, arch_runtime::planning::Action::Accept {})
-                    && self.product_slot.try_lock().is_err()
+                if matches!(
+                    decision.action,
+                    arch_runtime::planning::Action::Accept { .. }
+                ) && self.product_slot.try_lock().is_err()
                 {
                     return Err(Failure::Rejected("busy"));
                 }
-                planning::decide(&tx, decision, self.mismatch).await?
+                planning::decide(&tx, &self.root, decision, self.mismatch).await?
             }
             Operation::Organize(directive) => organization::change(&tx, directive).await?,
             Operation::ConfigureMemory {

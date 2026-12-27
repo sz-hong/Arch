@@ -65,8 +65,13 @@ fn release_budget(p: &Value) -> bool {
             .is_some_and(|a| a.len() == 5 && a.iter().all(cents))
 }
 fn release_plan(p: &Value) -> bool {
-    p.as_object().is_some_and(|m| m.len() == 9)
-        && uuid(&p["project_id"])
+    p.as_object().is_some_and(|m| {
+        if m.contains_key("plan_id") {
+            m.len() == 10 && uuid(&p["plan_id"])
+        } else {
+            m.len() == 9
+        }
+    }) && uuid(&p["project_id"])
         && release_budget(p)
         && ["head", "source"].iter().all(|k| {
             p[k].as_str()
@@ -1343,6 +1348,9 @@ fn plan_allowed(method: &str, p: &Value) -> bool {
         v.as_object().is_some_and(|o| {
             o.iter().all(|(k, val)| {
                 matches!(k.as_str(), "project_id" | "goal")
+                    || (k == "deliverable"
+                        && matches!(val.as_str(), Some("software" | "report" | "site")))
+                    || (k == "site_title" && label(val, 120))
                     || (matches!(k.as_str(), "public_goal" | "team_review") && val.is_boolean())
             })
         }) && uuid(&v["project_id"])
@@ -1364,7 +1372,8 @@ fn plan_allowed(method: &str, p: &Value) -> bool {
         "plan.decide" if reference && count(p, 4) && p["revision"].is_u64() => {
             let a = &p["action"];
             match a["kind"].as_str() {
-                Some("accept" | "cancel") => count(a, 1),
+                Some("accept") => count(a, 1) || (count(a, 2) && hash(&a["approval"])),
+                Some("cancel") => count(a, 1),
                 Some("authorize") => count(a, 3) && node(&a["node"]) && hash(&a["approval"]),
                 Some("verify") => count(a, 2) && node(&a["node"]),
                 Some("rework") => {
