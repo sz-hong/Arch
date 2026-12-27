@@ -16,19 +16,22 @@ async fn main() -> Result<(), Error> {
     }
     let customer = env::var("SHOP_CUSTOMER_KEY").map_err(|_| Error::Invalid)?;
     let manager = env::var("SHOP_MANAGER_KEY").map_err(|_| Error::Invalid)?;
-    if customer == manager
-        || [&customer, &manager]
-            .iter()
-            .any(|v| !(32..=128).contains(&v.len()) || !v.bytes().all(|b| b.is_ascii_graphic()))
-    {
-        return Err(Error::Invalid);
+    let mut access = vec![(customer, User::Customer), (manager, User::Manager)];
+    match env::var("SHOP_GUEST_KEY") {
+        Ok(key) => access.push((key, User::Guest)),
+        Err(env::VarError::NotPresent) => {}
+        Err(_) => return Err(Error::Invalid),
+    }
+    for (i, (key, _)) in access.iter().enumerate() {
+        if !(32..=128).contains(&key.len())
+            || !key.bytes().all(|b| b.is_ascii_graphic())
+            || access[..i].iter().any(|(other, _)| other == key)
+        {
+            return Err(Error::Invalid);
+        }
     }
     api::migrate(&mut db, "standalone").await?;
-    let service = Arc::new(Service::new(
-        catalog,
-        db,
-        vec![(customer, User::Customer), (manager, User::Manager)],
-    ));
+    let service = Arc::new(Service::new(catalog, db, access));
     let port = env::var("SHOP_PORT")
         .unwrap_or_else(|_| "3080".into())
         .parse::<u16>()
