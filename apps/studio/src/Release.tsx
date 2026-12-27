@@ -5,7 +5,13 @@ import type { Status } from "./CodeWorkspace"
 import { Monthly, blankBudget, dollars, within, type Budget } from "./Deployment"
 import "./release.css"
 
+const reviewFields = {
+  title: "工作項目", criteria: "驗收條件", evidence: "測試證據", rollback: "風險與回復",
+  lead: "部門主管 GitHub 帳號", manager: "總經理 GitHub 帳號",
+}
+const emptyReview = { kind: "feat", title: "", criteria: "", evidence: "", rollback: "", lead: "", manager: "" }
 type Plan = Budget & {
+  handoff?: typeof emptyReview
   plan_id?: string
   project_id: string
   head: string
@@ -24,6 +30,7 @@ type Artifact = {
   deployable: boolean
   snapshot: string
   branch: string
+  reviews?: { lead: { review_id: number }; manager: { review_id: number } }
   remote?: { number: number; branch: string; commit: string }
 }
 type Preview = {
@@ -75,6 +82,7 @@ const actions: Record<string, string> = {
   rollback: "回滾",
 }
 const issues: Record<string, string> = {
+  release_reviews: "未能核對主管及總經理的 GitHub 審查順序、帳號與最新提交。",
   release_ci: "此提交尚無成功的 CI 紀錄，請核對遠端檢查結果。",
   release_unmerged: "請確認已合併到 main，並核對來源分支與提交。",
   credential_missing: "尚未綁定此目標的憑證。",
@@ -102,6 +110,7 @@ export default function Release({ project_id, status, busy, work, back }: Props)
   const [linked, link] = useState("")
   const [files, select] = useState<string[]>([])
   const [provider, choose] = useState("local")
+  const [handoff, describe] = useState(emptyReview)
   const [repository, repo] = useState("")
   const [vercel, site] = useState("")
   const [budget, estimate] = useState<Budget>(env.budget ?? blankBudget())
@@ -116,6 +125,7 @@ export default function Release({ project_id, status, busy, work, back }: Props)
   const prod = env.targets.environment === "production"
   const config = editing || s?.phase === "idle"
   const plan: Plan = {
+    ...(source !== status.head && provider === "github" ? { handoff } : {}),
     ...(linked ? { plan_id: linked } : {}),
     project_id,
     head: status.head,
@@ -207,7 +217,9 @@ export default function Release({ project_id, status, busy, work, back }: Props)
                     onChange={(e) => {
                       link("")
                       pick(e.target.value)
-                      select([])
+                      const task = status.tasks.find((t) => t.proposal === e.target.value)
+                      select(task ? [task.path] : [])
+                      describe(emptyReview)
                       site("")
                     }}
                   >
@@ -241,7 +253,7 @@ export default function Release({ project_id, status, busy, work, back }: Props)
                     <label key={p}>
                       <input
                         type="checkbox"
-                        disabled={!!linked}
+                        disabled={!!linked || source !== status.head}
                         checked={files.includes(p)}
                         onChange={(e) =>
                           select(e.target.checked ? [...files, p] : files.filter((x) => x !== p))
@@ -270,6 +282,23 @@ export default function Release({ project_id, status, busy, work, back }: Props)
                         onChange={(e) => repo(e.target.value)}
                       />
                     </label>
+                    {plan.handoff && (
+                      <>
+                        <p>此提案只送出一位員工的一項修改。下列內容會寫入 GitHub PR。請勿填寫秘密或內部資料。</p>
+                        <label>工作類型
+                          <select value={handoff.kind} onChange={(e) => describe({ ...handoff, kind: e.target.value })}>
+                            {["feat", "fix", "refactor", "test", "docs", "perf", "build", "ci", "chore", "revert", "security"].map((k) => <option key={k}>{k}</option>)}
+                          </select>
+                        </label>
+                        {(Object.keys(reviewFields) as (keyof typeof reviewFields)[]).map((key) => (
+                          <label key={key}>{reviewFields[key]}
+                            <input aria-label={reviewFields[key]} value={handoff[key]} maxLength={key === "title" ? 120 : 512}
+                              onChange={(e) => describe({ ...handoff, [key]: e.target.value })} />
+                          </label>
+                        ))}
+                        <p>同一提交須由主管先核准，總經理再核准，並通過 CI。兩位都不能是 PR 作者。</p>
+                      </>
+                    )}
                     {env.targets.frontend === "Vercel" && source === status.head && (
                       <label>
                         Vercel 專案
@@ -322,6 +351,14 @@ export default function Release({ project_id, status, busy, work, back }: Props)
                         <dd>
                           #{a.remote.number} · {a.remote.branch} · {short(a.remote.commit)}
                         </dd>
+                      </>
+                    )}
+                    {a.request.handoff && (
+                      <>
+                        <dt>主管</dt>
+                        <dd>{a.request.handoff.lead} {a.reviews && "#" + a.reviews.lead.review_id}</dd>
+                        <dt>總經理</dt>
+                        <dd>{a.request.handoff.manager} {a.reviews && "#" + a.reviews.manager.review_id}</dd>
                       </>
                     )}
                     {s.deployment_id && (
@@ -459,6 +496,9 @@ export default function Release({ project_id, status, busy, work, back }: Props)
                       {files.length} 個檔案 · 每月 {dollars(preview.artifact.total)} ／{" "}
                       {dollars(preview.limit)}
                       <p>{preview.artifact.acceptance ? "驗收摘要 " + preview.artifact.acceptance.approval : "獨立送審 · 未關聯計畫"}</p>
+                      {plan.handoff && (
+                        <p>[{plan.handoff.kind}] {plan.handoff.title} · {plan.handoff.lead} → {plan.handoff.manager}</p>
+                      )}
                       <p>SHA-256　{preview.artifact.hash}</p>
                     </div>
                     <Contents files={preview.files} />

@@ -1,4 +1,5 @@
 //! Each transition is committed before network dispatch. No remote call holds the Store mutex.
+mod approval;
 mod providers;
 use super::{Failure, Failure::Rejected, Store, bundle, deployment, sha256, workspace};
 use arch_runtime::{
@@ -63,6 +64,13 @@ async fn record(tx: &Transaction<'_>, mut state: Value) -> Result<Value, Failure
 
 fn validate(d: &Plan, targets: &Value) -> Result<u64, Failure> {
     let local = d.provider == "local";
+    let employee = d.source != d.head;
+    if employee && d.files.len() != 1
+        || (employee && d.provider == "github") != d.handoff.is_some()
+        || d.handoff.as_ref().is_some_and(|h| !h.valid())
+    {
+        return Err(INVALID);
+    }
     if !(1..=16).contains(&d.files.len())
         || d.head.is_empty()
         || d.source.is_empty()
@@ -476,6 +484,9 @@ async fn finish(
             s["phase"] = v["phase"].clone();
             if v["ci"].is_string() {
                 s["artifact"]["ci"] = v["ci"].clone()
+            }
+            if v["reviews"].is_object() {
+                s["artifact"]["reviews"] = v["reviews"].clone()
             }
             if v["remote"].is_object() {
                 s["artifact"]["remote"] = v["remote"].clone()

@@ -76,6 +76,17 @@ def scenario(r, cli, restart, home):
     agent = r("stage", "workspace.stage", **task)
     draft = plan(base, source=agent["oid"], files=[PATH])
     assert preview(draft)["artifact"]["source_branch"] == agent["branch"]
+    external = dict(draft, provider="github", repository="demo/orbit")
+    r("missing-roles", "release.plan", "invalid_release", **external)
+    handoff = dict(kind="fix", title="更新輸入提示", criteria="顯示完整提示",
+                   evidence="人工驗證提示內容", rollback="還原提示", lead="Eng-Lead", manager="GM")
+    ready = dict(external, handoff=handoff)
+    assert preview(ready)["artifact"]["request"]["handoff"] == handoff
+    assert preview(ready)["approval"] != preview(dict(ready, handoff=dict(handoff, manager="other")))["approval"]
+    for bad in (dict(manager="eng-lead"), dict(kind="other"), dict(title="title\n## fake"),
+                dict(criteria="@team"),dict(evidence="")):
+        r("bad-role", "release.plan", "invalid_release", **dict(ready, handoff=dict(handoff, **bad)))
+    r("unrelated", "release.plan", "invalid_release", **dict(ready, files=[PATH, INDEX]))
     review = begin("agent", draft)
     approved = act(review, "approve")
     act(approved, "deploy", "release_step")
@@ -197,6 +208,41 @@ def scenario(r, cli, restart, home):
     )
 
 
+def agent_studio(r, cli, restart):
+    from check_gateway import connect_studio
+    from check_studio import run, expect
+
+    p, _, employee = team(r)
+    base = r("base", "workspace.save", project_id=p, head="", path=PATH, content=SOURCE)["oid"]
+    task = dispatch(r, "job", edit(p, employee, base, "登入失敗", SOURCE, "請輸入有效的電子郵件"))
+    wait(r, task)
+    agent = r("stage", "workspace.stage", **task)
+
+    def exercise(page):
+        connect_studio(page, cli)
+        page.set_default_timeout(14000)
+        page.set_viewport_size(dict(width=1440, height=960))
+        page.locator(".bottom").get_by_text("開發工作區", exact=True).click()
+        panel = page.locator(".cw")
+        panel.get_by_role("button",name="發布中心",exact=True).click()
+        panel.get_by_label("Git 來源").select_option(agent["oid"])
+        expect(panel.get_by_label(PATH, exact=True)).to_be_checked()
+        expect(panel.get_by_label(PATH, exact=True)).to_be_disabled()
+        panel.get_by_label("送審位置").select_option("github")
+        panel.get_by_placeholder("owner/repo").fill("demo/orbit")
+        panel.get_by_label("工作類型").select_option("fix")
+        for name,value in [("工作項目","更新輸入提示"),("驗收條件","登入提示完整"),("測試證據","人工核對"),
+                           ("風險與回復","還原提示"),("部門主管 GitHub 帳號","Lead"),("總經理 GitHub 帳號","GM")]:
+            panel.get_by_label(name,exact=True).fill(value)
+        for name,value in [("前端","5"),("後端","7"),("資料庫","6"),("上限","20")]:
+            panel.get_by_label(name+"月費美元",exact=True).fill(value)
+        panel.get_by_role("button",name="預覽送審內容",exact=True).click()
+        expect(panel.get_by_text("[fix] 更新輸入提示 · Lead → GM", exact=True)).to_be_visible()
+        expect(panel.get_by_role("button",name="確認上傳並送審")).to_be_visible()
+
+    run(exercise)
+
+
 def studio(r, cli, restart):
     from check_gateway import connect_studio
     from check_studio import run, expect
@@ -271,3 +317,5 @@ if __name__ == "__main__":
     if "--studio" in sys.argv:
         with tempfile.TemporaryDirectory(prefix="arch41-ui-") as home:
             check(Path(home), studio)
+        with tempfile.TemporaryDirectory(prefix="arch41-agent-") as home:
+            check(Path(home), agent_studio)
