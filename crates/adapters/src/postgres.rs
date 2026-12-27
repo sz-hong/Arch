@@ -82,7 +82,7 @@ async fn connect(cfg: &Config) -> io::Result<Client> {
     Ok(client)
 }
 
-const SCHEMA_VERSION: i32 = 29;
+const SCHEMA_VERSION: i32 = 30;
 
 impl Store {
     pub async fn open(
@@ -290,6 +290,9 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("acceptance.sql"))
+            .await
+            .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("roadmap.sql"))
             .await
             .map_err(io::Error::other)?;
         // Existing project histories must never be replaced by an empty repository.

@@ -7,7 +7,34 @@ pub const MAX_FILES: usize = 128;
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+pub struct Roadmap {
+    pub major: u16,
+    pub priority: String,
+    pub acceptance: String,
+    pub next_goal: String,
+}
+
+impl Roadmap {
+    pub fn valid(&self, previous: Option<u64>) -> bool {
+        let major = u64::from(self.major);
+        (1..=999).contains(&major)
+            && previous.is_none_or(|n| major == n || major == n + 1)
+            && [&self.priority, &self.acceptance, &self.next_goal]
+                .iter()
+                .all(|s| {
+                    (1..=512).contains(&s.len())
+                        && s.trim() == **s
+                        && !s.chars().any(char::is_control)
+                        && !sensitive(s)
+                })
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Deployment {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roadmap: Option<Roadmap>,
     pub project_id: String,
     pub head: String,
     pub previous: String,

@@ -597,3 +597,7 @@ ARCH_OFFICIAL_SHOTS 可指定畫面截圖目錄。另可用 `python3 -B scripts/
 ## Stage 46　公司加密備份
 
 Linux 非 root 帳號需 Python 3.11 以上、age 1.x、Git、與 Core 相同主版本的 PostgreSQL 工具及既有資料庫測試環境。執行 `python3 -B scripts/check_backup.py`。沿用 Gateway 的隔離 D-Bus、gnome-keyring 和 pexpect 測試環境，執行 `python3 -B scripts/check_gateway.py --backup` 會一併驗證還原副本在同一鑰匙圈內的憑證隔離。請預留至少 300 MiB 測試空間。詳見[離線備份](docs/v0.13.0/BACKUP.md)。
+
+## Stage 47　開發前版本確認
+
+執行 `python3 -B scripts/check_deployment.py --studio` 和 `python3 -B scripts/check_cloud.py --studio` 驗證兩種核准流程。使用可信任的舊版 Core 執行 `python3 -B scripts/check_organization_upgrade.py /path/to/stage46/arch-core --stage46` 驗證歷史資料補確認和降版拒絕。

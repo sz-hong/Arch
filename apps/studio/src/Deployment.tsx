@@ -10,6 +10,7 @@ import {
   Check,
   Layers,
 } from "lucide-react"
+import { blankGoals, goalsReady, VersionGoals, type Roadmap } from "./VersionGoals"
 import "./deployment.css"
 
 const fields = [
@@ -87,6 +88,7 @@ export function within(b: Budget) {
 export type DeploymentState = {
   options: Record<string, string[]>
   current: null | {
+    roadmap?: Roadmap | null
     budget?: Budget | null
     oid: string
     branch: string
@@ -103,14 +105,16 @@ export default function Deployment({
   state: DeploymentState
   busy: boolean
   cancel: () => void
-  confirm: (targets: Record<string, string>, budget?: Budget) => void
+  confirm: (targets: Record<string, string>, roadmap: Roadmap, budget?: Budget) => void
 }) {
   const { options, current } = state
+  const [goals, setGoals] = useState(current?.roadmap ?? blankGoals())
   const [targets, set] = useState<Record<string, string>>(current?.targets ?? {})
   const [budget, estimate] = useState<Budget | undefined>(current?.budget ?? undefined)
   const complete = fields.every(([key]) => options[key].includes(targets[key]))
   const used = fields.slice(1).filter(([key]) => targets[key] && targets[key] !== "none")
   const changed =
+    !current?.roadmap || (Object.keys(goals) as (keyof Roadmap)[]).some((k) => goals[k] !== current.roadmap?.[k]) ||
     JSON.stringify(budget) !== JSON.stringify(current?.budget ?? undefined) ||
     fields.some(([key]) => current?.targets[key] !== targets[key])
   return (
@@ -155,6 +159,7 @@ export default function Deployment({
           {current ? "目前環境 v" + current.revision + " · " + current.oid.slice(0, 8) : "首次設定"}
           　·　部署決策將以獨立 Git 分支保存。
         </p>
+        <VersionGoals current={current?.roadmap} value={goals} change={setGoals} />
         <article>
           <h3>
             <Cloud /> {names[targets.environment] ?? "待指定階段"}　·　{used.length} 項服務
@@ -194,15 +199,15 @@ export default function Deployment({
           確認後才可開發。此處只記錄部署規劃，不會連線、建立雲端資源或產生費用。更換環境將停止此專案的預覽。
         </p>
         <div className="depActions">
-          {current && (
+          {current?.roadmap && (
             <button disabled={busy} onClick={cancel}>
               返回工作區
             </button>
           )}
           <button
-            disabled={busy || !complete || !changed || !used.length || (!!budget && !within(budget))}
+            disabled={busy || !goalsReady(goals) || !complete || !changed || !used.length || (!!budget && !within(budget))}
             className="primary"
-            onClick={() => confirm(targets, budget)}
+            onClick={() => confirm(targets, goals, budget)}
           >
             <Check />
             確認並記錄至 Git

@@ -1,4 +1,4 @@
-"""Upgrade a disposable Stage 17 through 44 company and verify old binaries refuse the new schema."""
+"""Upgrade a disposable Stage 17 through 46 company and verify old binaries refuse the new schema."""
 import os
 from pathlib import Path
 import subprocess
@@ -8,7 +8,7 @@ import tempfile
 import check_storage
 
 # With no stage flag the original upgrade fixture targets Stage 17.
-STAGES = {f"--stage{n}": n for n in range(18, 45)}
+STAGES = {f"--stage{n}": n for n in range(18, 47)}
 STAGE = STAGES.get(sys.argv[2], 0) if len(sys.argv) == 3 else 17
 HAS_MEETING = STAGE >= 20
 HAS_WORKSPACE = STAGE >= 21
@@ -40,8 +40,8 @@ def before(request, cli, restart):
         request("room", "collab.open", project_id=pid, kind="meeting", agenda="原有會議",
                 members=[m["session_id"] for m in current["nodes"][:2]], minutes=15)
     if STAGE >= 40:
-        from check_deployment import configure
-        configure(request,pid)
+        from check_deployment import TARGETS
+        request("original-deployment", "deployment.confirm", project_id=pid, head="", previous="", targets=TARGETS)
     if HAS_WORKSPACE:
         request("old-code", "workspace.save", project_id=pid, head="", path="old.py", content="x = 42")
     if HAS_POLICY:
@@ -142,7 +142,10 @@ def verify(request, cli, restart):
         assert status["head"] == ""
     from check_deployment import configure
     if STAGE >= 40:
-        assert status["deployment"]["current"]["targets"]["frontend"] == "Vercel"
+        original = status["deployment"]["current"]
+        assert original["targets"]["frontend"] == "Vercel" and original["roadmap"] is None
+        request("blocked","workspace.save","roadmap_required",project_id=pid,head=status["head"],path="new.py",content="test")
+        configure(request, pid, status["head"], original["oid"])
     else:
         assert status["deployment"]["current"] is None
         request("blocked","workspace.save","deployment_required",project_id=pid,head=status["head"],path="new.py",content="test")
@@ -157,7 +160,7 @@ def verify(request, cli, restart):
 
 if __name__ == "__main__":
     if sys.platform != "linux" or os.getuid() == 0 or not __debug__ or len(sys.argv) not in (2, 3) or not STAGE:
-        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18 through --stage44]")
+        raise SystemExit("Use non-root Linux with assertions and pass a trusted arch-core path [--stage18 through --stage46]")
     with tempfile.TemporaryDirectory(prefix="arch18-up-") as root:
         new = check_storage.CORE
         old = Path(sys.argv[1]).resolve(strict=True)

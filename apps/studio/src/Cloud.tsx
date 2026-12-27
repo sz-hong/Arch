@@ -12,6 +12,7 @@ import { call } from "./client"
 import { dollars, type DeploymentState } from "./Deployment"
 import { downloadPackage, type Manifest } from "./cloudPackage"
 import Infra from "./Infra"
+import { blankGoals, goalsReady, VersionGoals } from "./VersionGoals"
 import "./cloud.css"
 
 const services: Record<string, string> = {
@@ -100,6 +101,7 @@ const blank = () => Array.from({ length: 4 }, () => Array<string>(5).fill(""))
 function Comparison({ state, work, busy, done, project_id, head, previous }: Props & { state: Status }) {
   const old = state.open
   const d = state.deployment
+  const [goals, setGoals] = useState(d?.roadmap ?? blankGoals())
   const [workload, kind] = useState(old?.workload ?? state.workload)
   const [environment, env] = useState(old?.environment ?? d?.targets.environment ?? "staging")
   const [limit, cap] = useState(amount(old?.limit ?? d?.budget?.limit ?? 0))
@@ -161,7 +163,7 @@ function Comparison({ state, work, busy, done, project_id, head, previous }: Pro
   function decide(method: string) {
     void work(async () => {
       if (!valid || !option) return
-      await call(method, { request, option: index, approval: option.approval })
+      await call(method, { request, option: index, approval: option.approval, ...(method === "cloud.approve" && { roadmap: goals }) })
       if (method === "cloud.approve") {
         await done()
         return
@@ -351,13 +353,14 @@ function Comparison({ state, work, busy, done, project_id, head, previous }: Pro
                     ? "每月可用餘額 " + dollars(request.limit - option.total)
                     : "超出預算 " + dollars(option.total - request.limit)}
             </strong>
+            {accepted && <VersionGoals current={d?.roadmap} value={goals} change={setGoals} />}
             <div className="cloudActions">
               {accepted ? (
                 <>
                   <button onClick={() => accept(false)}>取消</button>
                   <button
                     className="primary"
-                    disabled={!valid || busy || !approved}
+                    disabled={!valid || busy || !approved || !goalsReady(goals)}
                     onClick={() => decide("cloud.approve")}
                   >
                     <GitBranch />

@@ -18,6 +18,14 @@ TARGETS = dict(
 )
 
 
+ROADMAP = dict(major=1, priority="訂單管理", acceptance="顧客可下單但不可變更狀態", next_goal="擴充通路")
+
+
+def fill_goals(panel):
+    for label, key in [("優先開發項目", "priority"), ("驗收條件", "acceptance"), ("下一版目標", "next_goal")]:
+        panel.get_by_label(label, exact=True).fill(ROADMAP[key])
+
+
 def configure(r, project, head="", previous="", **updates):
     return r(
         "deploy-" + project[:12] + previous[:8],
@@ -26,6 +34,7 @@ def configure(r, project, head="", previous="", **updates):
         head=head,
         previous=previous,
         targets={**TARGETS, **updates},
+        roadmap=ROADMAP,
     )
 
 
@@ -64,6 +73,12 @@ def scenario(r, cli, restart, home):
             previous="",
             targets=bad,
         )
+    request = dict(project_id=p, head="", previous="", targets=TARGETS)
+    r("absent", "deployment.confirm", "roadmap_required", **request)
+    for index, bad in enumerate([dict(ROADMAP, major=0), dict(ROADMAP, acceptance=" "),
+                                 dict(ROADMAP, next_goal=""), dict(ROADMAP, priority="api_key=example")]):
+        r(f"bad-goals-{index}", "deployment.confirm", "invalid_roadmap", **request, roadmap=bad)
+    assert not status()["deployment"]["current"]
     a = configure(r, p, database="Cloudflare D1")
     assert configure(r, p, database="Cloudflare D1") == a
     assert json.loads(git("show", a["branch"] + ":deployment.json"))["targets"]["database"] == "Cloudflare D1"
@@ -73,6 +88,7 @@ def scenario(r, cli, restart, home):
     for head, prev, err in [("", a["oid"], "workspace_stale"), (h, "", "deployment_stale")]:
         r("old", "deployment.confirm", err, project_id=p, head=head, previous=prev, targets=TARGETS)
     b = configure(r, p, h, a["oid"], mobile="Expo EAS", model="AWS Bedrock")
+    assert json.loads(git("show", a["branch"] + ":deployment.json"))["roadmap"] == ROADMAP
     assert git("rev-parse", b["oid"] + "^") == a["oid"]
     assert b["revision"] == 2
     latest = r("new", "workspace.save", **dict(save, head=h, content="two"))["oid"]
@@ -81,6 +97,14 @@ def scenario(r, cli, restart, home):
     assert snapshot["deployment"]["current"]["oid"] == b["oid"]
     assert snapshot["head"] == latest and snapshot["files"] == ["test.txt"]
     assert [v["deployment_oid"] for v in snapshot["versions"]] == [b["oid"], a["oid"]]
+    req = dict(request, head=latest, previous=b["oid"])
+    r("jump", "deployment.confirm", "invalid_roadmap", **req, roadmap=dict(ROADMAP, major=3))
+    goals = dict(ROADMAP, major=2, priority=ROADMAP["next_goal"], next_goal="跨市場驗證")
+    second = r("second", "deployment.confirm", **req, roadmap=goals)
+    assert second["major"] == 2 and status()["deployment"]["current"]["roadmap"] == goals
+    r("rewind", "deployment.confirm", "invalid_roadmap", **dict(req, previous=second["oid"]), roadmap=ROADMAP)
+    r("reuse", "deployment.confirm", **dict(req, previous=second["oid"]))
+    assert status()["deployment"]["current"]["roadmap"] == goals
     print(
         "Mandatory Git, project isolation, environment gate, immutable deployment history and upgrade guards OK"
     )
@@ -116,6 +140,8 @@ def studio(r, cli, restart):
         choose("資料庫", "Render Postgres")
         expect(confirm).to_be_disabled()
         choose("模型服務", "AWS Bedrock")
+        expect(confirm).to_be_disabled()
+        fill_goals(panel)
         expect(confirm).to_be_enabled()
         if folder := os.getenv("ARCH_BACKEND_SHOTS"):
             page.screenshot(path=str(Path(folder) / "deployment.png"))
@@ -126,6 +152,11 @@ def studio(r, cli, restart):
         expect(button("建置與預覽")).to_be_enabled()
         button("部署環境 · v1").click()
         expect(confirm).to_be_disabled()
+        choose("當前版本", "2")
+        expect(panel.get_by_label("優先開發項目", exact=True)).to_have_value(ROADMAP["next_goal"])
+        expect(panel.get_by_label("驗收條件", exact=True)).to_have_value("")
+        expect(confirm).to_be_disabled()
+        choose("當前版本", "1")
         choose("前端", "Vercel")
         confirm.click()
         expect(button("部署環境 · v2")).to_be_visible()

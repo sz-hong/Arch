@@ -560,7 +560,7 @@ impl Store {
         let tx = client.transaction().await?;
         let Some(b)=tx.query_opt("SELECT b.id,b.project_id,b.plan_id,b.head,b.revision,p.reworks,v.id IS NOT NULL
             FROM dev_batch b JOIN work_plan p ON p.id=b.plan_id JOIN operations_current o ON o.project_id=b.project_id
-            LEFT JOIN dev_valid v ON v.id=b.id WHERE b.state='running' AND NOT o.suspended AND EXISTS(SELECT FROM ws_deployment WHERE project_id=b.project_id)
+            LEFT JOIN dev_valid v ON v.id=b.id WHERE b.state='running' AND NOT o.suspended AND EXISTS(SELECT FROM ws_deployment WHERE project_id=b.project_id AND roadmap IS NOT NULL)
             AND NOT EXISTS(SELECT FROM dev_job j JOIN run r ON r.id=j.run_id WHERE j.batch_id=b.id
                 AND r.state IN ('queued','running','cancelling'))
             ORDER BY b.seq LIMIT 1",&[]).await? else{return Ok(false)};

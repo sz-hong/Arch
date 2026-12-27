@@ -1,5 +1,7 @@
 # Arch Protocol v1 草案
 
+> [Stage 47 開發前確認版本](../v0.13.0/DEPLOYMENT.md#版本目標)。deployment.confirm 和 cloud.approve 首次需帶 roadmap，含 major 正整數、priority、acceptance、next_goal 三個非空單行字串，各限 512 UTF-8 bytes。不得跳版、倒退或帶入常見密鑰。省略時只沿用 previous 指向的目前紀錄。缺決策回 roadmap_required，內容不符回 invalid_roadmap。
+
 > [Stage 46 公司備份](../v0.13.0/BACKUP.md)。profile.get 新增 vault_scope，供原生綁定工具比對 Core 與 CLI 的鑰匙圈範圍。備份由離線工具操作，不經模型或 IPC。
 
 > [Stage 45 產品驗收](../v0.13.0/ACCEPTANCE.md)。plan.preview 與 plan.create.request 新增 deliverable、site_title。plan.get 回傳 delivery，accept 可帶 approval，網站必填。release.plan 可關聯 plan_id。

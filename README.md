@@ -8,6 +8,8 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 [v1.0 發布清單](docs/V1.md)依原定功能與驗收證據追蹤。目前仍在系統整合階段。
 
+**Stage 47　[開發前確認版本](docs/v0.13.0/DEPLOYMENT.md#版本目標)** 手動及雲端方案都須由 Owner 確認優先項目、驗收條件與下一版目標，並記入專案 Git。既有專案需補齊決策才能繼續開發。
+
 **Stage 46　[公司加密備份](docs/v0.13.0/BACKUP.md)** 可在 Linux 手動預覽、匯出、驗證及還原整個受管叢集與專案 Git。已實測同機異目錄還原、暫停與鑰匙圈隔離。跨主機交接待驗。
 
 **Stage 45　[產品驗收](docs/v0.13.0/ACCEPTANCE.md)** 串起計畫、測試、Git 與部署設定。[驗收紀錄](docs/v0.13.0/images/acceptance.png)可追查靜態網站發布，區分本機演練及獨立送審。
@@ -38,7 +40,7 @@ Arch 是一套讓 AI 團隊共同探索市場、研發技術、開發與推廣�
 
 [Stage 34 跨部門交付審查](docs/v0.13.0/DELIVERY.md)讓 Owner 在新計畫啟用主管與 QA 的本機規則。總經理彙整[數值分歧](docs/v0.13.0/images/conflict.png)與補件，並記錄[上游版本及分享範圍](docs/v0.13.0/images/handoff.png)。啟用後仍由 Owner 裁決風險、核准付費補件與最終驗收。
 
-**升級前先停妥 Core，[備份整個 Arch 資料目錄](docs/v0.1.0/PORTABILITY.md)，包含 postgres、database.key、managed-v1 與 studio。** 本版將 schema v1 至 v28 升至 v29，回退須還原升級前的備份。
+**升級前先停妥 Core，[備份整個 Arch 資料目錄](docs/v0.1.0/PORTABILITY.md)，包含 postgres、database.key、managed-v1 與 studio。** 本版將 schema v1 至 v29 升至 v30，回退須還原升級前的備份。
 
 ## v0.12.0 開發進度
 
