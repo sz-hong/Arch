@@ -1,7 +1,5 @@
 # Arch Protocol v1 草案
 
-> [GitHub 員工提案](../v0.13.0/RELEASE.md#github-員工提案)。release.plan 與 release.open.request 的 GitHub 員工提案需要 handoff。
-
 > [Stage 47 開發前確認版本](../v0.13.0/DEPLOYMENT.md#版本目標)。deployment.confirm 和 cloud.approve 首次需帶 roadmap，含 major 正整數、priority、acceptance、next_goal 三個非空單行字串，各限 512 UTF-8 bytes。不得跳版、倒退或帶入常見密鑰。省略時只沿用 previous 指向的目前紀錄。缺決策回 roadmap_required，內容不符回 invalid_roadmap。
 
 > [Stage 46 公司備份](../v0.13.0/BACKUP.md)。profile.get 新增 vault_scope，供原生綁定工具比對 Core 與 CLI 的鑰匙圈範圍。備份由離線工具操作，不經模型或 IPC。
@@ -13,6 +11,8 @@
 > [Stage 43 雲端基礎設施](../v0.13.0/INFRA.md)。新增 infra.status、infra.preview、infra.apply。外部操作回傳未決收據，最終狀態由 infra.status 查詢。
 
 > [Stage 42 雲端規劃](../v0.13.0/CLOUD.md)。新增 cloud.status、compare、convene、approve、record、export。部署報價與填報使用整數美分。
+
+> [GitHub 員工提案](../v0.13.0/RELEASE.md#github-員工提案)。release.plan 與 release.open.request 的 GitHub 員工提案需要 handoff。
 
 > [Stage 41 發布中心](../v0.13.0/RELEASE.md)。新增 release.status、plan、open、inspect、act。deployment.confirm 可附各服務預算。非同步遠端操作請以 status 查詢最終結果。
 
