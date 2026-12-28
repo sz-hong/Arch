@@ -36,7 +36,7 @@ def unix(tmp, root):
             tar.extractall(tmp, filter="data")
     src = tmp / "git-2.56.1"
     run("make", "-s", "-j3", "git", "NO_RUST=YesPlease", "NO_GETTEXT=YesPlease", "NO_OPENSSL=YesPlease",
-        "NO_CURL=YesPlease", "NO_TCLTK=YesPlease", "NO_EXPAT=YesPlease", "NO_ICONV=YesPlease",
+        "NO_CURL=YesPlease", "NO_TCLTK=YesPlease", "NO_EXPAT=YesPlease",
         "CFLAGS=-Os -g0", cwd=src)
     (root / "git/bin").mkdir(parents=True)
     shutil.copy2(src / "git", root / "git/bin")
