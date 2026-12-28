@@ -615,3 +615,7 @@ Linux 非 root 帳號需 Python 3.11 以上、age 1.x、Git、與 Core 相同主
 ## Stage 47　開發前版本確認
 
 執行 `python3 -B scripts/check_deployment.py --studio` 和 `python3 -B scripts/check_cloud.py --studio` 驗證兩種核准流程。使用可信任的舊版 Core 執行 `python3 -B scripts/check_organization_upgrade.py /path/to/stage46/arch-core --stage46` 驗證歷史資料補確認和降版拒絕。
+
+## Linux 整合試用包
+
+使用乾淨且已提交的工作樹以及 Python 3.11 以上。先執行 `pnpm desktop build --debug --no-bundle`，再執行 `python3 -B scripts/package_linux.py ../Arch-Linux.tar.gz`。打包工具只收錄預先建置的 Core、內嵌 Studio 的桌面程式、啟動器、合成菜單、說明與檔案摘要。須確認二進位檔來自同一提交。請依[試用說明](scripts/linux/README.md)解壓並執行自測。僅供本機驗證，正式發布另依 v1.0 清單。

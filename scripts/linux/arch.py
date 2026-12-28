@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Launcher for the unpacked Linux trial. No Python packages required."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parent
+CORE = ROOT / "arch-core"
+
+
+def check_environment():
+    if sys.platform != "linux" or os.getuid() == 0:
+        raise SystemExit("請以一般使用者在 Linux 執行。")
+    if not os.access("/usr/bin/git", os.X_OK):
+        raise SystemExit("找不到 /usr/bin/git，請先安裝 Git。")
+    pg = Path(os.environ.get("ARCH_PG_BIN", "/usr/lib/postgresql/16/bin"))
+    if not pg.is_absolute() or not all(os.access(pg / tool, os.X_OK) for tool in ("initdb", "pg_ctl", "postgres")):
+        raise SystemExit("請將 ARCH_PG_BIN 指向 PostgreSQL 16 的 bin 絕對路徑。")
+    version = subprocess.check_output([pg / "postgres", "--version"], text=True)
+    if not version.startswith("postgres (PostgreSQL) 16."):
+        raise SystemExit("此測試包需使用 PostgreSQL 16。")
+    os.environ["ARCH_PG_BIN"] = str(pg)
+
+
+def smoke(home):
+    env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / "data"))
+    env.pop("XDG_RUNTIME_DIR", None)
+
+    def cli(mode, payload=None):
+        return subprocess.run([CORE, mode], env=env, input=payload, text=True,
+                              capture_output=True, timeout=15)
+
+    def request(method, **params):
+        key = str(time.monotonic_ns())
+        result = cli("--request", json.dumps(dict(v=1, id=key, method=method, params=params)))
+        result.check_returncode()
+        reply = json.loads(result.stdout)
+        if reply.get("id") != key or "result" not in reply:
+            raise RuntimeError(method + " " + reply.get("error", {}).get("code", "invalid_reply"))
+        return reply["result"]
+
+    child = subprocess.Popen([CORE, "--serve"], env=env, stdin=subprocess.DEVNULL)
+    connected = False
+    try:
+        for _ in range(300):
+            if child.poll() is not None:
+                raise RuntimeError("Core 啟動失敗")
+            if cli("--connect").returncode == 0:
+                connected = True
+                break
+            time.sleep(0.1)
+        if not connected:
+            raise TimeoutError("Core 啟動逾時")
+        project = request("project.create", name="Arch Trial")["project_id"]
+        request("deployment.confirm", project_id=project, head="", previous="",
+                targets=dict(environment="staging", frontend="Cloudflare Pages", mobile="none",
+                             backend="Render Web Service", database="Render Postgres", model="none"),
+                roadmap=dict(major=1, priority="訂單管理", acceptance="下單與權限隔離", next_goal="擴充通路"))
+        request("session.create", project_id=project)
+        request("system.resume", reason="合成環境自測")
+        request("limits.set", period=request("system.status")["period"], max_active=1, limit_usd_micro=100000)
+        goal = dict(project_id=project, goal="建立訂單管理系統", deliverable="orders")
+        draft = request("plan.preview", **goal)
+        plan = request("plan.create", request=goal, preview_hash=draft["preview_hash"])
+        ref = dict(project_id=project, plan_id=plan["plan_id"])
+        for _ in range(200):
+            team = request("plan.get", **ref)
+            if team["state"] == "review":
+                break
+            time.sleep(0.1)
+        if team["state"] != "review" or len(team["nodes"]) != 5 or any(
+                node["state"] != "verified" for node in team["nodes"]):
+            raise RuntimeError("五個團隊節點尚未全部完成")
+        head = request("workspace.save", project_id=project, head="", path="shop.json",
+                       content=(ROOT / "shop.json").read_text(encoding="utf-8"))["oid"]
+        report = request("orders.check", **ref, revision=team["revision"], head=head)
+        proof = request("plan.get", **ref)["delivery"]
+        if (report["passed"] is not True or len(report["tests"]) != 9 or not proof.get("approval")
+                or proof["head"] != head or proof["checks"][0]["report_id"] != report["report_id"]):
+            raise RuntimeError("訂單驗收證據不完整")
+        print("Core、Git、PostgreSQL、五個 Mock 節點及九項訂單測試通過。")
+        print("僅限本機合成資料，未代替 Owner 驗收或執行雲端部署。")
+    finally:
+        if connected and child.poll() is None:
+            cli("--stop").check_returncode()
+        child.wait(timeout=25)
+        if child.returncode:
+            raise RuntimeError("Core 結束異常")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Arch Linux 整合測試版")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--self-test", action="store_true", help="在暫存目錄建立獨立測試公司")
+    mode.add_argument("--studio", action="store_true", help="開啟桌面版，將使用本帳號的 Arch 資料")
+    mode.add_argument("--stop", action="store_true", help="停止本帳號的 Core")
+    args = parser.parse_args()
+    if args.stop:
+        os.execv(CORE, [str(CORE), "--stop"])
+    check_environment()
+    if args.self_test:
+        with tempfile.TemporaryDirectory(prefix="arch-") as folder:
+            smoke(Path(folder))
+    else:
+        if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+            raise SystemExit("Studio 需要 Linux 桌面環境。可在終端執行 --self-test。")
+        binary = ROOT / "arch-desktop"
+        os.execv(binary, [str(binary)])
+
+
+if __name__ == "__main__":
+    main()
