@@ -3,7 +3,7 @@ on:
   pull_request:
     paths: [.github/workflows/installers.yml, 'scripts/installers/**']
   push:
-    branches: [work]
+    branches: [main]
     paths: [apps/desktop/src/updates.rs, .github/workflows/installers.yml, 'scripts/installers/**']
   workflow_dispatch:
 
@@ -60,7 +60,7 @@ jobs:
 
   publish:
     needs: installers
-    if: github.repository == 'sz-hong/Arch' && github.ref == 'refs/heads/work' && github.event_name != 'pull_request'
+    if: github.repository == 'sz-hong/Arch' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency: arch-alpha-3
@@ -92,10 +92,10 @@ jobs:
             exit 0
           fi
           if [[ ! -f ../apps/desktop/src/updates.rs ]]; then
-            echo "Waiting for Studio update support on work."
+            echo "Waiting for Studio update support on main."
             exit 0
           fi
-          test "$(gh api "repos/$GH_REPO/compare/$GITHUB_SHA...work" --jq .merge_base_commit.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GH_REPO/compare/$GITHUB_SHA...main" --jq .merge_base_commit.sha)" = "$GITHUB_SHA"
           assets=()
           for file in Arch-Windows-x86_64-Setup.exe Arch-Windows-x86_64.msi Arch-macOS-arm64.dmg Arch-macOS-x86_64.dmg Arch-Linux-x86_64.AppImage arch-studio_0.1.0~alpha3_amd64.deb; do
             test -s "$file"
