@@ -132,11 +132,38 @@ async fn execute(api: &impl Transport, s: &Value, files: &Files) -> Reply<Value>
     let gitlab = request["provider"] == "gitlab";
     let project = &request["vercel"];
     let production = s["environment"] == "production";
+    let employee =
+        !gitlab && request["provider"] == "github" && request["head"] != request["source"];
+    let handoff = &request["handoff"];
+    if employee && (!handoff.is_object() || files.len() != 1) {
+        return Err("release_reviews");
+    }
     match s["action"].as_str() {
         Some("open") => {
             let id = identifier(&a["id"])?;
             let branch = format!("arch/{id}");
-            let title = format!("Arch snapshot {id}");
+            let (title, body) = if employee {
+                let meta: arch_runtime::release::Handoff =
+                    serde_json::from_value(handoff.clone()).map_err(|_| BAD)?;
+                if !meta.valid() {
+                    return Err(BAD);
+                }
+                let title = format!("[{}] {}", meta.kind, meta.title);
+                let body = format!(
+                    "## 工作項目\n\n{} · Git {}\n\n## 變更範圍\n\n{}\n\n## 驗收條件\n\n{}\n\n## 測試證據\n\n{}\n\n## 風險與回復\n\n{}\n\n## 審查紀錄\n\n部門主管 {} 先審查，總經理 {} 再驗收。以此提交的 GitHub 核准紀錄為準。",
+                    meta.title,
+                    oid(&request["source"])?,
+                    files[0].0,
+                    meta.criteria,
+                    meta.evidence,
+                    meta.rollback,
+                    meta.lead,
+                    meta.manager
+                );
+                (title, body)
+            } else {
+                (format!("Arch snapshot {id}"), String::new())
+            };
             let (commit, number) = if gitlab {
                 let actions=files.iter().map(|(p,t)|json!({"action":"create","file_path":format!("{branch}/{p}"),"content":t})).collect::<Vec<_>>();
                 let result=api.call("/repository/commits",Some(json!({"branch":branch,"start_branch":"main","commit_message":title,"actions":actions}))).await?;
@@ -174,7 +201,7 @@ async fn execute(api: &impl Transport, s: &Value, files: &Files) -> Reply<Value>
                 let pr = api
                     .call(
                         "/pulls",
-                        Some(json!({"title":title,"head":branch,"base":"main"})),
+                        Some(json!({"title":title,"head":branch,"base":"main","body":body})),
                     )
                     .await?;
                 (sha.to_owned(), pr["number"].as_u64().ok_or(BAD)?)
@@ -200,7 +227,7 @@ async fn execute(api: &impl Transport, s: &Value, files: &Files) -> Reply<Value>
             if !ok {
                 return Err("release_unmerged");
             }
-            if !project.as_str().unwrap_or_default().is_empty() {
+            if employee || !project.as_str().unwrap_or_default().is_empty() {
                 let sha = oid(&remote["commit"])?;
                 let passed = if gitlab {
                     let jobs = api
@@ -229,6 +256,13 @@ async fn execute(api: &impl Transport, s: &Value, files: &Files) -> Reply<Value>
                 };
                 if !passed {
                     return Err("release_ci");
+                }
+                if employee {
+                    let history = api
+                        .call(&format!("/pulls/{n}/reviews?per_page=100"), None)
+                        .await?;
+                    let reviews = super::approval::verify(request, &result, &history, sha)?;
+                    return Ok(json!({"phase":"approved","ci":sha,"reviews":reviews}));
                 }
                 return Ok(json!({"phase":"approved","ci":sha}));
             }
@@ -363,6 +397,56 @@ mod tests {
             s["artifact"]["remote"]["commit"] = json!("b".repeat(40));
             assert_eq!(execute(&api, &s, &files).await, Err("release_unmerged"));
         }
+    }
+
+    #[tokio::test]
+    async fn employee_github_pr_checks_ci_and_reviews_without_deployment() {
+        let (api, mut s, files) = data("github");
+        let sha = "a".repeat(40);
+        s["artifact"]["request"] = json!({"provider":"github","repository":"org/app","head":"b".repeat(40),
+            "source":"c".repeat(40),"vercel":"","handoff":{"kind":"fix","title":"Correct hint",
+            "criteria":"Hint displayed","evidence":"Validated manually","rollback":"Revert",
+            "lead":"Lead","manager":"GM"}});
+        api.replies.replace(vec![
+            json!({"object":{"sha":sha}}),
+            json!({"tree":{"sha":sha}}),
+            json!({"sha":sha}),
+            json!({"sha":sha}),
+            json!({}),
+            json!({"number":7}),
+        ]);
+        let opened = execute(&api, &s, &files).await.unwrap();
+        let post = api.calls.borrow().last().unwrap().1.clone().unwrap();
+        assert_eq!(post["title"], "[fix] Correct hint");
+        assert!(post["body"].as_str().unwrap().contains("## 審查紀錄"));
+        s["artifact"]["remote"] = opened["remote"].clone();
+        s["action"] = json!("approve");
+        let merged = json!({"merged":true,"head":{"sha":sha,"ref":"arch/abc","repo":{"full_name":"org/app"}},
+            "base":{"ref":"main"},"merged_at":"2026-01-01T01:00:00Z","user":{"login":"author"}});
+        let ci = json!({"total_count":1,"check_runs":[{"head_sha":sha,"status":"completed","conclusion":"success"}]});
+        let reviews = json!([
+            {"id":8,"user":{"login":"Lead"},"submitted_at":"2026-01-01T00:01:00Z","commit_id":sha,"state":"APPROVED"},
+            {"id":9,"user":{"login":"GM"},"submitted_at":"2026-01-01T00:02:00Z","commit_id":sha,"state":"APPROVED"}
+        ]);
+        api.replies.replace(vec![
+            merged.clone(),
+            json!({}),
+            merged.clone(),
+            ci.clone(),
+            json!([]),
+            merged,
+            ci,
+            reviews,
+        ]);
+        assert_eq!(execute(&api, &s, &files).await, Err("release_ci"));
+        assert_eq!(execute(&api, &s, &files).await, Err("release_reviews"));
+        let approved = execute(&api, &s, &files).await.unwrap();
+        assert_eq!(approved["reviews"]["manager"]["review_id"], 9);
+        assert_eq!(approved["ci"], sha);
+        assert_eq!(
+            api.calls.borrow().last().unwrap().0,
+            "/pulls/7/reviews?per_page=100"
+        );
     }
 
     #[tokio::test]

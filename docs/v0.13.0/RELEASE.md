@@ -67,3 +67,15 @@ arch-core --forget-release-key PROJECT_UUID staging github owner/repo
 遠端寫入先提交收據與待辦，回傳 pending。使用 release.status 讀取完成結果，重送原請求 ID 只會取得原收據。監察可查 build.release_opened、build.release_action、build.release_finished。資料庫記錄目標、檔名、摘要、估算與動作，檔案內容在 Git。升級主庫至 v25 前，請停止 Core 並共同[備份整個 Arch 資料目錄](../v0.1.0/PORTABILITY.md)。鑰匙圈需另外管理。
 
 目前驗證包含本機演練、模擬供應商協議及缺少憑證的失敗路徑。實際雲端帳戶、費率、真實 CI、公開流量切換與災難復原仍須在獨立測試環境驗收。跨部門會議與自動比價尚未接入發布流程。
+
+## GitHub 員工提案
+
+在「發布中心」選擇尚未整合且基底仍符合目前 HEAD 的員工分支。每份員工提案限本次修改的一個檔案。選 GitHub 時，填寫工作類型、標題、驗收條件、測試證據、風險與回復、主管及總經理各自使用的 GitHub 帳號。帳號由 Owner 指定，不包含 @，請核對身分。兩位都不能是 PR 作者。這些資料會公開給目標版本庫的讀者，請勿輸入秘密、個資或內部討論。
+
+release.plan 和 release.open.request 在 GitHub 員工提案使用 handoff 物件，欄位為 kind、title、criteria、evidence、rollback、lead、manager，全部參與預覽摘要。類型沿用 repo PR 範本。標題限 120 UTF-8 bytes，其他說明各限 512 bytes，使用不含提及、圖片或標題標記的單行文字。修改任一值後必須重新預覽。
+
+1. 核准上傳後，Core 建立指定快照的獨立 PR，附上來源版本與六段送審說明。測試證據文字由送審人填寫。審查者應核對原始測試結果。
+2. 主管在 GitHub 核准該提交，總經理再核准。同一提交退回後須重走兩層審查。變更來源後重新建立快照。GitHub 上的合併及分支保護仍由版本庫管理，Core 不會代為合併。
+3. 合併至 main 後在 Arch 核對，必須有同一提交完整且成功的 Check Runs。即使沒有 Vercel 專案也要檢查。Core 比對來源庫、分支、提交、兩位審查者與提交審查的時間，記錄兩筆 review ID。時間精度不足以判斷先後、已撤回的核准或審查頁達 100 筆，皆不予認定。
+
+此檢查限 GitHub 員工快照。GitLab、Owner 發布快照、本機整合及工程批次各有獨立流程，目前尚未全面強制遠端雙重審查。既有缺少 handoff 的 GitHub 員工提案需重建。供應商測試使用合成回應，未代替實際組織權限與分支保護驗收。

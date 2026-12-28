@@ -75,7 +75,21 @@ fn release_budget(p: &Value) -> bool {
 }
 fn release_plan(p: &Value) -> bool {
     p.as_object().is_some_and(|m| {
-        if m.contains_key("plan_id") {
+        if let Some(handoff) = m.get("handoff") {
+            m.len() == 10
+                && p["provider"] == "github"
+                && p["source"] != p["head"]
+                && handoff.as_object().is_some_and(|o| o.len() == 7)
+                && [
+                    "kind", "title", "criteria", "evidence", "rollback", "lead", "manager",
+                ]
+                .iter()
+                .all(|k| {
+                    handoff[*k]
+                        .as_str()
+                        .is_some_and(|s| (1..=512).contains(&s.len()))
+                })
+        } else if m.contains_key("plan_id") {
             m.len() == 10 && uuid(&p["plan_id"])
         } else {
             m.len() == 9
@@ -1691,6 +1705,12 @@ fn release_approval_is_bounded() {
         "release.open",
         &json!({"request":plan,"approval":"0".repeat(64)})
     ));
+    let mut employee = plan.clone();
+    employee["source"] = json!("b".repeat(40));
+    employee["handoff"] = json!({"kind":"fix","title":"Hint","criteria":"Valid","evidence":"Test","rollback":"Revert","lead":"Lead","manager":"GM"});
+    assert!(allowed("release.plan", &employee));
+    employee["handoff"]["token"] = json!("forbidden");
+    assert!(!allowed("release.plan", &employee));
     plan["token"] = json!("forbidden");
     assert!(!allowed("release.plan", &plan));
     let mut op = json!({"project_id":p,"revision":1,"action":"deploy","confirmation":""});
