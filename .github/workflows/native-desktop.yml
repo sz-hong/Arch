@@ -15,13 +15,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, macos-15, macos-15-intel]
+        os: [windows-2025, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
       PYTHONUTF8: '1'
       CARGO_PROFILE_RELEASE_DEBUG: '0'
     steps:
+      - name: Check Apple Silicon runner
+        if: matrix.os == 'macos-latest'
+        run: test "$(uname -m)" = arm64
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
