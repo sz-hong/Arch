@@ -1,3 +1,4 @@
+import { Updates } from "./Updates"
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import {
@@ -822,6 +823,7 @@ function App() {
           {modal === "settings" && (
             <>
               <p>{demo ? "示範資料僅保留在目前分頁。" : "本機 Core " + version + " · 最後同步 " + sync}</p>
+              {!demo && <Updates />}
               <div className="setting">
                 <strong>公司任務派送</strong>
                 <span>{enabled ? (control?.max_active ? "已啟用" : "僅排隊") : "已暫停"}</span>

@@ -90,6 +90,8 @@ version = "0.1.0"
 dependencies = [
  "arch-ipc",
  "arch-protocol",
+ "reqwest",
+ "semver",
  "serde_json",
  "tauri",
  "tauri-build",

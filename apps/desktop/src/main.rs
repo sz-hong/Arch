@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod studio;
+mod updates;
 use std::{
     io,
     process::{Command, Stdio},
@@ -75,6 +76,7 @@ fn main() {
         .manage(studio::Streams::default())
         .invoke_handler(tauri::generate_handler![
             core_hello,
+            updates::check_updates,
             studio::studio_call,
             studio::studio_watch,
             studio::studio_detach
