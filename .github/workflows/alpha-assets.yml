@@ -1,0 +1,43 @@
+name: Attach verified Arch alpha 1 binaries
+on:
+  push:
+    branches: [work]
+    paths: [.github/workflows/alpha-assets.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency: arch-alpha-1-assets
+
+jobs:
+  attach:
+    if: github.repository == 'sz-hong/Arch' && github.ref == 'refs/heads/work'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify immutable distribution
+        shell: bash
+        run: |
+          base=https://raw.githubusercontent.com/sz-hong/Arch/dd3a18634a32c7e52e192667f8b71294758868cc
+          for file in SHA256SUMS Arch-Linux-x86_64.run Arch-Linux-x86_64.tar.gz START.md; do
+            curl --fail --silent --show-error --retry 3 "$base/$file" -o "$file"
+          done
+          echo "a66ce310b2f0c76be3f1ec7c38c7c8a4f2617a04aec822f140ccec1e9d0cbad3  SHA256SUMS" | sha256sum -c -
+          sha256sum --strict -c SHA256SUMS
+      - name: Attach missing files and verify remote digests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: sz-hong/Arch
+        run: |
+          tag=v0.1.0-alpha.1
+          release="repos/$GH_REPO/releases/tags/$tag"
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = e101dc404b5f90c5961a68eb5c3de5731b5836cd
+          test "$(gh api "$release" --jq '[.id,.prerelease,.draft] | @tsv')" = $'500649441\ttrue\tfalse'
+          for file in Arch-Linux-x86_64.run Arch-Linux-x86_64.tar.gz START.md SHA256SUMS; do
+            query=".assets[] | select(.name == \"$file\")"
+            if [[ -z "$(gh api "$release" --jq "$query | .id")" ]]; then
+              gh release upload "$tag" "$file"
+            fi
+            test "$(gh api "$release" --jq "$query | .digest")" = "sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+          done
