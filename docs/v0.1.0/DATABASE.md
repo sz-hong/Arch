@@ -1,5 +1,7 @@
 # 單機資料與交易
 
+> [訂單管理驗收](../v0.13.0/ACCEPTANCE.md#訂單管理的本機驗收)。主庫 v31 增加 orders 計畫及報告類型，建立不可登入、只有暫存表權限的 arch_order_test 角色。舊計畫保留原類型。
+
 > [Stage 47 開發前確認版本](../v0.13.0/DEPLOYMENT.md#版本目標)。主庫 v30 加入 ws_deployment.roadmap。舊資料保留 NULL。受管 Git 保存歷次目標，應用程式無更新或刪除權限。
 
 > [Stage 46 公司備份](../v0.13.0/BACKUP.md)。schema 維持 v29。實體快照包含受管 PostgreSQL 中的所有資料庫與專案 Git。還原只允許新的 Arch 目錄。

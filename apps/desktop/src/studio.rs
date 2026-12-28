@@ -329,6 +329,7 @@ fn allowed(method: &str, params: &Value) -> bool {
         | "backend.stop"
         | "backend.token"
         | "backend.call"
+        | "orders.check"
         | "orders.start"
         | "orders.status"
         | "orders.stop"
@@ -895,6 +896,7 @@ fn workspace_allowed(method: &str, p: &Value) -> bool {
                 && (count(4)
                     || (count(5) && p["body"].is_object() && p["body"].to_string().len() <= 8192))
         }
+        "orders.check" => count(4) && head && uuid(&p["plan_id"]) && p["revision"].is_u64(),
         "orders.start" => count(2) && head,
         "orders.status" => count(1),
         "orders.stop" => count(2) && uuid(&p["session_id"]),
@@ -1363,7 +1365,10 @@ fn plan_allowed(method: &str, p: &Value) -> bool {
             o.iter().all(|(k, val)| {
                 matches!(k.as_str(), "project_id" | "goal")
                     || (k == "deliverable"
-                        && matches!(val.as_str(), Some("software" | "report" | "site")))
+                        && matches!(
+                            val.as_str(),
+                            Some("software" | "report" | "site" | "orders")
+                        ))
                     || (k == "site_title" && label(val, 120))
                     || (matches!(k.as_str(), "public_goal" | "team_review") && val.is_boolean())
             })

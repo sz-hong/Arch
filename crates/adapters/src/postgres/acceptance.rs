@@ -13,6 +13,7 @@ pub(super) fn kind(goal: &Goal, workflow: &str) -> Result<&'static str, Failure>
     let kind = match goal.deliverable.as_str() {
         "" if workflow == "product.v1" => "software",
         "" | "report" => "report",
+        "orders" => "orders",
         "software" => "software",
         "site" => "site",
         _ => return Err(INVALID),
@@ -31,6 +32,9 @@ pub(super) fn kind(goal: &Goal, workflow: &str) -> Result<&'static str, Failure>
 }
 
 fn required(goal: &str, kind: &str) -> Vec<&'static str> {
+    if kind == "orders" {
+        return vec!["orders"];
+    }
     if kind == "site" {
         return vec!["static-html-v1"];
     }
@@ -40,6 +44,12 @@ fn required(goal: &str, kind: &str) -> Vec<&'static str> {
     } else {
         recipes.into_iter().map(Recipe::entry).collect()
     }
+}
+
+pub(super) fn order_targets(t: &Value) -> bool {
+    t["frontend"] == "Cloudflare Pages"
+        && t["backend"] == "Render Web Service"
+        && t["database"] == "Render Postgres"
 }
 
 pub(super) async fn staffed(
@@ -62,7 +72,7 @@ pub(super) async fn inspect(
     plan: &Value,
 ) -> Result<Value, Failure> {
     let kind = plan["deliverable"].as_str().ok_or(INVALID)?;
-    if !matches!(kind, "software" | "site") {
+    if !matches!(kind, "software" | "site" | "orders") {
         return Ok(Value::Null);
     }
     let p = plan["project_id"].as_str().ok_or(INVALID)?;
@@ -103,6 +113,8 @@ pub(super) async fn inspect(
         "deployment"
     } else if d["roadmap"].is_null() {
         "roadmap"
+    } else if kind == "orders" && !order_targets(&d["targets"]) {
+        "order_targets"
     } else if head.is_empty() {
         "code"
     } else if checks
@@ -173,7 +185,9 @@ pub(super) async fn accept(
         .as_str()
         .ok_or(Rejected("build_required"))?;
     // A linked build increments plan.revision. A site can change independently.
-    if (plan["deliverable"] == "site" || !approval.is_empty()) && approval != key {
+    if (matches!(plan["deliverable"].as_str(), Some("site" | "orders")) || !approval.is_empty())
+        && approval != key
+    {
         return Err(STALE);
     }
     tx.execute(
