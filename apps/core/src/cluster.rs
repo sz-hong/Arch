@@ -13,6 +13,11 @@ pub struct Cluster {
 
 fn command(bin: &Path, name: &str) -> Command {
     let mut cmd = Command::new(bin.join(format!("{name}{}", env::consts::EXE_SUFFIX)));
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
     cmd.stdin(Stdio::null()).stdout(Stdio::null());
     for (k, _) in env::vars_os() {
         if k.to_string_lossy().starts_with("PG") {
@@ -41,6 +46,37 @@ pub fn configure_vault() -> io::Result<()> {
     arch_adapters::vault::configure(&marker)
 }
 
+fn postgres_bin() -> io::Result<PathBuf> {
+    if let Some(path) = env::var_os("ARCH_PG_BIN") {
+        let bin = PathBuf::from(path);
+        return bin
+            .is_absolute()
+            .then_some(bin)
+            .ok_or(io::ErrorKind::InvalidInput.into());
+    }
+    #[cfg(windows)]
+    let candidates = [r"C:\Program Files\PostgreSQL\16\bin"];
+    #[cfg(target_os = "macos")]
+    let candidates = [
+        "/opt/homebrew/opt/postgresql@16/bin",
+        "/usr/local/opt/postgresql@16/bin",
+        "/Library/PostgreSQL/16/bin",
+    ];
+    #[cfg(not(any(windows, target_os = "macos")))]
+    return Ok(PathBuf::new());
+    #[cfg(any(windows, target_os = "macos"))]
+    candidates
+        .into_iter()
+        .map(PathBuf::from)
+        .find(|dir| {
+            ["postgres", "pg_ctl", "initdb"].iter().all(|name| {
+                dir.join(format!("{name}{}", env::consts::EXE_SUFFIX))
+                    .is_file()
+            })
+        })
+        .ok_or(io::ErrorKind::NotFound.into())
+}
+
 impl Cluster {
     pub fn write_inventory(&self, mut data: serde_json::Value) -> io::Result<()> {
         data["core"] = serde_json::json!(env!("CARGO_PKG_VERSION"));
@@ -51,12 +87,7 @@ impl Cluster {
     }
 
     pub async fn open(socket: &Path) -> io::Result<(Self, arch_adapters::Store)> {
-        let bin = env::var_os("ARCH_PG_BIN")
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        if !bin.as_os_str().is_empty() && !bin.is_absolute() {
-            return Err(io::ErrorKind::InvalidInput.into());
-        }
+        let bin = postgres_bin()?;
         let base = dirs::data_local_dir().ok_or(io::ErrorKind::NotFound)?;
         fs::create_dir_all(&base)?;
         let root = base.join("Arch");

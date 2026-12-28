@@ -38,8 +38,23 @@ pub(super) struct Repo {
 }
 
 impl Repo {
+    pub(super) fn executable() -> Option<&'static Path> {
+        // Never search a project directory or the inherited PATH.
+        #[cfg(windows)]
+        let candidates = [r"C:\Program Files\Git\cmd\git.exe"];
+        #[cfg(target_os = "macos")]
+        let candidates = [
+            "/opt/homebrew/bin/git",
+            "/usr/local/bin/git",
+            "/usr/bin/git",
+        ];
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let candidates = ["/usr/bin/git"];
+        candidates.into_iter().map(Path::new).find(|p| p.is_file())
+    }
+
     pub async fn open(root: &Path, name: &str, new: bool) -> Result<Self, Failure> {
-        if !cfg!(target_os = "linux") || !Path::new("/usr/bin/git").is_file() {
+        if Self::executable().is_none() {
             return Err(Rejected("git_unavailable"));
         }
         if !uuid(name) {
@@ -80,11 +95,21 @@ impl Repo {
         index: Option<&Path>,
         merge: bool,
     ) -> Result<(String, bool), Failure> {
-        let mut cmd = Command::new("/usr/bin/git");
-        cmd.env_clear()
-            .current_dir(&self.dir)
+        let mut cmd = Command::new(Self::executable().ok_or(Rejected("git_unavailable"))?);
+        cmd.env_clear();
+        #[cfg(windows)]
+        {
+            cmd.creation_flags(0x08000000);
+            for key in ["SystemRoot", "WINDIR", "TEMP", "TMP"] {
+                if let Some(value) = std::env::var_os(key) {
+                    cmd.env(key, value);
+                }
+            }
+        }
+        #[cfg(unix)]
+        cmd.env("PATH", "/usr/bin:/bin");
+        cmd.current_dir(&self.dir)
             .kill_on_drop(true)
-            .env("PATH", "/usr/bin:/bin")
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_ATTR_NOSYSTEM", "1")
@@ -98,6 +123,8 @@ impl Repo {
                 "core.fsmonitor=false",
                 "-c",
                 "core.attributesFile=/dev/null",
+                "-c",
+                "core.autocrlf=false",
                 "-c",
                 "gc.auto=0",
                 "-c",

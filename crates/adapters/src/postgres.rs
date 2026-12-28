@@ -299,7 +299,7 @@ impl Store {
             .await
             .map_err(io::Error::other)?;
         // Existing project histories must never be replaced by an empty repository.
-        if cfg!(target_os = "linux") {
+        if git::Repo::executable().is_some() {
             for row in tx.query("SELECT id FROM project WHERE NOT EXISTS (SELECT FROM ws_repo WHERE project_id=project.id)",&[]).await.map_err(io::Error::other)?{
                 workspace::repo(&tx,&root,row.get(0),true).await.map_err(|_|io::Error::other("project Git initialization failed"))?;
             }

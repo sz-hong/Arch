@@ -1028,7 +1028,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
         </p>
       )}
       {status?.available === false ? (
-        <p>本版需要 Linux 與 /usr/bin/git。</p>
+        <p>找不到 Git。Windows 請使用 Git for Windows 預設安裝位置，macOS 請安裝 Command Line Tools 或 Homebrew Git，Linux 請安裝 /usr/bin/git。</p>
       ) : (
         status &&
         (cloud ? (
