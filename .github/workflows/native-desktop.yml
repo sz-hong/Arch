@@ -54,3 +54,53 @@ jobs:
           name: desktop-${{ matrix.os }}
           path: target/native/*
           if-no-files-found: error
+
+  publish-alpha-2:
+    if: github.repository == 'sz-hong/Arch' && github.event_name == 'push' && github.ref == 'refs/heads/work'
+    needs: desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: arch-native-alpha-2
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: packages
+      - name: Verify builds against this commit
+        shell: bash
+        working-directory: packages
+        run: |
+          for platform in Windows-x86_64 macOS-arm64 macOS-x86_64; do
+            base="Arch-$platform"
+            test "$(sha256sum "$base.zip")" = "$(tr -d '\r' < "$base.zip.sha256")"
+            test "$(unzip -p "$base.zip" "$base/BUILD.txt" | tr -d '\r')" = "$GITHUB_SHA"
+            unzip -tq "$base.zip"
+            unzip -p "$base.zip" "$base/START.md" | tr -d '\r' > "$base.md"
+          done
+          cmp Arch-macOS-arm64.md Arch-Windows-x86_64.md
+          cmp Arch-macOS-arm64.md Arch-macOS-x86_64.md
+      - name: Publish once without replacing an existing release
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: sz-hong/Arch
+        shell: bash
+        run: |
+          tag=v0.1.0-alpha.2
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "Existing alpha.2 left untouched."
+            exit 0
+          fi
+          test "$(gh api "repos/$GH_REPO/compare/$GITHUB_SHA...work" --jq .merge_base_commit.sha)" = "$GITHUB_SHA"
+          assets=()
+          for platform in Windows-x86_64 macOS-arm64 macOS-x86_64; do
+            assets+=("Arch-$platform.zip" "Arch-$platform.zip.sha256")
+          done
+          echo >> Arch-macOS-arm64.md
+          echo '[Linux x86_64 請使用 alpha.1](https://github.com/sz-hong/Arch/releases/tag/v0.1.0-alpha.1)' >> Arch-macOS-arm64.md
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Arch Studio $tag · Windows & macOS" --notes-file Arch-macOS-arm64.md "${assets[@]}"
