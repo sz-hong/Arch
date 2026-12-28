@@ -205,6 +205,10 @@ impl Service {
             sessions: Mutex::default(),
         }
     }
+    pub async fn health(&self) -> Result<(), Error> {
+        self.db.lock().await.query_one("SELECT 1", &[]).await?;
+        Ok(())
+    }
     pub async fn ticket(&self, user: User) -> Result<String, Error> {
         let mut map = self.tickets.lock().await;
         let now = Instant::now();

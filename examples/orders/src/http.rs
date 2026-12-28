@@ -13,7 +13,12 @@ pub struct Request {
     pub token: String,
     pub body: String,
 }
-async fn receive(socket: &mut TcpStream, address: &str, route: &str) -> Option<Request> {
+async fn receive(
+    socket: &mut TcpStream,
+    address: &str,
+    route: &str,
+    proxy: Option<&str>,
+) -> Option<Request> {
     let mut data = [0; 16384];
     let mut used = 0;
     let (end, len, method, resource, token) = loop {
@@ -53,13 +58,27 @@ async fn receive(socket: &mut TcpStream, address: &str, route: &str) -> Option<R
             .unwrap_or("0")
             .parse::<usize>()
             .ok()?;
+        let scheme = if let Some(secret) = proxy {
+            if (method, resource) != ("GET", "healthz")
+                && (!resource.starts_with("api/") || fields.get("x-shop-proxy") != Some(&secret))
+            {
+                return None;
+            }
+            "https"
+        } else {
+            if resource == "healthz" {
+                return None;
+            }
+            "http"
+        };
         if fields.get("host") != Some(&address)
             || fields.contains_key("transfer-encoding")
             || fields.contains_key("expect")
             || !matches!((method, len), ("GET", 0) | ("POST", 1..=8192))
             || (method == "POST"
                 && (fields.get("content-type") != Some(&"application/json")
-                    || fields.get("origin").copied() != Some(format!("http://{address}").as_str())))
+                    || fields.get("origin").copied()
+                        != Some(format!("{scheme}://{address}").as_str())))
         {
             return None;
         }
@@ -88,10 +107,21 @@ async fn receive(socket: &mut TcpStream, address: &str, route: &str) -> Option<R
     })
 }
 pub async fn read(socket: &mut TcpStream, address: &str, route: &str) -> Option<Request> {
-    timeout(Duration::from_secs(2), receive(socket, address, route))
-        .await
-        .ok()
-        .flatten()
+    read_with_proxy(socket, address, route, None).await
+}
+pub async fn read_with_proxy(
+    socket: &mut TcpStream,
+    address: &str,
+    route: &str,
+    proxy: Option<&str>,
+) -> Option<Request> {
+    timeout(
+        Duration::from_secs(2),
+        receive(socket, address, route, proxy),
+    )
+    .await
+    .ok()
+    .flatten()
 }
 
 pub struct Reply(&'static str, &'static str, String);
@@ -116,6 +146,10 @@ impl Reply {
 }
 pub async fn respond(service: &Service, r: Request) -> Reply {
     match (r.method.as_str(), r.resource.as_str()) {
+        ("GET", "healthz") => match service.health().await {
+            Ok(()) => Reply::json(serde_json::json!({"ready": true})),
+            Err(e) => Reply::error(e),
+        },
         ("GET", "") => Reply(
             "200 OK",
             "text/html",
