@@ -4,7 +4,7 @@ on:
     paths: [.github/workflows/installers.yml, 'scripts/installers/**']
   push:
     branches: [work]
-    paths: [.github/workflows/installers.yml, 'scripts/installers/**']
+    paths: [apps/desktop/src/updates.rs, .github/workflows/installers.yml, 'scripts/installers/**']
   workflow_dispatch:
 
 permissions:
@@ -19,6 +19,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
+      ARCH_RELEASE_VERSION: 0.1.0-alpha.3
       PYTHONUTF8: '1'
       CARGO_PROFILE_RELEASE_DEBUG: '0'
     steps:
@@ -56,3 +57,50 @@ jobs:
             target/installers/*.msi
             target/installers/*.dmg
             target/installers/*.sha256
+
+  publish:
+    needs: installers
+    if: github.repository == 'sz-hong/Arch' && github.ref == 'refs/heads/work' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency: arch-alpha-3
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            docs
+            apps/desktop/src
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          merge-multiple: true
+          path: downloads
+      - name: Publish only a complete set of matching installers
+        shell: bash
+        working-directory: downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: sz-hong/Arch
+        run: |
+          tag=v0.1.0-alpha.3
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Keeping existing release."
+            exit 0
+          fi
+          if [[ ! -f ../apps/desktop/src/updates.rs ]]; then
+            echo "Waiting for Studio update support on work."
+            exit 0
+          fi
+          test "$(gh api "repos/$GH_REPO/compare/$GITHUB_SHA...work" --jq .merge_base_commit.sha)" = "$GITHUB_SHA"
+          assets=()
+          for file in Arch-Windows-x86_64-Setup.exe Arch-Windows-x86_64.msi Arch-macOS-arm64.dmg Arch-macOS-x86_64.dmg Arch-Linux-x86_64.AppImage arch-studio_0.1.0~alpha3_amd64.deb; do
+            test -s "$file"
+            test "$(sha256sum "$file")" = "$(cat "$file.sha256")"
+            assets+=("$file" "$file.sha256")
+          done
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Arch Studio $tag · Desktop installers" --notes-file ../docs/INSTALL.md "${assets[@]}"
