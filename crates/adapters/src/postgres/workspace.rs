@@ -108,7 +108,7 @@ pub(super) async fn status(
         .map(|r| format!("studio/{}", r.get::<_, &str>(0)));
     Ok(
         json!({"deployment":super::deployment::state(tx,project).await?,"stacks":arch_runtime::bundle::stacks(&files),"products":super::product::status(tx,project).await?,"head":current,"branch":branch,"directory":directory,"files":files,"versions":versions,"tasks":tasks,
-        "available":cfg!(target_os="linux")&&Path::new("/usr/bin/git").is_file()}),
+        "available":Repo::executable().is_some()}),
     )
 }
 
