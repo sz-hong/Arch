@@ -310,7 +310,14 @@ def check_export(page, path):
                 SHOP_PORT="0",
                 SHOP_CUSTOMER_KEY=secrets.token_hex(24),
                 SHOP_MANAGER_KEY=secrets.token_hex(24),
+                SHOP_GUEST_KEY=secrets.token_hex(24),
             )
+            for key in ("SHOP_CUSTOMER_KEY", "SHOP_MANAGER_KEY"):
+                invalid = subprocess.run(
+                    [target / "debug/mori-orders"], cwd=dest, env=dict(env, SHOP_GUEST_KEY=env[key]),
+                    capture_output=True, timeout=8,
+                )
+                assert invalid.returncode != 0 and b"Invalid" in invalid.stderr
             child = subprocess.Popen(
                 [target / "debug/mori-orders"], cwd=dest, env=env, stdout=subprocess.PIPE, text=True
             )
@@ -328,7 +335,26 @@ def check_export(page, path):
                     assert db.execute("SELECT count(*) FROM shop_order").fetchone() == (1,)
                     assert db.execute("SELECT version FROM shop_schema").fetchone() == (2,)
                     assert db.execute("SELECT state FROM shop_history").fetchone() == ("pending",)
-                print("Independent ZIP build, real PostgreSQL, customer sign-in and checkout OK")
+                service = dict(url=url)
+
+                def signin(role):
+                    return api(service, "login", body={"code": env["SHOP_" + role + "_KEY"]})["token"]
+
+                buyer, guest, admin = [signin(role) for role in ("CUSTOMER", "GUEST", "MANAGER")]
+                assert not api(service, "orders", guest)["orders"]
+                cart = {"nonce": "arch-two-customers", "cart": {"latte": 1}}
+                first = api(service, "orders", buyer, cart)
+                second = api(service, "orders", guest, cart)
+                assert first["id"] != second["id"] and second == api(service, "orders", guest, cart)
+                assert [v["id"] for v in api(service, "orders", guest)["orders"]] == [second["id"]]
+                assert all(v["buyer"] == "customer" for v in api(service, "orders", buyer)["orders"])
+                assert len(api(service, "orders", admin)["orders"]) == 3
+                move = dict(id=second["id"], revision=1, state="preparing")
+                for token in (buyer, guest):
+                    api(service, "status", token, move, 403)
+                api(service, "status", admin, move)
+                assert api(service, "orders", guest)["orders"][0]["state"] == "preparing"
+                print("ZIP, PostgreSQL, isolated buyers, retries and manager authorization OK")
             finally:
                 site.close()
                 child.terminate()
