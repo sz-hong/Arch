@@ -619,3 +619,13 @@ Linux 非 root 帳號需 Python 3.11 以上、age 1.x、Git、與 Core 相同主
 ## Linux 整合試用包
 
 使用乾淨且已提交的工作樹以及 Python 3.11 以上。先執行 `pnpm desktop build --debug --no-bundle`，再執行 `python3 -B scripts/package_linux.py ../Arch-Linux.tar.gz`。打包工具只收錄預先建置的 Core、內嵌 Studio 的桌面程式、啟動器、合成菜單、說明與檔案摘要。須確認二進位檔來自同一提交。請依[試用說明](scripts/linux/README.md)解壓並執行自測。僅供本機驗證，正式發布另依 v1.0 清單。
+
+如需同時產生供 GitHub 預發行使用的單檔版，可在相同建置後執行以下操作。兩個輸出路徑都須尚未使用。
+
+```sh
+python3 -B scripts/package_linux.py ../Arch-Linux-x86_64.tar.gz --launcher ../Arch-Linux-x86_64.run
+../Arch-Linux-x86_64.run --self-test
+(cd .. && sha256sum Arch-Linux-x86_64.run Arch-Linux-x86_64.tar.gz)
+```
+
+單檔版需要 GNU coreutils 與 tar。首次執行會驗證內含壓縮包並解壓到使用者家目錄的 `.local/opt/Arch-<封裝雜湊>`，每次啟動均檢查清單及檔案。無參數預設開啟 Studio，另支援 `--self-test`、`--studio` 與 `--stop`。發布時應另提供整個單檔的 SHA-256，供使用者執行前核對。內建校驗無法驗證發布者身分。
