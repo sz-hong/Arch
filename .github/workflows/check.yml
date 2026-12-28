@@ -1,5 +1,14 @@
 name: Check
-on: [push, pull_request, workflow_dispatch]
+# Feature branches run the matrix once on their PR, including stacked PRs.
+on:
+  push:
+    branches: [work]
+    tags: ['**']
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
