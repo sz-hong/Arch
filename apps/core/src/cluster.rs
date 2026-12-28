@@ -47,6 +47,17 @@ pub fn configure_vault() -> io::Result<()> {
 }
 
 fn postgres_bin() -> io::Result<PathBuf> {
+    if let Some(root) = arch_adapters::bundled_runtime() {
+        let bin = root.join("postgres/bin");
+        let version = command(&bin, "postgres")
+            .arg("--version")
+            .stdout(Stdio::piped())
+            .output()?;
+        if !version.status.success() || !version.stdout.starts_with(b"postgres (PostgreSQL) 16.") {
+            return Err(io::Error::other("expected bundled PostgreSQL 16"));
+        }
+        return Ok(bin);
+    }
     if let Some(path) = env::var_os("ARCH_PG_BIN") {
         let bin = PathBuf::from(path);
         return bin
