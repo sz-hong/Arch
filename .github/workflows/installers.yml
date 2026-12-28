@@ -3,7 +3,7 @@ on:
   pull_request:
     paths: [.github/workflows/installers.yml, 'scripts/installers/**']
   push:
-    branches: [work]
+    branches: [main]
     paths: [.github/workflows/installers.yml, 'scripts/installers/**']
   workflow_dispatch:
 
