@@ -2,6 +2,10 @@
 
 [回到 Arch](../README.md) · [發行檔](https://github.com/sz-hong/Arch/releases) · [文件索引](README.md)
 
+## v0.1.0-alpha.2
+
+[Windows 與 macOS 預發行版](https://github.com/sz-hong/Arch/releases/tag/v0.1.0-alpha.2)提供 Windows x64、Apple Silicon 及 Intel Mac 的 ZIP 和校驗檔。內含 Studio 和 Core，Git 與 PostgreSQL 16 需另外安裝。詳見[安裝位置及停止服務的方法](NATIVE.md)。Linux 使用者可使用 alpha.1。
+
 ## v0.1.0-alpha.1
 
 [Linux x86_64 預發行版](https://github.com/sz-hong/Arch/releases/tag/v0.1.0-alpha.1)來自提交 `e101dc4`。提供 Arch Core、內嵌桌面介面、單檔啟動器、手動解壓包和校驗檔。已通過本機 Git、PostgreSQL、五個模擬節點與九項訂單測試。尚未驗收實際雲端交付。

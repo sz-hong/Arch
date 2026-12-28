@@ -3,7 +3,7 @@
   <h1>Arch</h1>
   <p><strong>在一個桌面工作區裡，帶領 AI 團隊把產品需求做成可驗收的成果。</strong></p>
   <p>
-    <a href="https://github.com/sz-hong/Arch/releases/tag/v0.1.0-alpha.1">v0.1.0-alpha.1 · 預發行版</a> ·
+    <a href="https://github.com/sz-hong/Arch/releases">下載 · v0.1.0 Alpha</a> ·
     <a href="docs/README.md">技術文件</a> ·
     <a href="docs/CHANGELOG.md">版本紀錄</a> ·
     <a href="CONTRIBUTING.md">參與開發</a>
@@ -30,8 +30,18 @@ Arch 是以公司分工為核心的多 Agent 系統。你以 **Owner** 的身分
 | 平台 | 目前可用版本 |
 | --- | --- |
 | Linux x86_64 | [單檔啟動器及手動解壓包](https://github.com/sz-hong/Arch/releases/tag/v0.1.0-alpha.1) |
-| Windows x64 | [原生建置與測試進度](https://github.com/sz-hong/Arch/pull/25) |
-| macOS Apple 晶片、Intel | [原生建置與測試進度](https://github.com/sz-hong/Arch/pull/25) |
+| Windows 11 x64 | [Windows ZIP](https://github.com/sz-hong/Arch/releases/download/v0.1.0-alpha.2/Arch-Windows-x86_64.zip) |
+| macOS Apple 晶片 | [Apple Silicon ZIP](https://github.com/sz-hong/Arch/releases/download/v0.1.0-alpha.2/Arch-macOS-arm64.zip) |
+| macOS Intel | [Intel ZIP](https://github.com/sz-hong/Arch/releases/download/v0.1.0-alpha.2/Arch-macOS-x86_64.zip) |
+
+### Windows 與 macOS 快速體驗
+
+[alpha.2 發行頁](https://github.com/sz-hong/Arch/releases/tag/v0.1.0-alpha.2)提供各 ZIP 的 SHA-256 校驗檔。這批 ZIP 需要另外安裝 Git 和 PostgreSQL 16。請先依[桌面啟動指南](docs/NATIVE.md)備份既有資料並安裝依賴。
+
+- Windows 請完整解壓並開啟 `arch-desktop.exe`，保留同一資料夾的 `arch-core.exe`。
+- Mac 請依「關於這台 Mac」的晶片資訊選擇版本，解壓後把 `Arch Studio.app` 拖到「應用程式」。
+
+這批預發行程式尚未經商業簽署或 Apple 公證。使用其他版本時請以[該版本的發行說明](https://github.com/sz-hong/Arch/releases)為準。
 
 ### Linux 快速體驗
 
