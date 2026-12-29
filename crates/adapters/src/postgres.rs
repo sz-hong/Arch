@@ -43,6 +43,7 @@ mod runs;
 mod skills;
 mod tools;
 mod worker;
+mod workflow;
 mod workspace;
 use tokio::sync::Mutex;
 use tokio_postgres::{Client, Config, NoTls, Transaction};
@@ -295,6 +296,9 @@ impl Store {
         tx.batch_execute(include_str!("roadmap.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("workflow.sql"))
+            .await
+            .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("order_checks.sql"))
             .await
             .map_err(io::Error::other)?;
@@ -523,6 +527,7 @@ impl Store {
                 Operation::Operations { project_id, after } => {
                     operations::get(&tx, &project_id, after).await?
                 }
+                Operation::WorkflowGet { project_id } => workflow::get(&tx, &project_id).await?,
                 Operation::PreviewPlan(goal) => planning::preview(&tx, &goal).await?,
                 Operation::Plans { project_id, cursor } => {
                     planning::list(&tx, &project_id, cursor).await?
@@ -746,6 +751,7 @@ impl Store {
         let mut reindex = None;
         let mut settings = None;
         let result = match op {
+            Operation::WorkflowChange(d) => workflow::change(&tx, d).await?,
             Operation::Compare(d) => research::autonomy::open(&tx, d).await?,
             Operation::Branch(d) => experiment::create(&tx, d).await?,
             Operation::Trial { target, approval } => {

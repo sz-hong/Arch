@@ -219,6 +219,12 @@ impl Board {
         Ok(())
     }
 
+    pub fn roster(&self, people: &Directory) -> Map<String, Vec<String>> {
+        self.templates
+            .iter()
+            .filter_map(|(k, v)| v.last().map(|w| (k.clone(), self.candidates(w, people))))
+            .collect()
+    }
     pub fn candidates(&self, template: &Template, people: &Directory) -> Vec<String> {
         let mut eligible = people
             .iter()
