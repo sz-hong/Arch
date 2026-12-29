@@ -81,6 +81,10 @@ pub enum Command {
         scope: String,
         limit_usd_micro: i64,
     },
+    Extend {
+        id: String,
+        reason: String,
+    },
     Review {
         id: String,
         accept: bool,
@@ -162,6 +166,8 @@ pub struct Progress {
     pub checkpoints: Vec<Checkpoint>,
     pub reason: Option<String>,
     pub attempts: u16,
+    #[serde(default)]
+    pub stalled: u16,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -184,11 +190,21 @@ impl Board {
         )
     }
     pub fn next(&self, session: &str) -> Option<&str> {
+        if self
+            .tasks
+            .values()
+            .any(|t| t.session == session && t.state == State::Running)
+        {
+            return None;
+        }
         self.tasks
             .iter()
             .filter(|(id, t)| {
                 t.session == session
                     && t.state == State::Assigned
+                    && self
+                        .current(t)
+                        .is_ok_and(|stage| t.progress.attempts < stage.steps)
                     && self
                         .dependencies(id, t)
                         .all(|d| self.tasks[d].state == State::Completed)
@@ -238,6 +254,7 @@ impl Board {
             revision: self.revision,
         });
         t.progress.attempts = 0;
+        t.progress.stalled = 0;
         t.order = self.revision;
         if last {
             t.state = State::Ready
@@ -304,6 +321,19 @@ impl Board {
         let mut next = self.clone();
         next.revision += 1;
         next.transition(change.command, people)?;
+        for t in next
+            .tasks
+            .values_mut()
+            .filter(|t| t.state == State::Assigned)
+        {
+            let wf = next.templates[&t.template]
+                .iter()
+                .find(|w| w.version == t.version)
+                .ok_or("unknown_workflow")?;
+            if t.progress.attempts >= wf.stages[t.stage].steps {
+                t.state = State::Blocked;
+            }
+        }
         Ok(next)
     }
     fn transition(&mut self, command: Command, people: &Directory) -> Result<()> {
@@ -434,6 +464,19 @@ impl Board {
                 )?;
                 self.caps.insert(scope, limit_usd_micro);
             }
+            Command::Extend { id, reason } => {
+                let t = self.task(&id)?;
+                require(
+                    valid_label(&reason)
+                        && t.state == State::Blocked
+                        && (t.progress.attempts >= self.current(t)?.steps
+                            || t.progress.stalled >= 3),
+                )?;
+                let t = self.tasks.get_mut(&id).unwrap();
+                t.progress.attempts = 0;
+                t.progress.stalled = 0;
+                t.progress.reason = Some(reason);
+            }
             Command::Review { id, accept, reason } => {
                 let t = self.task(&id)?;
                 require(
@@ -445,8 +488,18 @@ impl Board {
                     self.checkpoint(&id)?
                 } else {
                     let t = self.tasks.get_mut(&id).unwrap();
-                    t.state = State::Assigned;
-                    t.progress.reason = Some(reason);
+                    t.progress.stalled += 1;
+                    let directive = match t.progress.stalled {
+                        1 => "correct",
+                        2 => "replan",
+                        _ => "escalate",
+                    };
+                    t.progress.reason = Some(format!("{directive}: {reason}"));
+                    t.state = if t.progress.stalled >= 3 {
+                        State::Blocked
+                    } else {
+                        State::Assigned
+                    };
                 }
             }
             Command::CompleteTask { id } => {
@@ -459,6 +512,8 @@ impl Board {
                 self.tasks.get_mut(&id).unwrap().state = State::Completed;
             }
             Command::Resume { id } => {
+                let t = self.task(&id)?;
+                require(t.progress.stalled < 3 && t.progress.attempts < self.current(t)?.steps)?;
                 let t = self.tasks.get_mut(&id).ok_or("unknown_task")?;
                 require(t.state == State::Blocked && people.contains_key(&t.session))?;
                 t.state = State::Assigned;

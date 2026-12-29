@@ -71,6 +71,10 @@ pub(super) async fn dispatch(
     if b.revision != d.revision || b.next(&t.session) != Some(&d.task) {
         return Err(Rejected("workflow_stale"));
     }
+    if tx.query_opt(
+        "SELECT FROM employee_attempt a JOIN run r ON r.id=a.run_id JOIN usage u ON u.run_id=r.id
+         WHERE r.project_id=$1 AND a.task=$2 AND u.status='pending' LIMIT 1",
+        &[p,&d.task]).await?.is_some(){return Err(Rejected("reconciliation_required"))}
     let stage = b.current(t).map_err(Rejected)?;
     let profile: String = tx
         .query_one(
@@ -177,5 +181,8 @@ pub(super) async fn submit(tx: &Transaction<'_>, d: Submission) -> Result<Value,
         && row.get::<_, &str>(2) == "settled"
         && people.contains_key(&t.session);
     b.observe(&d.task, &d.run_id, success).map_err(Rejected)?;
+    if !success && row.get::<_, &str>(2) == "pending" {
+        b.tasks.get_mut(&d.task).unwrap().progress.reason = Some("reconciliation_required".into());
+    }
     save(tx, &d.project_id, &b).await
 }
