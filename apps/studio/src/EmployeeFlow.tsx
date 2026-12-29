@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react"
+import { workflowSummary } from "./workflowOutput"
+import { useMemo, useEffect, useRef, useState } from "react"
 import { Check, Play, Pause, RefreshCw } from "lucide-react"
 import { call, money, read, type Control, type Project } from "./client"
 import "./employeeFlow.css"
@@ -44,18 +45,38 @@ const states: Record<string, string> = {
 const tooLong = (value: string) => new TextEncoder().encode(value.trim()).length > 96
 
 function Output({ project, run }: { project: string; run: string }) {
-  const [text, set] = useState("")
+  const [text, set] = useState<string>()
+  const [failed, fail] = useState(false)
+  const rows = useMemo(() => workflowSummary(text ?? ""), [text])
   return (
     <details
       onToggle={(e) => {
-        if (e.currentTarget.open && !text)
-          read(project, run, "output")
-            .then(set)
-            .catch(() => set("無法讀取執行結果"))
+        if (e.currentTarget.open && text === undefined) {
+          fail(false)
+          read(project, run, "output").then(set).catch(() => fail(true))
+        }
       }}
     >
       <summary>查看執行結果</summary>
-      <pre>{text || "尚無輸出"}</pre>
+      {rows ? (
+        <div className="flowResult">
+          <strong>Mock 模擬輸出</strong>
+          <dl>
+            {rows.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <details>
+            <summary>查看原始輸出</summary>
+            <pre>{text}</pre>
+          </details>
+        </div>
+      ) : (
+        <pre>{failed ? "讀取失敗，請收合後重新展開" : text === undefined ? "讀取中…" : text || "尚無輸出"}</pre>
+      )}
     </details>
   )
 }
@@ -68,7 +89,6 @@ export function EmployeeFlow({ project, control }: { project: Project; control: 
     [template, choose] = useState("")
   const [error, report] = useState(""),
     [busy, lock] = useState(false)
-  const [reason, note] = useState<Record<string, string>>({})
   const [preview, show] = useState<{ task: string; revision: number; quote: Preview }>()
   const sequence = useRef(0)
   async function refresh() {
@@ -208,7 +228,6 @@ export function EmployeeFlow({ project, control }: { project: Project; control: 
           const args = { ...scope, task: id, max_output_tokens: 1024 }
           const quote =
             preview?.task === id && preview.revision === scope.revision ? preview.quote : undefined
-          const feedback = reason[id]?.trim()
           return (
             <article key={id}>
               <div className="flowBar">
@@ -285,38 +304,15 @@ export function EmployeeFlow({ project, control }: { project: Project; control: 
                       收取結果
                     </button>
                   )}
-                  {["reviewing", "blocked"].includes(t.state) && (
-                    <input
-                      placeholder="填寫審查或延長原因"
-                      aria-label="處理原因"
-                      value={reason[id] || ""}
-                      onChange={(e) => note({ ...reason, [id]: e.target.value })}
-                    />
-                  )}
-                  {feedback && tooLong(feedback) && <span role="alert">原因上限為 96 位元組。</span>}
-                  {t.state === "reviewing" &&
-                    [true, false].map((accept) => (
-                      <button
-                        key={String(accept)}
-                        disabled={!feedback || tooLong(feedback)}
-                        onClick={() => change("review", id, { accept, reason: feedback })}
-                      >
-                        {accept ? "通過" : "退回"}
-                      </button>
-                    ))}
                   {t.state === "ready" && (
                     <button onClick={() => change("complete_task", id)}>確認結案</button>
                   )}
-                  {t.state === "blocked" && (
-                    <>
-                      <button onClick={() => change("resume", id)}>恢復</button>
-                      <button
-                        disabled={!feedback || tooLong(feedback)}
-                        onClick={() => change("extend", id, { reason: feedback })}
-                      >
-                        延長步數
-                      </button>
-                    </>
+                  {(t.state === "reviewing" || t.state === "blocked") && (
+                    <Decision
+                      key={JSON.stringify([t.state, t.stage, t.progress.run, t.progress.attempts])}
+                      state={t.state}
+                      submit={(kind, fields) => change(kind, id, fields)}
+                    />
                   )}
                   <button onClick={() => change("cancel", id)}>取消任務</button>
                 </fieldset>
@@ -325,5 +321,43 @@ export function EmployeeFlow({ project, control }: { project: Project; control: 
           )
         })}
     </section>
+  )
+}
+
+// Each task owns one draft per decision. Polling the same run preserves edits.
+function Decision({
+  state,
+  submit,
+}: {
+  state: "reviewing" | "blocked"
+  submit: (kind: "review" | "resume" | "extend", fields?: object) => void
+}) {
+  const [draft, setDraft] = useState("")
+  const reason = draft.trim()
+  const invalid = !reason || tooLong(reason)
+  return (
+    <>
+      <input
+        placeholder={state === "reviewing" ? "填寫本輪審查意見" : "填寫延長原因"}
+        aria-label="處理原因"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+      />
+      {tooLong(reason) && <span role="alert">原因上限為 96 位元組。</span>}
+      {state === "reviewing" ? (
+        [true, false].map((accept) => (
+          <button key={String(accept)} disabled={invalid} onClick={() => submit("review", { accept, reason })}>
+            {accept ? "通過" : "退回"}
+          </button>
+        ))
+      ) : (
+        <>
+          <button onClick={() => submit("resume")}>恢復</button>
+          <button disabled={invalid} onClick={() => submit("extend", { reason })}>
+            延長步數
+          </button>
+        </>
+      )}
+    </>
   )
 }
