@@ -4,6 +4,8 @@
 
 > plan_lineage 檢視表沿 parent_id 展開每個部門及其祖先（含自身），只列部門 ID。凍結檢查、派工與調離共用這份關係。
 
+> governance_cost 按原始派任與 plan_lineage 向上彙總同案的計畫與工程費用。department_remaining 讀取該案主管鏈的最低餘額。既有帳本不變，不重複寫入 usage。
+
 > [訂單管理驗收](../v0.13.0/ACCEPTANCE.md#訂單管理的本機驗收)。主庫 v31 增加 orders 計畫及報告類型，建立不可登入、只有暫存表權限的 arch_order_test 角色。舊計畫保留原類型。
 
 > [Stage 47 開發前確認版本](../v0.13.0/DEPLOYMENT.md#版本目標)。主庫 v30 加入 ws_deployment.roadmap。舊資料保留 NULL。受管 Git 保存歷次目標，應用程式無更新或刪除權限。
