@@ -48,6 +48,8 @@ pub type Directory = Map<String, Member>;
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Board {
     #[serde(default)]
+    pub automatic: Set<String>,
+    #[serde(default)]
     pub messages: Vec<Message>,
     #[serde(default)]
     pub caps: Map<String, i64>,
@@ -66,6 +68,10 @@ pub struct Change {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    Automate {
+        id: String,
+        enabled: bool,
+    },
     Message {
         id: String,
         recipient: String,
@@ -326,6 +332,8 @@ impl Board {
         let mut next = self.clone();
         next.revision += 1;
         next.transition(change.command, people)?;
+        next.automatic
+            .retain(|id| !matches!(next.tasks[id].state, State::Completed | State::Cancelled));
         for t in next
             .tasks
             .values_mut()
@@ -343,6 +351,18 @@ impl Board {
     }
     fn transition(&mut self, command: Command, people: &Directory) -> Result<()> {
         match command {
+            Command::Automate { id, enabled } => {
+                let t = self.task(&id)?;
+                if enabled {
+                    require(
+                        people.contains_key(&t.session)
+                            && !matches!(t.state, State::Completed | State::Cancelled),
+                    )?;
+                    self.automatic.insert(id);
+                } else {
+                    self.automatic.remove(&id);
+                }
+            }
             Command::Message {
                 id,
                 recipient,

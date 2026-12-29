@@ -294,3 +294,104 @@ pub(super) async fn quotes(
         json!({"project_id":project,"task":task,"session_id":t.session,"grant_id":grant,"quoted_usd_micro":results}),
     )
 }
+
+// Run independently of Studio. One transition per scheduler pass. A rejected
+// dispatch rolls back its entire transaction, including any Run reservation.
+pub(super) async fn advance(store: &super::Store) -> Result<bool, tokio_postgres::Error> {
+    use arch_runtime::workflow::State;
+    let mut client = store.client.lock().await;
+    let projects=client.query(
+        "SELECT p.id FROM project p CROSS JOIN LATERAL (
+           SELECT state,changed_at FROM employee_workflow WHERE project_id=p.id ORDER BY revision DESC LIMIT 1
+         ) w WHERE p.archived_at IS NULL AND jsonb_array_length(w.state->'automatic')>0
+         AND EXISTS(SELECT FROM company WHERE paused=0)
+         ORDER BY w.changed_at,p.id",&[]).await?;
+    for project in projects {
+        let p: String = project.get(0);
+        let mut outer = client.transaction().await?;
+        let Ok((board, people)) = load(&outer, &p).await else {
+            continue;
+        };
+        let mut ids: Vec<_> = board.automatic.iter().collect();
+        ids.sort_by_key(|id| {
+            let t = &board.tasks[*id];
+            (t.state != State::Running, t.priority, t.order)
+        });
+        for id in ids {
+            let t = &board.tasks[id];
+            let tx = outer.transaction().await?;
+            let result = match t.state {
+                State::Running => {
+                    let Some(run) = &t.progress.run else { continue };
+                    if tx.query_opt("SELECT FROM run WHERE id=$1 AND state IN ('completed','cancelled','interrupted','failed')",&[run]).await?.is_none(){continue}
+                    submit(
+                        &tx,
+                        Submission {
+                            project_id: p.clone(),
+                            revision: board.revision,
+                            task: id.clone(),
+                            run_id: run.clone(),
+                        },
+                    )
+                    .await
+                }
+                State::Assigned
+                    if people.contains_key(&t.session) && board.next(&t.session) == Some(id) =>
+                {
+                    // Never infer consent for paid profiles or external model calls.
+                    let Some(row)=tx.query_opt("SELECT gen_random_uuid()::text FROM live_session s
+                        WHERE s.id=$1 AND s.profile_id='mock'
+                        AND NOT EXISTS(SELECT FROM run r JOIN session other ON other.id=r.session_id
+                            WHERE other.agent_id=s.agent_id AND r.state IN ('queued','running','cancelling'))
+                        AND NOT EXISTS(SELECT FROM employee_attempt a JOIN run r ON r.id=a.run_id
+                            JOIN usage u ON u.run_id=r.id WHERE r.project_id=$2 AND a.task=$3 AND u.status='pending')",
+                        &[&t.session,&p,id]).await? else{continue};
+                    let request: String = row.get(0);
+                    let d = Dispatch {
+                        project_id: p.clone(),
+                        revision: board.revision,
+                        task: id.clone(),
+                        max_output_tokens: 4096,
+                        agent: None,
+                        approval: None,
+                    };
+                    let hash = super::sha256(json!(d).to_string().as_bytes());
+                    dispatch(&tx, d, Some((&request, &hash)), store.mismatch).await
+                }
+                _ => continue,
+            };
+            let mut receipt = match result {
+                Ok(value) => {
+                    tx.commit().await?;
+                    value
+                }
+                Err(Rejected(code))
+                    if t.state == State::Assigned
+                        && !matches!(code, "busy" | "paused" | "workflow_stale") =>
+                {
+                    tx.rollback().await?;
+                    let mut blocked = board.clone();
+                    blocked.revision += 1;
+                    let task = blocked.tasks.get_mut(id).unwrap();
+                    task.state = State::Blocked;
+                    task.progress.reason = Some(code.into());
+                    let Ok(value) = save(&outer, &p, &blocked).await else {
+                        break;
+                    };
+                    value
+                }
+                Err(_) => {
+                    tx.rollback().await?;
+                    continue;
+                }
+            };
+            receipt["task"] = json!(id);
+            outer
+                .query_one("SELECT append_event('workflow.advanced',$1)", &[&receipt])
+                .await?;
+            outer.commit().await?;
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}

@@ -119,6 +119,22 @@ def scenario(home):
         change("direct", "workflow_denied", id="one", priority=0, instruction="Too late")
         change("cancel", id="two")
         assert board()["tasks"]["two"]["state"] == "cancelled"
+        change("stage", department=dept, stage=dict(stage, name="Prepare", review=False))
+        change("publish", department=dept, name="auto", title=title, stages=["Prepare","Research"])
+        change("assign", id="auto", needs=["one"], **dict(spec, template="auto"))
+        change("automate", id="auto", enabled=True)
+        # No Studio, no workflow.start/submit. Wait for the second stage to stop for review.
+        for _ in range(600):
+            state = board()["tasks"]["auto"]
+            if state["state"] == "reviewing":
+                break
+            time.sleep(.1)
+        assert state["state"] == "reviewing", state
+        assert len(state["progress"]["checkpoints"]) == 1
+        change("review", id="auto", accept=True, reason="Verified")
+        assert board()["tasks"]["auto"]["state"] == "ready"
+        change("complete_task", id="auto")
+        assert "auto" not in board()["automatic"]
         print("Employee workflow OK")
     finally:
         if child.poll() is None:

@@ -72,6 +72,10 @@ impl RunStore for Store {
     }
 
     async fn claim(&self) -> Result<Option<Job>, Error> {
+        if !self.paused() && super::workflow::advance(self).await? {
+            self.changed.send_replace(());
+            self.wake.notify_one();
+        }
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
         if self.product_slot.try_lock().is_err() {
