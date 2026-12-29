@@ -47,8 +47,51 @@ pub(super) async fn save(
 pub(super) async fn change(tx: &Transaction<'_>, change: Change) -> Result<Value, Failure> {
     let project = change.project_id.clone();
     let (board, people) = load(tx, &project).await?;
+    use arch_runtime::workflow::{Command, State};
+    let target = match &change.command {
+        Command::Direct { id, .. } | Command::Cancel { id } => Some(id.clone()),
+        _ => None,
+    };
     let next = board.apply(change, &people).map_err(Rejected)?;
-    save(tx, &project, &next).await
+    let mut receipt = save(tx, &project, &next).await?;
+    if let Some(id) = target {
+        let task = board.task(&id).map_err(Rejected)?;
+        if task.state == State::Running {
+            let run = task
+                .progress
+                .run
+                .as_deref()
+                .ok_or(Rejected("missing_run"))?;
+            receipt["stop"] = runs::cancel(tx, &project, run).await?;
+        }
+        // Notify the assignee, active lead, GM and directly affected tasks.
+        // Events contain references only; no instruction or project text.
+        let mut recipients = std::collections::BTreeSet::new();
+        for (key, item) in &board.tasks {
+            if (key == &id
+                || item.needs.contains(&id)
+                || item.parent.as_ref() == Some(&id)
+                || task.parent.as_ref() == Some(key))
+                && let Some(member) = people.get(&item.session)
+            {
+                recipients.insert(member.agent.clone());
+                recipients.extend(
+                    people
+                        .values()
+                        .filter(|m| m.lead && m.department == member.department)
+                        .map(|m| m.agent.clone()),
+                );
+            }
+        }
+        recipients.insert(
+            tx.query_one("SELECT id FROM agent WHERE role='gm'", &[])
+                .await?
+                .get(0),
+        );
+        receipt["notify"] = json!(recipients);
+        receipt["task"] = json!(id);
+    }
+    Ok(receipt)
 }
 
 use super::{budget, experiment, runs};

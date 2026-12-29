@@ -96,6 +96,11 @@ pub enum Command {
     Resume {
         id: String,
     },
+    Direct {
+        id: String,
+        priority: u8,
+        instruction: String,
+    },
     Cancel {
         id: String,
     },
@@ -519,12 +524,46 @@ impl Board {
                 t.state = State::Assigned;
                 t.order = self.revision;
             }
+            Command::Direct {
+                id,
+                priority,
+                instruction,
+            } => {
+                let t = self.tasks.get_mut(&id).ok_or("unknown_task")?;
+                require(
+                    priority <= 4
+                        && valid_label(&instruction)
+                        && !matches!(t.state, State::Completed | State::Cancelled),
+                )?;
+                t.priority = priority;
+                t.progress.reason = Some(instruction);
+                t.order = self.revision;
+                // Existing work is preserved. An interrupted or unreviewed
+                // result cannot advance after the Owner changes the brief.
+                if matches!(
+                    t.state,
+                    State::Running | State::Ready | State::Reviewing | State::Waiting
+                ) {
+                    if t.state == State::Ready {
+                        t.progress.checkpoints.pop();
+                    }
+                    t.state = State::Blocked;
+                    for m in &mut self.messages {
+                        if m.task == id
+                            && m.reply.is_none()
+                            && matches!(
+                                m.kind,
+                                Action::RequestApproval | Action::RequestInformation
+                            )
+                        {
+                            m.reply = Some("superseded".into());
+                        }
+                    }
+                }
+            }
             Command::Cancel { id } => {
                 let t = self.tasks.get_mut(&id).ok_or("unknown_task")?;
-                require(!matches!(
-                    t.state,
-                    State::Running | State::Completed | State::Cancelled
-                ))?;
+                require(!matches!(t.state, State::Completed | State::Cancelled))?;
                 t.state = State::Cancelled;
             }
             Command::Assign {

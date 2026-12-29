@@ -114,6 +114,11 @@ def scenario(home):
                                  output_micro_per_million=0) for n in (5, 1, 9)])
         call("workflow.quotes", "tool_denied", **dict(batch, grant_id="missing"))
         assert call("workflow.quotes", **batch)["quoted_usd_micro"] == [5, 1, 9]
+        directive = change("direct", id="two", priority=0, instruction="Check again")
+        assert set(directive["notify"]) == {staff["agent_id"], lead["agent_id"], call("org.snapshot")["gm"]}
+        change("direct", "workflow_denied", id="one", priority=0, instruction="Too late")
+        change("cancel", id="two")
+        assert board()["tasks"]["two"]["state"] == "cancelled"
         print("Employee workflow OK")
     finally:
         if child.poll() is None:
