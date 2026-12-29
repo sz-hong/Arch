@@ -364,6 +364,12 @@ pub enum Operation {
     Transfer(operations::Transfer),
     #[serde(rename = "plan.preview")]
     PreviewPlan(planning::Goal),
+    #[serde(rename = "workflow.preview")]
+    WorkflowPreview(workflow::Dispatch),
+    #[serde(rename = "workflow.start")]
+    WorkflowStart(workflow::Dispatch),
+    #[serde(rename = "workflow.submit")]
+    WorkflowSubmit(workflow::Submission),
     #[serde(rename = "workflow.get")]
     WorkflowGet { project_id: String },
     #[serde(rename = "workflow.change")]
@@ -693,6 +699,8 @@ impl Operation {
             Self::ManagementDecision(_) => Some("management.decided"),
             Self::Prioritize(_) => Some("operations.changed"),
             Self::Transfer(_) => Some("operations.transferred"),
+            Self::WorkflowStart(_) => Some("workflow.started"),
+            Self::WorkflowSubmit(_) => Some("workflow.submitted"),
             Self::WorkflowChange(_) => Some("workflow.changed"),
             Self::CreatePlan { .. } => Some("plan.created"),
             Self::DecidePlan(_) => Some("plan.decided"),

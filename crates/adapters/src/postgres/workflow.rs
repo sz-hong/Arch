@@ -50,3 +50,100 @@ pub(super) async fn change(tx: &Transaction<'_>, change: Change) -> Result<Value
     let next = board.apply(change, &people).map_err(Rejected)?;
     save(tx, &project, &next).await
 }
+
+use super::{budget, experiment, runs};
+use arch_runtime::{
+    context::Policy,
+    workflow::{Dispatch, Submission},
+};
+pub(super) async fn dispatch(
+    tx: &Transaction<'_>,
+    d: Dispatch,
+    start: Option<(&str, &str)>,
+    mismatch: bool,
+) -> Result<Value, Failure> {
+    let p = &d.project_id;
+    let (mut b, people) = load(tx, p).await?;
+    let t = b.task(&d.task).map_err(Rejected)?;
+    let m = people
+        .get(&t.session)
+        .ok_or(Rejected("assignment_expired"))?;
+    if b.revision != d.revision || b.next(&t.session) != Some(&d.task) {
+        return Err(Rejected("workflow_stale"));
+    }
+    let stage = b.current(t).map_err(Rejected)?;
+    let profile: String = tx
+        .query_one(
+            "SELECT profile_id FROM live_session WHERE id=$1",
+            &[&t.session],
+        )
+        .await?
+        .get(0);
+    if profile != "mock" && (mismatch || budget::overrun(tx).await?) {
+        return Err(Rejected("reconciliation_required"));
+    }
+    let prompt=json!({"role":m.title,"department":m.department,"project":p,"task":d.task,"goal":t.goal,"stage":stage.name,"objective":stage.objective,"acceptance":stage.acceptance,"prior":t.progress.checkpoints,"feedback":t.progress.reason}).to_string();
+    let policy = experiment::direct(
+        tx,
+        &t.session,
+        &profile,
+        Some(Policy {
+            history_turns: Some(0),
+            ..Default::default()
+        }),
+    )
+    .await?
+    .ok_or(Rejected("context_denied"))?;
+    let estimate = budget::estimate(
+        tx,
+        p,
+        &t.session,
+        &profile,
+        &prompt,
+        d.max_output_tokens,
+        &policy,
+    )
+    .await?;
+    let Some((request, hash)) = start else {
+        return Ok(
+            json!({"preview":estimate.text,"approval":estimate.approval,"reserved_usd_micro":estimate.cost,"profile_id":profile}),
+        );
+    };
+    let result = runs::start(
+        tx,
+        (request, hash, d.approval.as_deref(), Some(&policy)),
+        p,
+        &t.session,
+        &profile,
+        &prompt,
+        d.max_output_tokens,
+    )
+    .await?;
+    let rid = result["run_id"].as_str().ok_or(Rejected("storage_error"))?;
+    tx.execute(
+        "INSERT INTO employee_attempt(run_id,task,stage,department) VALUES($1,$2,$3,$4)",
+        &[&rid, &d.task, &(t.stage as i32), &m.department],
+    )
+    .await?;
+    b.begin(&d.task, rid.to_owned()).map_err(Rejected)?;
+    let mut receipt = save(tx, p, &b).await?;
+    receipt["run_id"] = json!(rid);
+    Ok(receipt)
+}
+pub(super) async fn submit(tx: &Transaction<'_>, d: Submission) -> Result<Value, Failure> {
+    let (mut b, people) = load(tx, &d.project_id).await?;
+    let t = b.task(&d.task).map_err(Rejected)?;
+    if d.revision != b.revision {
+        return Err(Rejected("workflow_stale"));
+    }
+    let row=tx.query_opt("SELECT state,trim(output)<>'',status FROM run r JOIN usage u ON u.run_id=r.id JOIN employee_attempt a ON a.run_id=r.id WHERE r.id=$1 AND r.project_id=$2 AND r.session_id=$3 AND a.task=$4 AND a.stage=$5 FOR UPDATE OF r",&[&d.run_id,&d.project_id,&t.session,&d.task,&(t.stage as i32)]).await?.ok_or(Rejected("invalid_evidence"))?;
+    if matches!(row.get::<_, &str>(0), "queued" | "running" | "cancelling") {
+        return Err(Rejected("busy"));
+    }
+    let success = row.get::<_, &str>(0) == "completed"
+        && row.get::<_, bool>(1)
+        && row.get::<_, &str>(2) == "settled"
+        && people.contains_key(&t.session);
+    b.observe(&d.task, &d.run_id, success).map_err(Rejected)?;
+    save(tx, &d.project_id, &b).await
+}

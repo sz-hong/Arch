@@ -7,3 +7,11 @@ CREATE TABLE IF NOT EXISTS employee_workflow (
     PRIMARY KEY(project_id, revision)
 );
 GRANT SELECT,INSERT ON employee_workflow TO arch_app;
+
+CREATE TABLE IF NOT EXISTS employee_attempt (
+    run_id text PRIMARY KEY REFERENCES run(id),
+    task text NOT NULL,
+    stage integer NOT NULL,
+    department text NOT NULL
+);
+GRANT SELECT,INSERT ON employee_attempt TO arch_app;

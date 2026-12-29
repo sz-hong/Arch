@@ -527,6 +527,9 @@ impl Store {
                 Operation::Operations { project_id, after } => {
                     operations::get(&tx, &project_id, after).await?
                 }
+                Operation::WorkflowPreview(d) => {
+                    workflow::dispatch(&tx, d, None, self.mismatch).await?
+                }
                 Operation::WorkflowGet { project_id } => workflow::get(&tx, &project_id).await?,
                 Operation::PreviewPlan(goal) => planning::preview(&tx, &goal).await?,
                 Operation::Plans { project_id, cursor } => {
@@ -751,6 +754,10 @@ impl Store {
         let mut reindex = None;
         let mut settings = None;
         let result = match op {
+            Operation::WorkflowStart(d) => {
+                workflow::dispatch(&tx, d, Some((id, &hash)), self.mismatch).await?
+            }
+            Operation::WorkflowSubmit(d) => workflow::submit(&tx, d).await?,
             Operation::WorkflowChange(d) => workflow::change(&tx, d).await?,
             Operation::Compare(d) => research::autonomy::open(&tx, d).await?,
             Operation::Branch(d) => experiment::create(&tx, d).await?,

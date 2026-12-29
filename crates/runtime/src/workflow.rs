@@ -444,3 +444,21 @@ impl Board {
         Ok(())
     }
 }
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Dispatch {
+    pub project_id: String,
+    pub revision: u64,
+    pub task: String,
+    pub max_output_tokens: u32,
+    pub approval: Option<String>,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Submission {
+    pub project_id: String,
+    pub revision: u64,
+    pub task: String,
+    pub run_id: String,
+}
