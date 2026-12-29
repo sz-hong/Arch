@@ -62,6 +62,20 @@ pub struct Change {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    Review {
+        id: String,
+        accept: bool,
+        reason: String,
+    },
+    CompleteTask {
+        id: String,
+    },
+    Resume {
+        id: String,
+    },
+    Cancel {
+        id: String,
+    },
     Assign {
         id: String,
         goal: String,
@@ -112,13 +126,99 @@ pub struct Task {
     pub state: State,
     pub priority: u8,
     pub order: u64,
+    pub progress: Progress,
 }
-impl Task {
-    fn dependencies(&self) -> impl Iterator<Item = &String> {
-        self.needs.iter().chain(self.parent.iter())
-    }
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Checkpoint {
+    pub stage: usize,
+    pub version: u64,
+    pub run: String,
+    pub session: String,
+    pub revision: u64,
 }
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Progress {
+    pub run: Option<String>,
+    pub checkpoints: Vec<Checkpoint>,
+    pub reason: Option<String>,
+    pub attempts: u16,
+}
+
 impl Board {
+    fn dependencies<'a>(&'a self, id: &'a str, t: &'a Task) -> impl Iterator<Item = &'a String> {
+        t.needs.iter().chain(
+            self.tasks
+                .iter()
+                .filter(move |(_, child)| child.parent.as_deref() == Some(id))
+                .map(|(k, _)| k),
+        )
+    }
+    pub fn next(&self, session: &str) -> Option<&str> {
+        self.tasks
+            .iter()
+            .filter(|(id, t)| {
+                t.session == session
+                    && t.state == State::Assigned
+                    && self
+                        .dependencies(id, t)
+                        .all(|d| self.tasks[d].state == State::Completed)
+            })
+            .min_by_key(|(_, t)| (t.priority, t.order))
+            .map(|(k, _)| k.as_str())
+    }
+    pub fn task(&self, id: &str) -> Result<&Task> {
+        self.tasks.get(id).ok_or("unknown_task")
+    }
+    pub fn begin(&mut self, id: &str, run: String) -> Result<()> {
+        let t = self.task(id)?;
+        require(self.next(&t.session) == Some(id) && t.progress.attempts < self.current(t)?.steps)?;
+        let t = self.tasks.get_mut(id).unwrap();
+        t.progress.run = Some(run);
+        t.progress.attempts += 1;
+        t.progress.reason = None;
+        t.state = State::Running;
+        self.revision += 1;
+        Ok(())
+    }
+    // Only the adapter supplies outcomes read from the recorded Run.
+    pub fn observe(&mut self, id: &str, run: &str, success: bool) -> Result<()> {
+        let t = self.task(id)?;
+        require(t.state == State::Running && t.progress.run.as_deref() == Some(run))?;
+        let review = self.current(t)?.review;
+        self.revision += 1;
+        if !success {
+            let t = self.tasks.get_mut(id).unwrap();
+            t.state = State::Blocked;
+            t.progress.reason = Some("run_failed".into());
+        } else if review {
+            self.tasks.get_mut(id).unwrap().state = State::Reviewing
+        } else {
+            self.checkpoint(id)?
+        }
+        Ok(())
+    }
+    fn checkpoint(&mut self, id: &str) -> Result<()> {
+        let last = self.task(id)?.stage + 1 == self.pinned(self.task(id)?)?.stages.len();
+        let t = self.tasks.get_mut(id).unwrap();
+        t.progress.checkpoints.push(Checkpoint {
+            stage: t.stage,
+            version: t.version,
+            run: t.progress.run.take().ok_or("missing_run")?,
+            session: t.session.clone(),
+            revision: self.revision,
+        });
+        t.progress.attempts = 0;
+        t.order = self.revision;
+        if last {
+            t.state = State::Ready
+        } else {
+            t.stage += 1;
+            t.state = State::Assigned
+        }
+        Ok(())
+    }
+
     pub fn candidates(&self, template: &Template, people: &Directory) -> Vec<String> {
         let mut eligible = people
             .iter()
@@ -153,7 +253,7 @@ impl Board {
         while resolved.len() < self.tasks.len() {
             let before = resolved.len();
             for (id, t) in &self.tasks {
-                if t.dependencies().all(|d| resolved.contains(d)) {
+                if self.dependencies(id, t).all(|d| resolved.contains(d)) {
                     resolved.insert(id);
                 }
             }
@@ -173,6 +273,47 @@ impl Board {
     }
     fn transition(&mut self, command: Command, people: &Directory) -> Result<()> {
         match command {
+            Command::Review { id, accept, reason } => {
+                let t = self.task(&id)?;
+                require(
+                    t.state == State::Reviewing
+                        && valid_label(&reason)
+                        && people.contains_key(&t.session),
+                )?;
+                if accept {
+                    self.checkpoint(&id)?
+                } else {
+                    let t = self.tasks.get_mut(&id).unwrap();
+                    t.state = State::Assigned;
+                    t.progress.reason = Some(reason);
+                }
+            }
+            Command::CompleteTask { id } => {
+                let t = self.task(&id)?;
+                require(
+                    t.state == State::Ready
+                        && people.contains_key(&t.session)
+                        && self.current(t)?.actions.contains(&Action::CompleteTask),
+                )?;
+                self.tasks.get_mut(&id).unwrap().state = State::Completed;
+            }
+            Command::Resume { id } => {
+                let t = self.tasks.get_mut(&id).ok_or("unknown_task")?;
+                require(
+                    matches!(t.state, State::Blocked | State::Waiting)
+                        && people.contains_key(&t.session),
+                )?;
+                t.state = State::Assigned;
+                t.order = self.revision;
+            }
+            Command::Cancel { id } => {
+                let t = self.tasks.get_mut(&id).ok_or("unknown_task")?;
+                require(!matches!(
+                    t.state,
+                    State::Running | State::Completed | State::Cancelled
+                ))?;
+                t.state = State::Cancelled;
+            }
             Command::Assign {
                 id,
                 goal,
@@ -189,6 +330,11 @@ impl Board {
                     .ok_or("unknown_workflow")?;
                 require(
                     self.tasks.len() < 256
+                        && parent.as_ref().is_none_or(|p| {
+                            self.tasks
+                                .get(p)
+                                .is_some_and(|a| a.state == State::Assigned)
+                        })
                         && valid_label(&id)
                         && valid_label(&goal)
                         && !self.tasks.contains_key(&id)
@@ -208,6 +354,7 @@ impl Board {
                         state: State::Assigned,
                         priority,
                         order: self.revision,
+                        progress: Progress::default(),
                     },
                 );
                 self.validate_graph()?;
