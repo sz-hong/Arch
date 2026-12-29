@@ -144,6 +144,7 @@ pub(super) async fn build(
         AND NOT EXISTS(SELECT 1 FROM collab_turn t WHERE t.run_id=r.id)
         AND NOT EXISTS(SELECT FROM experiment_log lab WHERE lab.run_id=r.id)
         AND NOT EXISTS(SELECT 1 FROM code_run w WHERE w.run_id=r.id)
+        AND NOT EXISTS(SELECT FROM employee_attempt w WHERE w.run_id=r.id)
         AND NOT EXISTS(SELECT 1 FROM work_attempt w WHERE w.run_id=r.id)
         AND (c.policy->>'release_id') IS NOT DISTINCT FROM $4::text
         ORDER BY r.created_at DESC,r.id DESC LIMIT $3",

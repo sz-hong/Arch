@@ -502,3 +502,64 @@ pub(super) async fn resolve(
         &[&project,&id,&reason]).await?.ok_or(STALE)?;
     Ok(json!({"case_id":id}))
 }
+
+// Preserve the first round's audience. The Owner supplies a focused question;
+// never copy raw answers into the next round or infer permission for guests.
+pub(super) async fn discuss(
+    tx: &Transaction<'_>,
+    project: &str,
+    id: &str,
+    snapshot: &str,
+    question: String,
+    minutes: u32,
+) -> Result<Value, Failure> {
+    let room = get(tx, project, id).await?;
+    if room["snapshot"] != snapshot {
+        return Err(STALE);
+    }
+    if room["kind"] != "meeting"
+        || room["archived"] != false
+        || room["expired"] != false
+        || !room["decision"].is_null()
+        || room["evidence"]["assessment"] != "disputed"
+        || tx
+            .query_opt(
+                "SELECT FROM collab_follow_up WHERE original=$1 OR follow_up=$1",
+                &[&id],
+            )
+            .await?
+            .is_some()
+    {
+        return Err(DENIED);
+    }
+    let mut members = Vec::new();
+    for m in room["members"].as_array().ok_or(DENIED)? {
+        if m["guest"] != false || m["live"] != true {
+            return Err(DENIED);
+        }
+        members.push(m["session_id"].as_str().ok_or(DENIED)?.to_owned());
+    }
+    check(&question).map_err(Rejected)?;
+    let mut result = open(
+        tx,
+        Open {
+            project_id: project.to_owned(),
+            kind: "meeting".into(),
+            agenda: format!("分歧討論 [{id}] {}", question.trim()),
+            members,
+            guest_brief: None,
+            minutes,
+        },
+    )
+    .await?;
+    if result["existing"] == true {
+        return Err(STALE);
+    }
+    tx.execute(
+        "INSERT INTO collab_follow_up(original,follow_up) VALUES($1,$2)",
+        &[&id, &result["room_id"].as_str().ok_or(DENIED)?],
+    )
+    .await?;
+    result["original"] = json!(id);
+    Ok(result)
+}

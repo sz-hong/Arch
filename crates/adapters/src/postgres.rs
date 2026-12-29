@@ -43,6 +43,7 @@ mod runs;
 mod skills;
 mod tools;
 mod worker;
+mod workflow;
 mod workspace;
 use tokio::sync::Mutex;
 use tokio_postgres::{Client, Config, NoTls, Transaction};
@@ -295,6 +296,9 @@ impl Store {
         tx.batch_execute(include_str!("roadmap.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("workflow.sql"))
+            .await
+            .map_err(io::Error::other)?;
         tx.batch_execute(include_str!("order_checks.sql"))
             .await
             .map_err(io::Error::other)?;
@@ -523,6 +527,10 @@ impl Store {
                 Operation::Operations { project_id, after } => {
                     operations::get(&tx, &project_id, after).await?
                 }
+                Operation::WorkflowPreview(d) => {
+                    workflow::dispatch(&tx, d, None, self.mismatch).await?
+                }
+                Operation::WorkflowGet { project_id } => workflow::get(&tx, &project_id).await?,
                 Operation::PreviewPlan(goal) => planning::preview(&tx, &goal).await?,
                 Operation::Plans { project_id, cursor } => {
                     planning::list(&tx, &project_id, cursor).await?
@@ -746,6 +754,18 @@ impl Store {
         let mut reindex = None;
         let mut settings = None;
         let result = match op {
+            Operation::WorkflowQuotes {
+                project_id,
+                revision,
+                task,
+                grant_id,
+                calls,
+            } => workflow::quotes(&tx, &project_id, revision, &task, &grant_id, calls).await?,
+            Operation::WorkflowStart(d) => {
+                workflow::dispatch(&tx, d, Some((id, &hash)), self.mismatch).await?
+            }
+            Operation::WorkflowSubmit(d) => workflow::submit(&tx, d).await?,
+            Operation::WorkflowChange(d) => workflow::change(&tx, d).await?,
             Operation::Compare(d) => research::autonomy::open(&tx, d).await?,
             Operation::Branch(d) => experiment::create(&tx, d).await?,
             Operation::Trial { target, approval } => {
@@ -803,6 +823,16 @@ impl Store {
             Operation::StageEdit(task) => workspace::stage(&tx, &self.root, &task).await?,
             Operation::IntegrateEdit(edit) => workspace::integrate(&tx, &self.root, edit).await?,
             Operation::RejectEdit(task) => workspace::reject(&tx, &task).await?,
+            Operation::Discuss {
+                project_id,
+                room_id,
+                snapshot,
+                question,
+                minutes,
+            } => {
+                collaboration::discuss(&tx, &project_id, &room_id, &snapshot, question, minutes)
+                    .await?
+            }
             Operation::OpenRoom(room) => collaboration::open(&tx, room).await?,
             Operation::SendTurn { request, approval } => {
                 collaboration::send(&tx, &request, &approval, self.mismatch).await?

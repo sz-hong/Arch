@@ -29,6 +29,7 @@ pub mod scheduler;
 pub mod skills;
 pub mod tools;
 pub mod training;
+pub mod workflow;
 pub mod workspace;
 pub use arch_domain::{MAX_MONEY, ServiceState, quote};
 
@@ -286,6 +287,14 @@ pub enum Operation {
     RejectEdit(workspace::Task),
     #[serde(rename = "collab.open")]
     OpenRoom(collaboration::Open),
+    #[serde(rename = "collab.discuss")]
+    Discuss {
+        project_id: String,
+        room_id: String,
+        snapshot: String,
+        question: String,
+        minutes: u32,
+    },
     #[serde(rename = "collab.list")]
     Rooms {
         project_id: String,
@@ -363,6 +372,24 @@ pub enum Operation {
     Transfer(operations::Transfer),
     #[serde(rename = "plan.preview")]
     PreviewPlan(planning::Goal),
+    #[serde(rename = "workflow.preview")]
+    WorkflowPreview(workflow::Dispatch),
+    #[serde(rename = "workflow.start")]
+    WorkflowStart(workflow::Dispatch),
+    #[serde(rename = "workflow.submit")]
+    WorkflowSubmit(workflow::Submission),
+    #[serde(rename = "workflow.quotes")]
+    WorkflowQuotes {
+        project_id: String,
+        revision: u64,
+        task: String,
+        grant_id: String,
+        calls: Vec<tools::Args>,
+    },
+    #[serde(rename = "workflow.get")]
+    WorkflowGet { project_id: String },
+    #[serde(rename = "workflow.change")]
+    WorkflowChange(workflow::Change),
     #[serde(rename = "plan.create")]
     CreatePlan {
         request: planning::Goal,
@@ -673,6 +700,7 @@ impl Operation {
             Self::StageEdit(_) => Some("workspace.staged"),
             Self::IntegrateEdit(_) => Some("workspace.integrated"),
             Self::RejectEdit(_) => Some("workspace.rejected"),
+            Self::Discuss { .. } => Some("collab.discussed"),
             Self::OpenRoom(_) => Some("collab.opened"),
             Self::SendTurn { .. } => Some("collab.sent"),
             Self::Collect { .. } => Some("collab.collected"),
@@ -688,6 +716,10 @@ impl Operation {
             Self::ManagementDecision(_) => Some("management.decided"),
             Self::Prioritize(_) => Some("operations.changed"),
             Self::Transfer(_) => Some("operations.transferred"),
+            Self::WorkflowQuotes { .. } => Some("workflow.quoted"),
+            Self::WorkflowStart(_) => Some("workflow.started"),
+            Self::WorkflowSubmit(_) => Some("workflow.submitted"),
+            Self::WorkflowChange(_) => Some("workflow.changed"),
             Self::CreatePlan { .. } => Some("plan.created"),
             Self::DecidePlan(_) => Some("plan.decided"),
             Self::Organize(_) => Some("org.changed"),
