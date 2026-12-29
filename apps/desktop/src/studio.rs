@@ -394,6 +394,12 @@ fn allowed(method: &str, params: &Value) -> bool {
         "operations.list" | "operations.get" | "operations.set" | "operations.transfer" => {
             operations_allowed(method, params)
         }
+        "workflow.get" => {
+            uuid(&params["project_id"]) && params.as_object().is_some_and(|o| o.len() == 1)
+        }
+        "workflow.change" | "workflow.preview" | "workflow.start" | "workflow.submit" => {
+            workflow_allowed(method, params)
+        }
         "plan.preview" | "plan.create" | "plan.list" | "plan.get" | "plan.quote"
         | "plan.decide" => plan_allowed(method, params),
         "autonomy.list" => {
@@ -1753,4 +1759,57 @@ fn official_catalog_only_allows_bounded_decisions() {
     assert!(allowed("official.change", &p));
     p["url"] = json!("https://example.invalid");
     assert!(!allowed("official.change", &p));
+}
+
+fn workflow_allowed(method: &str, p: &Value) -> bool {
+    if !uuid(&p["project_id"]) || !p["revision"].is_u64() {
+        return false;
+    }
+    let count = |v: &Value, n| v.as_object().is_some_and(|o| o.len() == n);
+    let label = |v: &Value| {
+        v.as_str()
+            .is_some_and(|s| !s.trim().is_empty() && s.len() <= 96)
+    };
+    if method == "workflow.submit" {
+        return count(p, 4) && label(&p["task"]) && uuid(&p["run_id"]);
+    }
+    if method == "workflow.preview" || method == "workflow.start" {
+        return label(&p["task"])
+            && p["max_output_tokens"]
+                .as_u64()
+                .is_some_and(|n| (1..=4096).contains(&n))
+            && (count(p, 4)
+                || method == "workflow.start"
+                    && count(p, 5)
+                    && p["approval"].as_str().is_some_and(|s| {
+                        s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+                    }));
+    }
+    let c = &p["command"];
+    if !count(p, 3) || !label(&c["id"]) {
+        return false;
+    }
+    match c["kind"].as_str() {
+        Some("launch") => {
+            count(c, 5)
+                && uuid(&c["session"])
+                && label(&c["goal"])
+                && c.get("template").is_some_and(|v| v.is_null() || label(v))
+        }
+        Some("automate") => count(c, 3) && c["enabled"].is_boolean(),
+        Some("review") => count(c, 4) && c["accept"].is_boolean() && label(&c["reason"]),
+        Some("complete_task" | "resume" | "cancel") => count(c, 2),
+        Some("extend") => count(c, 3) && label(&c["reason"]),
+        _ => false,
+    }
+}
+#[test]
+fn workflow_owner_boundary() {
+    let mut p = json!({"project_id":"12345678-1234-1234-1234-123456789abc","revision":1,
+    "command":{"kind":"automate","id":"job","enabled":true}});
+    assert!(allowed("workflow.change", &p));
+    p["command"]["actor"] = json!("owner");
+    assert!(!allowed("workflow.change", &p));
+    p["command"] = json!({"kind":"submit_stage","id":"job"});
+    assert!(!allowed("workflow.change", &p));
 }

@@ -1,0 +1,88 @@
+dialog:has(.employeeFlow) {
+  width: min(820px, 95vw);
+}
+.employeeFlow {
+  max-height: 72vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding-right: 6px;
+}
+.employeeFlow .flowBar,
+.employeeFlow fieldset {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.employeeFlow .flowBar span {
+  margin-left: auto;
+  color: var(--violet);
+}
+.employeeFlow form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 16px;
+}
+.employeeFlow select,
+.employeeFlow input,
+.employeeFlow button {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-width: 0;
+}
+.employeeFlow select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+.employeeFlow button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.employeeFlow button:hover {
+  border-color: var(--violet);
+}
+.employeeFlow .launch {
+  background: var(--button);
+  color: white;
+  justify-content: center;
+}
+.employeeFlow p,
+.employeeFlow label {
+  font-size: 13px;
+  color: var(--sub);
+}
+.employeeFlow article {
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+}
+.employeeFlow fieldset {
+  padding: 0;
+  border: 0;
+  margin: 12px 0 0;
+}
+.employeeFlow summary {
+  color: var(--sky);
+  cursor: pointer;
+  margin-top: 8px;
+}
+.employeeFlow pre {
+  white-space: pre-wrap;
+  background: var(--bg);
+  padding: 12px;
+  max-height: 180px;
+  overflow: auto;
+}
+.employeeFlow [role="alert"] {
+  color: var(--error);
+}
+@media (max-width: 700px) {
+  .employeeFlow form {
+    grid-template-columns: 1fr;
+  }
+}

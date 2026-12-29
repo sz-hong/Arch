@@ -2,7 +2,16 @@
 
 [架構導覽](guide.md) · [Runtime 原始碼](../crates/runtime/src/workflow.rs) · [Core 介接](../crates/adapters/src/postgres/workflow.rs) · [可執行案例](../scripts/check_workflow.py)
 
-此版透過本機 Owner IPC 管理工作。專案可以同時保留原有 plan.* 計畫與新的 workflow.* 工作流程，兩者各自記錄進度。新增流程不會自動開 PR、部署或改變既有產品驗收結果。
+Studio 與本機 Owner IPC 共用同一份工作流程。專案可以同時保留原有 plan.* 計畫與新的 workflow.* 工作流程，兩者各自記錄進度。新增流程不會自動開 PR、部署或改變既有產品驗收結果。
+
+## 在 Studio 執行
+
+1. 在桌面版選擇專案，到「組織與員工」派任員工。確認公司已恢復執行，且有可用名額。
+2. 開啟「員工工作流程」，選擇員工及相符的職位流程，填入目標並按「建立並啟用」。預設選項會建立一份兩階段流程，先分析，再交付審查。也可重用已發布的流程。
+3. Core 在背景推進已啟用的任務。僅 Mock 可自動開始，每次使用其他模型都須先預覽本階段的輸入與預留金額，再確認執行。停用自動模式後，已派送的 Run 繼續執行，須手動收取結果。關閉面板不會停止 Core。
+4. 在待審查的任務展開執行結果，填寫原因後通過或退回。退回會保留先前階段的檢查點。最後由 Owner 確認結案。
+
+既有任務預設維持手動。IPC 可用 workflow.change 的 automate 指令設定 id 和 enabled。launch 指令在一次交易內建立任務並啟用自動模式，需要 id、goal、session 和 template，預設流程使用 null。workflow.get 回傳 eligible 派任、各派任下一個可執行任務 next，以及 board.automatic 中的任務 ID。
 
 ## 重現範例
 
@@ -47,6 +56,6 @@ python3 -B scripts/check_workflow.py
 
 ## 已知限制
 
-- Owner 透過 Core 操作。角色獨立登入、主管自主編輯及自動派任、Studio 操作介面、External Agent 接入與通用工具平行排程尚未實作。現有多步模型仍限已核准的試算流程。
+- Owner 透過 Core 操作。角色獨立登入、主管自主編輯及自動派任、Studio 流程編輯器、External Agent 接入與通用工具平行排程尚未實作。現有多步模型仍限已核准的試算流程。
 - 每個專案最多 256 個任務，單版狀態上限 128 KiB。每次變更保留整版資料，尚未提供壓縮或清理。請先使用測試公司。
 - 新增 employee_workflow、employee_attempt、collab_follow_up 資料表。舊版 Core 不認識工作流程隔離規則，回退前請停妥 Core 並還原升級前的[完整備份](v0.13.0/BACKUP.md)。
