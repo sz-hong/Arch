@@ -47,6 +47,7 @@ pub struct Member {
 pub type Directory = Map<String, Member>;
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Board {
+    pub tasks: Map<String, Task>,
     pub revision: u64,
     stages: Map<String, (String, Stage)>,
     templates: Map<String, Vec<Template>>,
@@ -61,6 +62,21 @@ pub struct Change {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    Assign {
+        id: String,
+        goal: String,
+        parent: Option<String>,
+        needs: Set<String>,
+        template: String,
+        session: String,
+        priority: u8,
+    },
+    Replan {
+        id: String,
+        needs: Set<String>,
+        session: String,
+        priority: u8,
+    },
     Stage {
         department: String,
         stage: Stage,
@@ -72,7 +88,81 @@ pub enum Command {
         stages: Vec<String>,
     },
 }
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    Assigned,
+    Running,
+    Waiting,
+    Blocked,
+    Reviewing,
+    Ready,
+    Completed,
+    Cancelled,
+}
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Task {
+    pub goal: String,
+    pub parent: Option<String>,
+    pub needs: Set<String>,
+    pub session: String,
+    pub template: String,
+    pub version: u64,
+    pub stage: usize,
+    pub state: State,
+    pub priority: u8,
+    pub order: u64,
+}
+impl Task {
+    fn dependencies(&self) -> impl Iterator<Item = &String> {
+        self.needs.iter().chain(self.parent.iter())
+    }
+}
 impl Board {
+    pub fn candidates(&self, template: &Template, people: &Directory) -> Vec<String> {
+        let mut eligible = people
+            .iter()
+            .filter(|(_, m)| m.department == template.department && m.title == template.title)
+            .map(|(sid, _)| {
+                (
+                    self.tasks
+                        .values()
+                        .filter(|t| {
+                            t.session == *sid
+                                && !matches!(t.state, State::Cancelled | State::Completed)
+                        })
+                        .count(),
+                    sid.clone(),
+                )
+            })
+            .collect::<Vec<_>>();
+        eligible.sort();
+        eligible.into_iter().map(|(_, id)| id).collect()
+    }
+    pub fn pinned(&self, t: &Task) -> Result<&Template> {
+        self.templates
+            .get(&t.template)
+            .and_then(|v| v.iter().find(|v| v.version == t.version))
+            .ok_or("unknown_workflow")
+    }
+    pub fn current(&self, t: &Task) -> Result<&Stage> {
+        self.pinned(t)?.stages.get(t.stage).ok_or("invalid_stage")
+    }
+    fn validate_graph(&self) -> Result<()> {
+        let mut resolved = Set::<&String>::new();
+        while resolved.len() < self.tasks.len() {
+            let before = resolved.len();
+            for (id, t) in &self.tasks {
+                if t.dependencies().all(|d| resolved.contains(d)) {
+                    resolved.insert(id);
+                }
+            }
+            if resolved.len() == before {
+                return Err("invalid_dependency");
+            }
+        }
+        Ok(())
+    }
     // Apply on a copy; a rejected transition must never advance revision.
     pub fn apply(&self, change: Change, people: &Directory) -> Result<Self> {
         require(self.revision == change.revision)?;
@@ -83,6 +173,64 @@ impl Board {
     }
     fn transition(&mut self, command: Command, people: &Directory) -> Result<()> {
         match command {
+            Command::Assign {
+                id,
+                goal,
+                parent,
+                needs,
+                template,
+                session,
+                priority,
+            } => {
+                let wf = self
+                    .templates
+                    .get(&template)
+                    .and_then(|v| v.last())
+                    .ok_or("unknown_workflow")?;
+                require(
+                    self.tasks.len() < 256
+                        && valid_label(&id)
+                        && valid_label(&goal)
+                        && !self.tasks.contains_key(&id)
+                        && priority <= 4
+                        && self.candidates(wf, people).contains(&session),
+                )?;
+                self.tasks.insert(
+                    id,
+                    Task {
+                        goal,
+                        parent,
+                        needs,
+                        session,
+                        template,
+                        version: wf.version,
+                        stage: 0,
+                        state: State::Assigned,
+                        priority,
+                        order: self.revision,
+                    },
+                );
+                self.validate_graph()?;
+            }
+            Command::Replan {
+                id,
+                needs,
+                session,
+                priority,
+            } => {
+                let t = self.tasks.get(&id).ok_or("unknown_task")?;
+                require(
+                    priority <= 4
+                        && matches!(t.state, State::Assigned | State::Blocked)
+                        && self.candidates(self.pinned(t)?, people).contains(&session),
+                )?;
+                let t = self.tasks.get_mut(&id).unwrap();
+                t.needs = needs;
+                t.priority = priority;
+                t.session = session;
+                t.order = self.revision;
+                self.validate_graph()?;
+            }
             Command::Stage { department, stage } => {
                 require(
                     people
