@@ -135,6 +135,20 @@ def scenario(home):
         assert board()["tasks"]["auto"]["state"] == "ready"
         change("complete_task", id="auto")
         assert "auto" not in board()["automatic"]
+        change("launch", id="starter", goal="Check delivery", session=sid, template=None)
+        for attempt in (1, 2):
+            for _ in range(600):
+                state = board()["tasks"]["starter"]
+                if state["state"] == "reviewing":
+                    break
+                time.sleep(.1)
+            assert state["state"] == "reviewing", state
+            assert state["progress"]["attempts"] == attempt
+            assert len(state["progress"]["checkpoints"]) == 1
+            change("review", id="starter", accept=attempt == 2,
+                   reason="Verified" if attempt == 2 else "Add validation")
+        change("complete_task", id="starter")
+        assert len(board()["tasks"]["starter"]["progress"]["checkpoints"]) == 2
         print("Employee workflow OK")
     finally:
         if child.poll() is None:

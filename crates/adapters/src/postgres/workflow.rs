@@ -26,7 +26,10 @@ pub(super) async fn load(
 }
 pub(super) async fn get(tx: &Transaction<'_>, project: &str) -> Result<Value, Failure> {
     let (board, people) = load(tx, project).await?;
-    Ok(json!({"candidates":board.roster(&people),"board":board}))
+    let next: Vec<_> = people.keys().filter_map(|s| board.next(s)).collect();
+    Ok(
+        json!({"candidates":board.roster(&people),"board":board,"eligible":people.keys().collect::<Vec<_>>(),"next":next}),
+    )
 }
 pub(super) async fn save(
     tx: &Transaction<'_>,
