@@ -54,6 +54,7 @@ import {
 import { Logo, Modal, Workspace } from "./Workspace"
 import { CodeWorkspace, type Draft } from "./CodeWorkspace"
 import { Collaboration } from "./Collaboration"
+import { EmployeeFlow } from "./EmployeeFlow"
 import { Planning } from "./Planning"
 import { Performance } from "./Performance"
 import { Autonomy } from "./Autonomy"
@@ -105,6 +106,7 @@ const titles = {
   code: "開發工作區",
   collab: "協作與會議",
   planning: "任務規劃",
+  employeeFlow: "員工工作流程",
   operations: "公司營運中心",
   organization: "組織與員工",
   memory: "知識與記憶",
@@ -521,6 +523,9 @@ function App() {
               <MessagesSquare />
               協作與會議
             </button>
+            <button disabled={offline || demo || !project} onClick={() => open("employeeFlow")}>
+              <Layers />員工工作流程
+            </button>
             <button disabled={offline || demo || !project} onClick={() => open("planning")}>
               <Workflow />
               任務規劃
@@ -705,6 +710,7 @@ function App() {
               />
             </Suspense>
           )}
+          {modal === "employeeFlow" && project && control && <EmployeeFlow key={pid} project={project} control={control}/>}
           {modal === "planning" && project && control && (
             <Planning
               profiles={profiles}

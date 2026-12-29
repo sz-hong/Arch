@@ -48,6 +48,8 @@ pub type Directory = Map<String, Member>;
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Board {
     #[serde(default)]
+    pub automatic: Set<String>,
+    #[serde(default)]
     pub messages: Vec<Message>,
     #[serde(default)]
     pub caps: Map<String, i64>,
@@ -66,6 +68,16 @@ pub struct Change {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    Launch {
+        id: String,
+        goal: String,
+        session: String,
+        template: Option<String>,
+    },
+    Automate {
+        id: String,
+        enabled: bool,
+    },
     Message {
         id: String,
         recipient: String,
@@ -326,6 +338,8 @@ impl Board {
         let mut next = self.clone();
         next.revision += 1;
         next.transition(change.command, people)?;
+        next.automatic
+            .retain(|id| !matches!(next.tasks[id].state, State::Completed | State::Cancelled));
         for t in next
             .tasks
             .values_mut()
@@ -343,6 +357,83 @@ impl Board {
     }
     fn transition(&mut self, command: Command, people: &Directory) -> Result<()> {
         match command {
+            Command::Launch {
+                id,
+                goal,
+                session,
+                template,
+            } => {
+                let m = people.get(&session).ok_or("assignment_expired")?;
+                let template = if let Some(name) = template {
+                    name
+                } else {
+                    let name = format!("studio-{}", self.revision);
+                    let mut stages = Vec::new();
+                    for (label, objective, acceptance, review) in [
+                        ("分析", "整理需求與風險", "列出驗證條件", false),
+                        (
+                            "交付",
+                            "提出具體方案與驗證步驟",
+                            "由負責人審查交付內容",
+                            true,
+                        ),
+                    ] {
+                        let stage_name = format!("{label} · {}", self.revision);
+                        require(!self.stages.contains_key(&stage_name))?;
+                        self.transition(
+                            Command::Stage {
+                                department: m.department.clone(),
+                                stage: Stage {
+                                    name: stage_name.clone(),
+                                    objective: objective.into(),
+                                    acceptance: acceptance.into(),
+                                    review,
+                                    actions: Set::from([Action::SubmitStage, Action::CompleteTask]),
+                                    steps: 4,
+                                },
+                            },
+                            people,
+                        )?;
+                        stages.push(stage_name);
+                    }
+                    require(!self.templates.contains_key(&name))?;
+                    self.transition(
+                        Command::Publish {
+                            department: m.department.clone(),
+                            name: name.clone(),
+                            title: m.title.clone(),
+                            stages,
+                        },
+                        people,
+                    )?;
+                    name
+                };
+                self.transition(
+                    Command::Assign {
+                        id: id.clone(),
+                        session,
+                        template,
+                        goal,
+                        parent: None,
+                        needs: Set::new(),
+                        priority: 2,
+                    },
+                    people,
+                )?;
+                self.automatic.insert(id);
+            }
+            Command::Automate { id, enabled } => {
+                let t = self.task(&id)?;
+                if enabled {
+                    require(
+                        people.contains_key(&t.session)
+                            && !matches!(t.state, State::Completed | State::Cancelled),
+                    )?;
+                    self.automatic.insert(id);
+                } else {
+                    self.automatic.remove(&id);
+                }
+            }
             Command::Message {
                 id,
                 recipient,
