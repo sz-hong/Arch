@@ -29,6 +29,7 @@ pub mod scheduler;
 pub mod skills;
 pub mod tools;
 pub mod training;
+pub mod workflow;
 pub mod workspace;
 pub use arch_domain::{MAX_MONEY, ServiceState, quote};
 
