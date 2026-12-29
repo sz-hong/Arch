@@ -110,7 +110,7 @@ impl Store {
         let mut progress = Progress::default();
         let timeout = Duration::from_secs(run.plan.timeout_seconds.into());
         let error = match tokio::time::timeout(timeout, self.turns(&run, &mut progress)).await {
-            Ok(Ok(())) => None,
+            Ok(Ok(())) => return Ok(()),
             Ok(Err(Stop::Halt(code))) => Some(code),
             Ok(Err(Stop::Db(e))) => return Err(e),
             Err(_) => Some("deadline_exceeded"),
@@ -269,10 +269,17 @@ impl Store {
                 )
                 .await?;
             }
+            // The last observation, output, billing and terminal events must
+            // commit together. A crash before commit leaves an unmatched
+            // dispatch for reconciliation, never a partially published answer.
+            let terminal = !matches!(action, Ok(None));
+            if terminal {
+                Self::settle_remote(&tx, rid, action.err(), progress.last.as_ref(), false).await?;
+            }
             tx.commit().await?;
             drop(client);
             self.changed.send_replace(());
-            if action?.is_some() {
+            if terminal {
                 return Ok(());
             }
         }
