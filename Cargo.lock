@@ -131,6 +131,7 @@ name = "arch-runtime"
 version = "0.1.0"
 dependencies = [
  "arch-domain",
+ "futures-util",
  "serde",
  "serde_json",
  "tokio",

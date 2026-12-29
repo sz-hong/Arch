@@ -55,6 +55,22 @@ impl RunStore for Store {
         self.remote(job).await
     }
 
+    async fn interrupt(&self, id: &str) -> Result<(), Error> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        let row = tx
+            .query_one("SELECT state FROM run WHERE id=$1 FOR UPDATE", &[&id])
+            .await?;
+        let state: &str = row.get(0);
+        if matches!(state, "running" | "cancelling") {
+            finish(&tx, id, state, "interrupted", Some("worker_interrupted")).await?;
+        }
+        tx.commit().await?;
+        self.changed.send_replace(());
+        self.wake.notify_one();
+        Ok(())
+    }
+
     async fn claim(&self) -> Result<Option<Job>, Error> {
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
