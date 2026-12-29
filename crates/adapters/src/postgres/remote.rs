@@ -214,6 +214,19 @@ impl Store {
     ) -> Result<(), Error> {
         let mut client = self.client.lock().await;
         let tx = client.transaction().await?;
+        Self::settle_remote(&tx, rid, error, evidence.as_ref(), unsent).await?;
+        tx.commit().await?;
+        self.changed.send_replace(());
+        Ok(())
+    }
+
+    pub(super) async fn settle_remote(
+        tx: &tokio_postgres::Transaction<'_>,
+        rid: &str,
+        error: Option<&str>,
+        evidence: Option<&Evidence>,
+        unsent: bool,
+    ) -> Result<(), Error> {
         let row = tx.query_one(
             "SELECT r.state,p.model,p.limits_json,u.reserved FROM run r JOIN profile p ON p.id=r.profile_id
              JOIN usage u ON u.run_id=r.id WHERE r.id=$1 FOR UPDATE OF r",
@@ -228,11 +241,10 @@ impl Store {
         let error = if state == "cancelled" { None } else { error };
         let limits = serde_json::from_value::<Limits>(row.get(2)).ok();
         let mut measured = evidence
-            .as_ref()
             .and_then(|e| e.usage)
             .and_then(|(i, o)| limits.as_ref()?.price(i, o).map(|charge| (i, o, charge)));
         // Unrepresentable charges also need Owner review and must keep their hold.
-        let mut over = evidence.as_ref().is_some_and(|e| e.usage.is_some());
+        let mut over = evidence.is_some_and(|e| e.usage.is_some());
         // A multi-step run rounds each invoice independently. If any dispatch
         // lacks a trustworthy usage report, keep the full hold for reconciliation.
         let totals=tx.query_one(
@@ -285,7 +297,7 @@ impl Store {
             .await?;
         }
         let mut proof = json!({"requested_model":row.get::<_,&str>(1),
-            "reported_model":evidence.as_ref().and_then(|e|e.model.as_ref()),
+            "reported_model":evidence.and_then(|e|e.model.as_ref()),
             "price_version":limits.map(|l|l.price_version),"received_done":evidence.is_some(),
             "usage_status":status,"overrun":over});
         if dispatched > 0 {
@@ -293,24 +305,22 @@ impl Store {
             proof["requested_steps"] = json!(dispatched);
             proof["observed_steps"] = json!(observed);
         }
-        event(&tx, rid, "provider", proof).await?;
+        event(tx, rid, "provider", proof).await?;
         tx.execute(
             "UPDATE run SET state=$2,ended_at=now(),error_code=$3 WHERE id=$1",
             &[&rid, &state, &error],
         )
         .await?;
         if state == "completed" {
-            super::collaboration::route_appeal(&tx, rid).await?;
+            super::collaboration::route_appeal(tx, rid).await?;
         }
         event(
-            &tx,
+            tx,
             rid,
             state,
             json!({"usage_status":status,"error_code":error}),
         )
         .await?;
-        tx.commit().await?;
-        self.changed.send_replace(());
         Ok(())
     }
 }

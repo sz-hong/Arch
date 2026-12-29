@@ -105,6 +105,8 @@ Agent Loop 採用[混合自適應策略](HARNESS.md#已確認的-agent-loop-策�
 
 [HTTPS Adapter](../../crates/adapters/src/gateway.rs)限制連線 10 秒、單次讀取 20 秒、請求 180 秒。僅接受 HTTP 200 與 text/event-stream。SSE 總量上限 8 MiB，單行及事件資料各 512 KiB，正文 256 KiB。以 stop 或 length 加 [DONE] 確認結束。length 保留部分輸出並回 output_limit。沒有可信用量時，即使文字已完成，費用仍待對帳。401、429、5xx、重新導向、逾時、格式錯誤均終止這次工作，不切換模型或重試。已提交的文字可補讀。
 
+> 多步 Agent 收到最終答案或拒絕工具提案時，在同一筆交易保存最後觀察、輸出、用量、終態與事件。交易未提交即中斷時，已派送且缺少觀察的請求仍需對帳，不會重送。中間工具步驟仍逐步提交。
+
 ## 首版執行提案
 
 | 元件 | 責任 |

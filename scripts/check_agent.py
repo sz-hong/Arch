@@ -175,6 +175,7 @@ def scenario(home, endpoint, bind, connect_studio, request, cli, restart):
     events = [json.loads(x)["event"] for x in cli("--watch", input=json.dumps(stream), check=True).stdout.splitlines()[1:]]
     assert events.count("run.model_requested") == 3 and events.count("run.tool_completed") == 2
     assert events[-1] == "run.completed"
+    answered = rid
     if connect_studio:
         audit_ui(connect_studio, cli)
     assert wait(submit("direct"))["usage"]["actual"] == 46
@@ -185,7 +186,8 @@ def scenario(home, endpoint, bind, connect_studio, request, cli, restart):
             ("denied", "tool_denied", 1, {}), ("scope", "invalid_tool_call", 1, {}),
             ("invalid", "invalid_tool_call", 1, {}), ("parallel", "invalid_tool_call", 1, {}),
             ("mixed", "invalid_tool_call", 1, {}), ("over", "token_limit", 1, {})]:
-        info = wait(submit(name, **changes), "failed", code)
+        stopped = submit(name, **changes)
+        info = wait(stopped, "failed", code)
         assert len(info["agent_steps"]) == count and info["output_bytes"] == 0
         assert sum(prompt == name for prompt, _ in calls) == count
         assert info["agent_steps"][-1]["decision"]["error"] == code
@@ -236,6 +238,15 @@ def scenario(home, endpoint, bind, connect_studio, request, cli, restart):
     assert request("st", "system.status")["budget"]["held"] == 0
     with psycopg.connect(host=str(home / ".arch-ipc"), dbname="postgres", user="arch_admin",
                          password=(home / "data/Arch/database.key").read_text()) as db:
+        # PostgreSQL xmin identifies the transaction that wrote each row.
+        # Neither a final answer nor a rejected last tool may be visible alone.
+        for run_id, state in [(answered, "completed"), (stopped, "failed")]:
+            assert db.execute("""
+                SELECT o.xmin=r.xmin AND o.xmin=u.xmin AND o.xmin=e.xmin
+                FROM agent_observation o JOIN run r ON r.id=o.run_id
+                JOIN usage u ON u.run_id=r.id JOIN event e ON e.run_id=r.id
+                WHERE r.id=%s AND e.kind=%s AND o.decision->>'kind' IN ('answer','stopped')
+            """, (run_id, "run." + state)).fetchall() == [(True,)]
         for table in ("agent_call", "agent_observation", "event", "receipt"):
             assert not db.execute(f"SELECT 1 FROM {table} t WHERE to_jsonb(t)::text LIKE '%do not forward%'").fetchone()
     subprocess.run([CORE, "--forget-key", profile], check=True)
