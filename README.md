@@ -1,31 +1,52 @@
 <div align="center">
-  <img src="apps/desktop/mark.svg" alt="Arch 標誌" width="96" height="96">
+  <img src="apps/desktop/mark.svg" alt="Arch 標誌" width="84" height="84">
   <h1>Arch</h1>
-  <p><strong>在一個桌面工作區裡，帶領 AI 團隊把產品需求做成可驗收的成果。</strong></p>
+  <p><strong>在桌面上組建 AI 團隊，從一份需求追蹤到每次提交、測試與驗收。</strong></p>
   <p>
-    <a href="https://github.com/sz-hong/Arch/releases">下載 · v0.1.0 Alpha</a> ·
-    <a href="docs/README.md">技術文件</a> ·
-    <a href="docs/CHANGELOG.md">版本紀錄</a> ·
+    <a href="#快速開始">快速開始</a> ·
+    <a href="docs/guide.md">五大架構</a> ·
+    <a href="examples/orders/README.md">訂單範例</a> ·
+    <a href="docs/README.md">文件</a> ·
+    <a href="https://github.com/sz-hong/Arch/releases">下載</a> ·
     <a href="CONTRIBUTING.md">參與開發</a>
   </p>
 </div>
 
-Arch 是以公司分工為核心的多 Agent 系統。你以 **Owner** 的身分向總經理提出產品目標，確認版本優先順序、預算和部署環境。你可以在 **Arch Studio** 查看部門分工、直接詢問員工，並沿著任務紀錄檢查 Git 變更與測試結果。
+Arch 是一個以公司分工為核心的多 Agent 桌面應用。你是 **Owner**，可以向總經理提出目標、調整分工、直接詢問員工，並決定預算、發布與驗收。Arch Studio 把團隊的任務紀錄和專案的 Git 版本放在一起，方便你查明誰做了什麼、測過哪一版。
 
-![Arch Studio 的產品驗收畫面](docs/v0.13.0/images/acceptance.png)
+> **Alpha** · 目前可用本機 Mock 體驗指定流程。真實模型、跨平台安裝與雲端交付仍在驗證中。詳見 [v1.0 發布清單](docs/V1.md)。
 
-## 從一個產品需求開始
+![Arch Studio 顯示已驗收的網站、驗收摘要與本機發布紀錄](docs/v0.13.0/images/acceptance.png)
 
-> 建立訂單管理系統。顧客只能看自己的訂單，重送請求不能重複下單，只有管理員能變更訂單狀態。
+## 一份需求如何交給團隊
 
-1. **確認交付範圍。** 建立專案，指定本版驗收條件和下一版目標。範例採用 Cloudflare Pages、Render API 與 PostgreSQL。
-2. **檢查分工。** 在任務規劃選擇「訂單管理」，預覽團隊與相依任務，設定資源限制並啟用派送。
-3. **驗證成果。** 在開發工作區提交門市菜單，回到計畫執行訂單測試。核對下單、重送與權限隔離結果，以及報告對應的 Git 提交。
-4. **決定是否交付。** 檢查變更、審查意見及部署證據。雲端資源、正式發布及產品驗收由 Owner 決定。
+> 做一個訂單管理系統。顧客只能看自己的訂單，重送不能重複下單，只有管理員能變更狀態。
 
-[訂單範例](examples/orders/README.md) · [部署規劃](docs/v0.13.0/DEPLOYMENT.md) · [產品驗收](docs/v0.13.0/ACCEPTANCE.md)
+1. **定義完成條件。** 在專案中記錄本版目標、下一版範圍和部署環境。把「重送同一筆請求只產生一張訂單」列入驗收。
+2. **確認分工。** 在「任務規劃」選擇「訂單管理」，檢查團隊成員、相依任務與資源限制，再啟用派送。
+3. **核對結果。** 在開發工作區提交門市菜單，回到計畫執行訂單測試。核對重送、顧客隔離與管理員權限，確認報告對應目前的 Git 提交。
+4. **決定是否交付。** 檢查驗收摘要與發布紀錄。產品驗收和正式發布需要分別核准。
 
-## 下載與啟動
+[查看範例程式](examples/orders/README.md) · [重現本機驗收](docs/v0.13.0/ACCEPTANCE.md) · [了解部署決策](docs/v0.13.0/DEPLOYMENT.md)
+
+## 快速開始
+
+### 在瀏覽器試看 Studio
+
+準備 Git、Node.js 24.22.3 和 pnpm 10.28.2。這個模式使用離線示範資料，無須 PostgreSQL 或模型金鑰。
+
+```sh
+git clone https://github.com/sz-hong/Arch.git
+cd Arch
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+開啟 [localhost 工作區](http://127.0.0.1:1420)。要測試 Core、資料保存或原生工具，請先停止示範伺服器，桌面開發模式會使用同一個連接埠。
+
+### 執行原生桌面版
+
+首次試用建議使用獨立測試帳號。若已有 Arch 資料，先停止 Core 並[備份公司資料](docs/v0.13.0/BACKUP.md)。啟動新版可能升級資料庫。
 
 | 平台 | 目前可用版本 |
 | --- | --- |
@@ -43,11 +64,20 @@ Arch 是以公司分工為核心的多 Agent 系統。你以 **Owner** 的身分
 
 這批預發行程式尚未經商業簽署或 Apple 公證。使用其他版本時請以[該版本的發行說明](https://github.com/sz-hong/Arch/releases)為準。
 
-### Linux 快速體驗
+若使用隨附 Git 與 PostgreSQL 的安裝檔，請改讀[安裝與更新指南](docs/INSTALL.md)。Linux 依 [Linux 指南](scripts/linux/README.md)準備系統依賴。
 
-請先閱讀[系統需求與備份注意事項](scripts/linux/README.md)。需要 Git、PostgreSQL 16、Python 3.10 以上及 WebKitGTK 4.1 等系統元件。已有公司資料時，請先停止舊版 Core 並完整備份。建議以全新的普通使用者帳號試用。
+### 從原始碼啟動
 
-從發行頁下載 `Arch-Linux-x86_64.run` 和 `SHA256SUMS` 到同一目錄，執行以下指令。校驗與自測都成功後才會開啟桌面。
+從原始碼啟動需另備 rustup、Rust 1.93.0、[Tauri 平台依賴](https://v2.tauri.app/start/prerequisites/) 及 PostgreSQL 16。讓 Core 能從 PATH 找到 `initdb`、`pg_ctl` 和 `postgres`，或將 `ARCH_PG_BIN` 設為這些工具所在目錄的絕對路徑。在已安裝前端依賴的專案根目錄執行：
+
+```sh
+pnpm desktop dev
+```
+
+<details>
+<summary>Linux 單檔啟動器自測</summary>
+
+在下載目錄執行下列指令。自測會用臨時公司與 Mock 跑五個團隊節點和九項訂單檢查。
 
 ```sh
 grep '  Arch-Linux-x86_64.run$' SHA256SUMS | sha256sum -c - &&
@@ -56,20 +86,22 @@ chmod +x Arch-Linux-x86_64.run &&
 ./Arch-Linux-x86_64.run --studio
 ```
 
-自測會建立暫時的測試公司，透過 Mock 執行五個團隊節點和九項訂單檢查，全程無須 API 金鑰或雲端帳號。關閉視窗後 Core 可繼續運作。確認工作已儲存後，可執行 `./Arch-Linux-x86_64.run --stop` 停止服務。
+關閉視窗後 Core 可繼續運作。儲存工作後可用 `./Arch-Linux-x86_64.run --stop` 停止服務。
 
-## 系統如何運作
+</details>
 
-| 模組 | 用途 |
+## 五大架構
+
+| 主題 | 可以追查的問題 |
 | --- | --- |
-| [Arch Studio](docs/v0.1.0/STUDIO.md) | 使用 Tauri、React 和 TypeScript 呈現公司、專案、對話與開發工作區。 |
-| [Arch Core](docs/v0.1.0/RUNTIME.md) | Rust 背景服務負責任務、模型請求、用量與事件。支援 Mock 及相容的 Chat Completions、Responses 文字端點。 |
-| [工具與能力](docs/workbench.md) | 管理 Skill、MCP 連線與授權範圍。個別工具受平台和沙箱能力限制。 |
-| [專案與資料](docs/v0.1.0/DATABASE.md) | PostgreSQL 保存公司狀態與任務紀錄，Git 追蹤專案版本。 |
-| [監察與決策](docs/oversight.md) | Owner 可檢查決策、預算與風險。獨立監察的範圍包含總經理。 |
+| [Agent Runtime · 執行與記憶](docs/guide.md#runtime) | 這一輪模型看到了哪些歷史、花了多少預算、為何停止？ |
+| [Organization · 組織與協作](docs/guide.md#organization) | 誰負責任務？前一個部門交付了什麼？ |
+| [Permissions · 權限與監察](docs/guide.md#permissions) | 哪些動作需要核准？誰能凍結工作？ |
+| [Capabilities · 工具與擴充](docs/guide.md#capabilities) | Tool、Skill 和 MCP 各能做什麼？Hooks 與外部 Agent 進度如何？ |
+| [Project Lifecycle · 專案交付](docs/guide.md#lifecycle) | 哪一份測試報告能證明目前的版本符合需求？ |
 
-## 開發狀態
+## 參與開發
 
-目前為 Alpha。首要目標是讓需求、開發、測試、審查與雲端交付可以逐項追溯。原生安裝、跨平台還原、真實模型與雲端供應商的端到端驗收仍在進行。各功能的完成範圍見 [v1.0 發布清單](docs/V1.md)。
+先讀[貢獻指南](CONTRIBUTING.md)和[架構導覽](docs/guide.md)，再依[版本紀錄](docs/CHANGELOG.md)核對變更。回報問題時請附平台、版本、重現步驟與預期結果。涉及漏洞或敏感資料時請依[安全指引](SECURITY.md)處理。
 
-想從原始碼建置，請從[開發指南](CONTRIBUTING.md)開始。每項功能或修復各自送出 PR，交由部門主管與總經理審查。回報安全問題前請閱讀[安全指引](SECURITY.md)，請勿附上 API 金鑰、登入碼或公司資料庫。
+**授權狀態** · 目前版本庫尚未附上開源授權條款。
