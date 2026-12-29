@@ -73,6 +73,12 @@ def scenario(home):
         call("system.resume", reason="workflow test")
         change("set_cap", scope="task/one", limit_usd_micro=0)
         change("set_cap", "workflow_denied", scope="task/unknown", limit_usd_micro=1)
+        question = change("message", id="one", recipient=lead["session_id"],
+                          action="request_information", priority=1, body="Scope?")
+        assert board()["tasks"]["one"]["state"] == "waiting"
+        change("resume", "workflow_denied", id="one")
+        change("reply", revision=question["revision"], body="Local only")
+        change("reply", "workflow_denied", revision=question["revision"], body="Replay")
         args = dict(**p, task="one", revision=board()["revision"], max_output_tokens=1024)
         call("workflow.start", "workflow_stale", **dict(args, task="two"))
         call("workflow.preview", **args)

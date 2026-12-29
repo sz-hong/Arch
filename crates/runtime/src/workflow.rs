@@ -48,6 +48,8 @@ pub type Directory = Map<String, Member>;
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Board {
     #[serde(default)]
+    pub messages: Vec<Message>,
+    #[serde(default)]
     pub caps: Map<String, i64>,
     pub tasks: Map<String, Task>,
     pub revision: u64,
@@ -64,6 +66,17 @@ pub struct Change {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    Message {
+        id: String,
+        recipient: String,
+        action: Action,
+        body: String,
+        priority: u8,
+    },
+    Reply {
+        revision: u64,
+        body: String,
+    },
     SetCap {
         scope: String,
         limit_usd_micro: i64,
@@ -151,6 +164,16 @@ pub struct Progress {
     pub attempts: u16,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Message {
+    pub task: String,
+    pub recipient: String,
+    pub kind: Action,
+    pub body: String,
+    pub priority: u8,
+    pub revision: u64,
+    pub reply: Option<String>,
+}
 impl Board {
     fn dependencies<'a>(&'a self, id: &'a str, t: &'a Task) -> impl Iterator<Item = &'a String> {
         t.needs.iter().chain(
@@ -285,6 +308,115 @@ impl Board {
     }
     fn transition(&mut self, command: Command, people: &Directory) -> Result<()> {
         match command {
+            Command::Message {
+                id,
+                recipient,
+                action,
+                body,
+                priority,
+            } => {
+                let t = self.task(&id)?;
+                require(
+                    people.contains_key(&t.session)
+                        && valid_label(&body)
+                        && priority <= 4
+                        && t.state == State::Assigned
+                        && self.current(t)?.actions.contains(&action),
+                )?;
+                let wait = matches!(action, Action::RequestApproval | Action::RequestInformation);
+                require(
+                    matches!(
+                        action,
+                        Action::Communicate | Action::UpdateProgress | Action::ReportBlocked
+                    ) || wait,
+                )?;
+                require(
+                    recipient != t.session
+                        && (recipient == "owner" || people.contains_key(&recipient)),
+                )?;
+                if action == Action::RequestApproval {
+                    require(
+                        recipient == "owner"
+                            || people.get(&recipient).is_some_and(|m| {
+                                m.lead && m.department == people[&t.session].department
+                            }),
+                    )?
+                }
+                let previous = self.messages.iter().filter(|msg| {
+                    msg.task == id && msg.recipient == recipient && msg.kind == action
+                });
+                let repeat = previous.clone().any(|msg| msg.body == body);
+                let count = previous.count();
+                if wait {
+                    let mut pending = vec![recipient.as_str()];
+                    let mut visited = Set::new();
+                    while let Some(sid) = pending.pop() {
+                        if sid == t.session {
+                            return Err("circular_wait");
+                        }
+                        if visited.insert(sid) {
+                            for msg in &self.messages {
+                                if msg.reply.is_none()
+                                    && matches!(
+                                        msg.kind,
+                                        Action::RequestInformation | Action::RequestApproval
+                                    )
+                                    && self.tasks[&msg.task].state == State::Waiting
+                                    && self.tasks[&msg.task].session == sid
+                                {
+                                    pending.push(&msg.recipient)
+                                }
+                            }
+                        }
+                    }
+                }
+                let t = self.tasks.get_mut(&id).unwrap();
+                if count >= 6 || repeat && count >= 2 {
+                    t.state = State::Blocked;
+                    t.progress.reason = Some("escalate_to_lead".into());
+                } else {
+                    if wait {
+                        t.state = State::Waiting
+                    }
+                    if action == Action::ReportBlocked {
+                        t.state = State::Blocked;
+                        t.progress.reason = Some(body.clone())
+                    }
+                    self.messages.push(Message {
+                        task: id,
+                        kind: action,
+                        body,
+                        priority,
+                        recipient,
+                        revision: self.revision,
+                        reply: None,
+                    });
+                }
+            }
+            Command::Reply { revision, body } => {
+                let msg = self
+                    .messages
+                    .iter_mut()
+                    .find(|m| m.revision == revision)
+                    .ok_or("unknown_message")?;
+                let t = self.tasks.get_mut(&msg.task).ok_or("unknown_task")?;
+                require(
+                    t.state == State::Waiting
+                        && valid_label(&body)
+                        && people.contains_key(&t.session)
+                        && msg.reply.is_none()
+                        && matches!(
+                            msg.kind,
+                            Action::RequestInformation | Action::RequestApproval
+                        )
+                        && (msg.recipient == "owner" || people.contains_key(&msg.recipient)),
+                )?;
+                msg.reply = Some(body.clone());
+                t.state = State::Assigned;
+                t.order = self.revision;
+                t.progress.reason = Some(body);
+                t.priority = t.priority.min(msg.priority);
+            }
             Command::SetCap {
                 scope,
                 limit_usd_micro,
@@ -328,10 +460,7 @@ impl Board {
             }
             Command::Resume { id } => {
                 let t = self.tasks.get_mut(&id).ok_or("unknown_task")?;
-                require(
-                    matches!(t.state, State::Blocked | State::Waiting)
-                        && people.contains_key(&t.session),
-                )?;
+                require(t.state == State::Blocked && people.contains_key(&t.session))?;
                 t.state = State::Assigned;
                 t.order = self.revision;
             }
