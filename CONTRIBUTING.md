@@ -2,6 +2,17 @@
 
 先讀[v0.1.0 手冊](docs/v0.1.0/README.md)與[驗收矩陣](docs/v0.1.0/ACCEPTANCE.md)。目前已有[工程骨架](docs/v0.1.0/ENGINEERING.md)、背景 Core、本機 IPC 握手與 PostgreSQL 儲存。
 
+## 第一次參與
+
+從[五大架構導覽](docs/guide.md)找到相關模組和限制。想先熟悉介面，可執行[瀏覽器示範](README.md#快速開始)。要修改程式，請先完成[建置與測試](#建置與測試)，再依下方各階段說明重現相關案例。
+
+| 變更位置 | 建議先檢查 |
+| --- | --- |
+| [Studio](apps/studio/package.json) 與 [Tauri](apps/desktop/src/main.rs) | 分清離線示範與原生 Core，附重現步驟和去識別化畫面。 |
+| [Core](apps/core/src/main.rs) 與 [Runtime](crates/runtime/src/lib.rs) | 說明對任務狀態、預算、權限與重啟行為的影響。 |
+| [Rust 協議](crates/protocol/src/lib.rs) 與 [TypeScript 協議](packages/protocol/index.ts) | 對照兩端欄位、錯誤與相容性，執行 Rust 和前端測試。 |
+| [文件](docs/README.md) | 區分提案與已驗證行為，標明平台並檢查相對連結。 |
+
 ## 開發前確認
 
 依[版本確認流程](docs/roadmap.md#開發前確認版本目標)核對使用者已同意的當版優先項目、驗收條件和下一版目標。先完成確認，再安排開發。每個工作項目在 PR 內註明所屬版本及決策依據。版本內已確認且範圍未變的工作不必反覆詢問。
