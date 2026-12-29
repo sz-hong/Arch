@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react"
+import { workflowSummary } from "./workflowOutput"
+import { useMemo, useEffect, useRef, useState } from "react"
 import { Check, Play, Pause, RefreshCw } from "lucide-react"
 import { call, money, read, type Control, type Project } from "./client"
 import "./employeeFlow.css"
@@ -44,18 +45,38 @@ const states: Record<string, string> = {
 const tooLong = (value: string) => new TextEncoder().encode(value.trim()).length > 96
 
 function Output({ project, run }: { project: string; run: string }) {
-  const [text, set] = useState("")
+  const [text, set] = useState<string>()
+  const [failed, fail] = useState(false)
+  const rows = useMemo(() => workflowSummary(text ?? ""), [text])
   return (
     <details
       onToggle={(e) => {
-        if (e.currentTarget.open && !text)
-          read(project, run, "output")
-            .then(set)
-            .catch(() => set("無法讀取執行結果"))
+        if (e.currentTarget.open && text === undefined) {
+          fail(false)
+          read(project, run, "output").then(set).catch(() => fail(true))
+        }
       }}
     >
       <summary>查看執行結果</summary>
-      <pre>{text || "尚無輸出"}</pre>
+      {rows ? (
+        <div className="flowResult">
+          <strong>Mock 模擬輸出</strong>
+          <dl>
+            {rows.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <details>
+            <summary>查看原始輸出</summary>
+            <pre>{text}</pre>
+          </details>
+        </div>
+      ) : (
+        <pre>{failed ? "讀取失敗，請收合後重新展開" : text === undefined ? "讀取中…" : text || "尚無輸出"}</pre>
+      )}
     </details>
   )
 }
