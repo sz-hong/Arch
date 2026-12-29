@@ -43,6 +43,7 @@ impl Store {
                     LEFT JOIN rd_comparison_state x ON x.branch_id=b.id
                     WHERE l.run_id=r.id AND ((x.branch_id IS NOT NULL AND x.valid IS NOT TRUE) OR NOT b.eligible OR b.generation<>b.base_revision OR b.action<>'trial'))
                  AND NOT EXISTS(SELECT FROM blocked_collab_run b WHERE b.run_id=r.id)
+                 AND (NOT EXISTS(SELECT FROM work_attempt w WHERE w.run_id=r.id) OR plan_hold(r.session_id) IS NULL)
                  AND dev_allowed(r.id) AND governance_allowed(r.id) AND j.archived_at IS NULL AND u.status='held'
                  FROM run r JOIN profile p ON r.profile_id=p.id JOIN project j ON j.id=r.project_id
                  JOIN company c ON j.company_id=c.id JOIN usage u ON r.id=u.run_id WHERE r.id=$1",

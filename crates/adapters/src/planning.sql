@@ -55,3 +55,26 @@ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $
 $$;
 REVOKE ALL ON FUNCTION plan_event(text,jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION plan_event(text,jsonb) TO arch_app;
+
+-- A plan is delegated through the GM and project supervisors. Keep this
+-- separate from live_session: direct Owner conversations remain independent.
+CREATE OR REPLACE FUNCTION plan_hold(sid text) RETURNS text LANGUAGE sql STABLE AS $$
+    WITH RECURSIVE chain(project_id,department_id) AS (
+        SELECT project_id,department_id FROM assignment WHERE session_id=sid
+        UNION
+        SELECT c.project_id,d.parent_id FROM chain c JOIN department d ON d.id=c.department_id
+        WHERE d.parent_id IS NOT NULL
+    )
+    SELECT CASE
+        WHEN EXISTS(SELECT FROM suspended_agent f JOIN agent g ON g.id=f.agent_id WHERE g.role='gm')
+            THEN 'gm_suspended'
+        WHEN EXISTS(SELECT FROM suspended_agent f JOIN employee e ON e.agent_id=f.agent_id
+            JOIN chain c ON c.department_id=e.department_id
+            JOIN assignment x ON x.agent_id=e.agent_id AND x.project_id=c.project_id
+                AND x.department_id=c.department_id AND x.ended_at IS NULL
+            WHERE e.is_lead AND e.archived_at IS NULL)
+            THEN 'lead_suspended'
+        END
+$$;
+REVOKE ALL ON FUNCTION plan_hold(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION plan_hold(text) TO arch_app;
