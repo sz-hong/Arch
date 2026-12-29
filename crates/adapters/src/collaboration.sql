@@ -67,3 +67,11 @@ CREATE OR REPLACE VIEW blocked_collab_run AS
  OR EXISTS(SELECT FROM collab_member m WHERE m.room_id=c.id
            AND NOT EXISTS(SELECT FROM live_session s WHERE s.id=m.session_id));
 GRANT SELECT ON blocked_collab_run TO arch_app;
+
+-- At most one focused follow-up per independent round.
+CREATE TABLE IF NOT EXISTS collab_follow_up (
+    original text PRIMARY KEY REFERENCES collab_room(id),
+    follow_up text UNIQUE NOT NULL REFERENCES collab_room(id),
+    CHECK(original<>follow_up)
+);
+GRANT SELECT, INSERT ON collab_follow_up TO arch_app;

@@ -287,6 +287,14 @@ pub enum Operation {
     RejectEdit(workspace::Task),
     #[serde(rename = "collab.open")]
     OpenRoom(collaboration::Open),
+    #[serde(rename = "collab.discuss")]
+    Discuss {
+        project_id: String,
+        room_id: String,
+        snapshot: String,
+        question: String,
+        minutes: u32,
+    },
     #[serde(rename = "collab.list")]
     Rooms {
         project_id: String,
@@ -684,6 +692,7 @@ impl Operation {
             Self::StageEdit(_) => Some("workspace.staged"),
             Self::IntegrateEdit(_) => Some("workspace.integrated"),
             Self::RejectEdit(_) => Some("workspace.rejected"),
+            Self::Discuss { .. } => Some("collab.discussed"),
             Self::OpenRoom(_) => Some("collab.opened"),
             Self::SendTurn { .. } => Some("collab.sent"),
             Self::Collect { .. } => Some("collab.collected"),

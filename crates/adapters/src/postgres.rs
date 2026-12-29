@@ -816,6 +816,16 @@ impl Store {
             Operation::StageEdit(task) => workspace::stage(&tx, &self.root, &task).await?,
             Operation::IntegrateEdit(edit) => workspace::integrate(&tx, &self.root, edit).await?,
             Operation::RejectEdit(task) => workspace::reject(&tx, &task).await?,
+            Operation::Discuss {
+                project_id,
+                room_id,
+                snapshot,
+                question,
+                minutes,
+            } => {
+                collaboration::discuss(&tx, &project_id, &room_id, &snapshot, question, minutes)
+                    .await?
+            }
             Operation::OpenRoom(room) => collaboration::open(&tx, room).await?,
             Operation::SendTurn { request, approval } => {
                 collaboration::send(&tx, &request, &approval, self.mismatch).await?
