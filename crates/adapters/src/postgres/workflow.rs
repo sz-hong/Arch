@@ -104,6 +104,38 @@ pub(super) async fn dispatch(
         &policy,
     )
     .await?;
+    // All workflow starts lock the project before calculating the outstanding
+    // envelope. Held/pending amounts stay charged until settlement or release.
+    if !b.caps.is_empty() {
+        let row = tx.query_one(
+            "WITH charges AS (
+               SELECT a.department, a.task, a.stage,
+                 CASE u.status WHEN 'settled' THEN u.actual WHEN 'released' THEN 0 ELSE u.reserved END AS cost
+               FROM employee_attempt a JOIN run r ON r.id=a.run_id
+               JOIN usage u ON u.run_id=a.run_id WHERE r.project_id=$1)
+             SELECT coalesce(sum(cost),0)::bigint,
+               coalesce(sum(cost) FILTER(WHERE department=$2),0)::bigint,
+               coalesce(sum(cost) FILTER(WHERE task=$3),0)::bigint,
+               coalesce(sum(cost) FILTER(WHERE task=$3 AND stage=$4),0)::bigint FROM charges",
+            &[p,&m.department,&d.task,&(t.stage as i32)]
+        ).await?;
+        let scopes = [
+            "project".into(),
+            format!("department/{}", m.department),
+            format!("task/{}", d.task),
+            format!("stage/{}/{}", d.task, t.stage),
+            "run".into(),
+        ];
+        for (i, key) in scopes.iter().enumerate() {
+            let used = if i == 4 { 0 } else { row.get::<_, i64>(i) };
+            if b.caps
+                .get(key)
+                .is_some_and(|cap| estimate.cost > cap - used)
+            {
+                return Err(Rejected("budget_exceeded"));
+            }
+        }
+    }
     let Some((request, hash)) = start else {
         return Ok(
             json!({"preview":estimate.text,"approval":estimate.approval,"reserved_usd_micro":estimate.cost,"profile_id":profile}),

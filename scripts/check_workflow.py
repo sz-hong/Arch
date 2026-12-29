@@ -71,6 +71,8 @@ def scenario(home):
         call("limits.set", period=datetime.now(timezone.utc).strftime("%Y-%m"),
              limit_usd_micro=0, max_active=1)
         call("system.resume", reason="workflow test")
+        change("set_cap", scope="task/one", limit_usd_micro=0)
+        change("set_cap", "workflow_denied", scope="task/unknown", limit_usd_micro=1)
         args = dict(**p, task="one", revision=board()["revision"], max_output_tokens=1024)
         call("workflow.start", "workflow_stale", **dict(args, task="two"))
         call("workflow.preview", **args)

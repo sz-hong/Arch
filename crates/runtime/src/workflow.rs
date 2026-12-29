@@ -47,6 +47,8 @@ pub struct Member {
 pub type Directory = Map<String, Member>;
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Board {
+    #[serde(default)]
+    pub caps: Map<String, i64>,
     pub tasks: Map<String, Task>,
     pub revision: u64,
     stages: Map<String, (String, Stage)>,
@@ -62,6 +64,10 @@ pub struct Change {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    SetCap {
+        scope: String,
+        limit_usd_micro: i64,
+    },
     Review {
         id: String,
         accept: bool,
@@ -279,6 +285,23 @@ impl Board {
     }
     fn transition(&mut self, command: Command, people: &Directory) -> Result<()> {
         match command {
+            Command::SetCap {
+                scope,
+                limit_usd_micro,
+            } => {
+                require(
+                    (0..=crate::MAX_MONEY).contains(&limit_usd_micro)
+                        && (matches!(scope.as_str(), "project" | "run")
+                            || people
+                                .values()
+                                .any(|m| scope == format!("department/{}", m.department))
+                            || self.tasks.iter().any(|(id, t)| {
+                                scope == format!("task/{id}")
+                                    || scope == format!("stage/{id}/{}", t.stage)
+                            })),
+                )?;
+                self.caps.insert(scope, limit_usd_micro);
+            }
             Command::Review { id, accept, reason } => {
                 let t = self.task(&id)?;
                 require(
