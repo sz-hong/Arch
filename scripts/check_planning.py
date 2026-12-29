@@ -42,13 +42,31 @@ def scenario(request, cli, restart):
     request("release", "org.change", "busy", revision=org["revision"],
             plan=dict(action="release", session_id=paused["nodes"][0]["session_id"]))
     request("early", "plan.decide", "plan_stale", **reference, revision=1, action=dict(kind="accept"))
+    from check_oversight import act, feed
+    gm = feed(request)["gm"]
+    lead = paused["nodes"][0]["lead_id"]
+    assert lead and lead != gm
+    act(request, "freeze", agent_id=lead)
     request("on", "system.resume", reason="test")
+    partial = wait(request, reference, lambda p: p["nodes"][1]["state"] == "submitted")
+    assert partial["nodes"][0]["dispatch_hold"] == "lead_suspended"
+    assert not partial["nodes"][0]["attempts"] and not partial["nodes"][1]["dispatch_hold"]
+    act(request, "restore", agent_id=lead)
     queued = wait(request, reference, lambda p: p["revision"] == 3)
     assert [n["state"] for n in queued["nodes"]] == ["submitted"]*2 + ["waiting"]*3
     first = queued["nodes"][0]["attempts"][0]["run_id"]
+    act(request, "freeze", agent_id=gm)
     restart(clean=True)
+    held = request("held", "plan.get", **reference)
+    assert all(n["dispatch_hold"] == "gm_suspended" for n in held["nodes"])
     request("limits", "limits.set", period=request("s", "system.status")["period"],
             limit_usd_micro=100000, max_active=1)
+    act(request, "freeze", agent_id=lead)
+    act(request, "restore", agent_id=gm)
+    progress = wait(request, reference, lambda p: p["nodes"][1]["state"] == "verified")
+    assert progress["nodes"][0]["attempts"][0]["state"] == "queued"
+    assert progress["nodes"][0]["dispatch_hold"] == "lead_suspended"
+    act(request, "restore", agent_id=lead)
     done = wait(request, reference, lambda p: p["state"] == "review")
     assert done["nodes"][0]["attempts"][0]["run_id"] == first
     assert all(n["state"] == "verified" and len(n["digest"]) == 64 for n in done["nodes"])
@@ -166,6 +184,12 @@ def remote(request, cli, restart, endpoint, bind):
         request(key, "operations.set", error, project_id=p, revision=board()["revision"],
                 priority=2, suspended=paused, cap=cap, reason="核對額度")
 
+    from check_oversight import act
+    act(request, "freeze", agent_id=team["agent_id"])
+    request("held-quote", "plan.quote", "plan_stale", **ref, node="market")
+    request("held-approval", "plan.decide", "plan_stale", **ref, revision=ready["revision"], action=action)
+    assert board()["held"] == 0
+    act(request, "restore", agent_id=team["agent_id"])
     assert board()["forecast"] == 8256
     policy("low", 8255)
     request("too-small", "plan.decide", "project_budget", **ref, revision=ready["revision"], action=action)

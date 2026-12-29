@@ -232,6 +232,9 @@ pub(super) async fn get(
     plan["checks"] = super::product::linked(tx, &id.plan_id).await?;
     plan["delivery"] = super::acceptance::inspect(tx, root, &plan).await?;
     let rows=tx.query("SELECT to_jsonb(n)||jsonb_build_object('department',d.name,'name',e.name,'lead',l.name,
+         'dispatch_hold',CASE WHEN n.state IN ('waiting','approval') OR EXISTS(
+            SELECT FROM work_attempt w JOIN run q ON q.id=w.run_id WHERE w.plan_id=n.plan_id AND w.key=n.key
+              AND w.attempt=n.attempt AND q.state='queued') THEN plan_hold(n.session_id) END,
          'profile_id',x.profile_id,'disabled',m.disabled_at IS NOT NULL AND NOT EXISTS(SELECT FROM routing_pool z WHERE z.session_id=x.session_id),'model',m.model,
          'routing',coalesce((SELECT mode FROM routing_current z WHERE z.session_id=x.session_id),'fixed'),
          'cleared',EXISTS(SELECT FROM governance_clearance c WHERE c.plan_id=n.plan_id AND c.key=n.key),
@@ -279,7 +282,7 @@ async fn prepare(
          FROM work_plan p JOIN work_node n ON n.plan_id=p.id JOIN live_session s ON s.id=n.session_id
          JOIN profile m ON m.id=s.profile_id AND (m.disabled_at IS NULL OR EXISTS(SELECT FROM routing_pool z WHERE z.session_id=s.id))
          WHERE p.project_id=$1 AND p.id=$2 AND n.key=$3 AND p.state='active'
-           AND n.state IN ('waiting','approval')",
+           AND n.state IN ('waiting','approval') AND plan_hold(n.session_id) IS NULL",
          &[&project,&plan,&key]).await?.ok_or(STALE)?;
     let profile: String = row.get(5);
     let attempt: i32 = row.get(6);
@@ -678,7 +681,7 @@ pub(super) async fn advance(tx: &Transaction<'_>, mismatch: bool) -> Result<bool
         FROM work_node n JOIN work_plan p ON p.id=n.plan_id JOIN live_session s ON s.id=n.session_id
         JOIN profile m ON m.id=s.profile_id CROSS JOIN company c
         JOIN operations_current op ON op.project_id=p.project_id AND NOT op.suspended
-        WHERE n.state='waiting' AND p.state='active' AND c.paused=0
+        WHERE n.state='waiting' AND p.state='active' AND c.paused=0 AND plan_hold(n.session_id) IS NULL
           AND NOT EXISTS(SELECT FROM run r WHERE r.session_id=s.id AND r.state IN ('queued','running','cancelling'))
           AND NOT EXISTS(SELECT FROM unnest(n.needs) AS input(k)
             WHERE NOT EXISTS(SELECT FROM work_node upstream WHERE upstream.plan_id=n.plan_id

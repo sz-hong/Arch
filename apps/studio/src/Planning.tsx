@@ -107,6 +107,7 @@ type NodeData = {
   brief: string
   name: string
   needs: string[]
+  dispatch_hold?: "gm_suspended" | "lead_suspended" | null
   lead: string | null
   profile_id: string
   model?: string
@@ -871,6 +872,11 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
                   </dd>
                 </dl>
                 {node.feedback && <p>退回理由　{node.feedback}</p>}
+                {node.dispatch_hold && (
+                  <p role="status">
+                    {node.dispatch_hold === "gm_suspended" ? "總經理" : "上級主管"}已凍結，暫停派送。請至監察與決策查看。
+                  </p>
+                )}
                 {node.reason && (
                   <p role="alert">
                     {node.state === "approval" ? "待核准" : node.state === "review" ? "待複核" : "工作受阻"}　
@@ -933,7 +939,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
                     {node.state === "approval" && (
                       <button
                         className="primary"
-                        disabled={busy || node.disabled}
+                        disabled={busy || node.disabled || !!node.dispatch_hold}
                         onClick={() =>
                           void work(async () => {
                             setQuote(await call<Quote>("plan.quote", { ...ref, node: node.key }))

@@ -90,7 +90,8 @@ impl RunStore for Store {
              JOIN session owner ON owner.id=r.session_id
              LEFT JOIN work_attempt a ON a.run_id=r.id
              LEFT JOIN operations_current op ON op.project_id=r.project_id AND (a.run_id IS NOT NULL OR EXISTS(SELECT FROM dev_job j WHERE j.run_id=r.id))
-             WHERE r.state='queued' AND NOT EXISTS(SELECT FROM held_run h WHERE h.run_id=r.id)
+             WHERE r.state='queued' AND (a.run_id IS NULL OR plan_hold(r.session_id) IS NULL)
+             AND NOT EXISTS(SELECT FROM held_run h WHERE h.run_id=r.id)
              AND (EXISTS(SELECT FROM ws_deployment d WHERE d.project_id=r.project_id AND d.roadmap IS NOT NULL)
                   OR (NOT EXISTS(SELECT FROM ws_edit w WHERE w.run_id=r.id)
                       AND NOT EXISTS(SELECT FROM dev_job j WHERE j.run_id=r.id)))
