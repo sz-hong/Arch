@@ -7,6 +7,7 @@ type Account = {
   employee: string
   revision: number
   project_cap: number | null
+  department_remaining: number | null
   cap: number | null
   period: string
   spent: number
@@ -111,9 +112,10 @@ export default function Governance({ project_id, session_id }: { project_id: str
         </div>
         <div>
           <small>部門可用</small>
-          {data.cap === null ? "未設限" : money(Math.max(0, data.cap - total))}
+          {data.department_remaining === null ? "未設限" : money(Math.max(0, data.department_remaining))}
         </div>
       </div>
+      <small>累計包含本案子部門。可用額度取本部門與各上級部門剩餘額度的最低值。</small>
       {data.cap !== null && data.cap > 0 && (
         <progress max={data.cap} value={Math.min(total, data.cap)} aria-label="部門預算使用量" />
       )}

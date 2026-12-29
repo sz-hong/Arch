@@ -25,12 +25,15 @@ def remote(r, cli, restart, endpoint, bind, received, connect):
         ),
     )["profile_id"]
     bind(model)
+    from check_training import org
+    head = org(r, "head", "establish", template="finance", name="Sam", placement=dict(project_id=p))
+    parent = dict(project_id=p, session_id=head["session_id"])
     r(
         "team",
         "org.change",
-        revision=0,
+        revision=r("org", "org.snapshot")["revision"],
         plan=dict(
-            action="establish", name="Mira", template="market", placement=dict(project_id=p, profile_id=model)
+            action="establish", parent_id=head["department_id"], name="Mira", template="market", placement=dict(project_id=p, profile_id=model)
         ),
     )
     period = r("status", "system.status")["period"]
@@ -145,12 +148,31 @@ def remote(r, cli, restart, endpoint, bind, received, connect):
     policy("hard", 0, 8256)
     q = r("quote", "plan.quote", **first, node="market")
     assert q["approval"] is None and q["route"]["candidates"][0]["reason"] == "department_budget", q
+    # A looser child policy cannot exceed its parent. The department
+    # balances include descendants, but project charges remain single entries.
+    def parent_policy(key, cap, error=None):
+        state = r("balance", "governance.get", **parent)
+        r(key, "governance.set", error, **parent, revision=state["revision"], period=period,
+          cap=cap, auto_limit=0, route_revision=0, reason="合成部門預算")
+
+    assert r("parent", "governance.get", **parent)["spent"] == 21
+    parent_policy("below-spent", 20, "department_budget")
+    parent_policy("ancestor-limit", 8276)
     policy("again", 8256)
+    assert read()["department_remaining"] == 8255
+    q = r("ancestor-quote", "plan.quote", **first, node="market")
+    assert q["approval"] is None and q["route"]["candidates"][0]["reason"] == "department_budget", q
+    parent_policy("ancestor-exact", 8277)
     slots("park", 0)
     queued = create("queued", "公開分析公開商品")
     wait(r, queued, lambda x: x["nodes"][0]["state"] == "submitted")
     assert read()["held"] == 8256
+    assert read()["department_remaining"] == 0
+    assert r("reserved", "governance.get", **parent)["held"] == 8256
+    parent_policy("below-held", 8276, "department_budget")
     policy("revoke", 0)
+    assert read()["department_remaining"] == 8256
+    parent_policy("raise-parent", 50000)
     assert read()["held"] == 0 and len(received) == 1
     slots("continue", 1)
     assert market(queued, "blocked")["attempts"][0]["state"] == "cancelled"

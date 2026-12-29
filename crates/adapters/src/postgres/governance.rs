@@ -14,6 +14,7 @@ pub(super) async fn get(
     let row=tx.query_opt("SELECT jsonb_build_object('department',d.name,'department_id',d.id,'employee',e.name,
         'revision',coalesce(g.revision,0),'cap',g.cap,'spent',coalesce(c.spent,0),'held',coalesce(c.held,0),
         'period',to_char(now() AT TIME ZONE 'UTC','YYYY-MM'),'project_cap',o.cap,
+        'department_remaining',department_remaining(a.session_id),
         'auto_limit',coalesce(g.auto_limit,0),'delegate',owner.name,'delegate_session',g.session_id,
         'active',x.revision IS NOT NULL,'expires',g.period,'reason',g.reason,
         'eligible',d.template IN ('market','research') AND NOT e.is_lead AND s.id IS NOT NULL,
@@ -88,10 +89,8 @@ pub(super) async fn admit(
     operations::admit(tx, project, cost).await?;
     let valid: bool = tx
         .query_one(
-            "SELECT NOT EXISTS (SELECT FROM assignment a JOIN governance_current g
-        USING(project_id,department_id) LEFT JOIN governance_cost c USING(project_id,department_id)
-        WHERE a.project_id=$1 AND a.session_id=$2 AND g.cap IS NOT NULL
-        AND coalesce(c.spent,0)+coalesce(c.held,0)+$3::bigint>g.cap)",
+            "SELECT EXISTS (SELECT FROM assignment a WHERE a.project_id=$1 AND a.session_id=$2
+             AND coalesce(department_remaining(a.session_id)>=$3::bigint,true))",
             &[&project, &session, &cost],
         )
         .await?

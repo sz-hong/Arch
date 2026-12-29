@@ -37,10 +37,23 @@ ORDER BY project_id,department_id,revision DESC;
 
 -- Charge every plan attempt to its original assignment, including closed plans.
 CREATE OR REPLACE VIEW governance_cost AS
-SELECT a.project_id,a.department_id,coalesce(sum(u.actual),0) AS spent,
+SELECT a.project_id,l.ancestor_id AS department_id,coalesce(sum(u.actual),0) AS spent,
     coalesce(sum(u.reserved) FILTER(WHERE u.status IN ('held','pending')),0) AS held
 FROM plan_charge w JOIN run r ON w.run_id=r.id JOIN usage u USING(run_id)
-JOIN assignment a ON a.session_id=r.session_id GROUP BY a.project_id,a.department_id;
+JOIN assignment a ON a.session_id=r.session_id JOIN plan_lineage l ON l.department_id=a.department_id
+GROUP BY a.project_id,l.ancestor_id;
+
+-- Each configured cap applies to its entire subtree in this project only.
+-- NULL means there is no department cap. Keep negative balances for preflight.
+CREATE OR REPLACE FUNCTION department_remaining(sid text) RETURNS numeric LANGUAGE sql STABLE AS $$
+    SELECT min(g.cap-coalesce(c.spent,0)-coalesce(c.held,0))
+    FROM assignment a JOIN plan_lineage l USING(department_id)
+    JOIN governance_current g ON g.project_id=a.project_id AND g.department_id=l.ancestor_id
+    LEFT JOIN governance_cost c ON c.project_id=g.project_id AND c.department_id=g.department_id
+    WHERE a.session_id=sid AND g.cap IS NOT NULL
+$$;
+REVOKE ALL ON FUNCTION department_remaining(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION department_remaining(text) TO arch_app;
 
 CREATE OR REPLACE VIEW governance_active AS
 SELECT g.* FROM governance_current g JOIN live_session s ON s.id=g.session_id
@@ -74,7 +87,9 @@ $$;
 GRANT EXECUTE ON FUNCTION dev_allowed(text) TO arch_app;
 
 CREATE OR REPLACE FUNCTION governance_allowed(rid text) RETURNS boolean LANGUAGE sql STABLE AS $$
-    SELECT NOT EXISTS(SELECT FROM governance_dispatch WHERE run_id=rid)
+    SELECT NOT EXISTS(SELECT FROM plan_charge w JOIN run billed ON billed.id=w.run_id
+        WHERE w.run_id=rid AND department_remaining(billed.session_id)<0)
+        AND (NOT EXISTS(SELECT FROM governance_dispatch WHERE run_id=rid)
         OR EXISTS(SELECT FROM governance_dispatch d JOIN work_attempt w USING(run_id)
             JOIN governance_ready g USING(plan_id,key,revision)
             JOIN routing_decision z ON z.run_id=d.run_id AND z.revision=g.route_revision
@@ -84,7 +99,7 @@ CREATE OR REPLACE FUNCTION governance_allowed(rid text) RETURNS boolean LANGUAGE
             JOIN operations_cost pc ON pc.project_id=p.project_id
             WHERE d.run_id=rid AND dc.spent+dc.held<=p.cap AND pc.spent+pc.held<=pc.cap AND NOT pc.suspended
               AND w.attempt=1 AND g.session_id=r.session_id AND g.period=r.period
-              AND u.reserved<=g.auto_limit)
+              AND u.reserved<=g.auto_limit))
 $$;
 GRANT EXECUTE ON FUNCTION governance_allowed(text) TO arch_app;
 
