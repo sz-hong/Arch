@@ -754,6 +754,13 @@ impl Store {
         let mut reindex = None;
         let mut settings = None;
         let result = match op {
+            Operation::WorkflowQuotes {
+                project_id,
+                revision,
+                task,
+                grant_id,
+                calls,
+            } => workflow::quotes(&tx, &project_id, revision, &task, &grant_id, calls).await?,
             Operation::WorkflowStart(d) => {
                 workflow::dispatch(&tx, d, Some((id, &hash)), self.mismatch).await?
             }

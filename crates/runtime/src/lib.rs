@@ -378,6 +378,14 @@ pub enum Operation {
     WorkflowStart(workflow::Dispatch),
     #[serde(rename = "workflow.submit")]
     WorkflowSubmit(workflow::Submission),
+    #[serde(rename = "workflow.quotes")]
+    WorkflowQuotes {
+        project_id: String,
+        revision: u64,
+        task: String,
+        grant_id: String,
+        calls: Vec<tools::Args>,
+    },
     #[serde(rename = "workflow.get")]
     WorkflowGet { project_id: String },
     #[serde(rename = "workflow.change")]
@@ -708,6 +716,7 @@ impl Operation {
             Self::ManagementDecision(_) => Some("management.decided"),
             Self::Prioritize(_) => Some("operations.changed"),
             Self::Transfer(_) => Some("operations.transferred"),
+            Self::WorkflowQuotes { .. } => Some("workflow.quoted"),
             Self::WorkflowStart(_) => Some("workflow.started"),
             Self::WorkflowSubmit(_) => Some("workflow.submitted"),
             Self::WorkflowChange(_) => Some("workflow.changed"),

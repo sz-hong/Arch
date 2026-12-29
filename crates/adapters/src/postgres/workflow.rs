@@ -205,3 +205,49 @@ pub(super) async fn submit(tx: &Transaction<'_>, d: Submission) -> Result<Value,
     }
     save(tx, &d.project_id, &b).await
 }
+
+// Parallelize only independent, local, pure arithmetic. The batch has a
+// single receipt; no process, filesystem or external service is reachable.
+pub(super) async fn quotes(
+    tx: &Transaction<'_>,
+    project: &str,
+    revision: u64,
+    task: &str,
+    grant: &str,
+    calls: Vec<arch_runtime::tools::Args>,
+) -> Result<Value, Failure> {
+    use arch_runtime::tools::{Capability, Output};
+    let (board, people) = load(tx, project).await?;
+    let t = board.task(task).map_err(Rejected)?;
+    if board.revision != revision
+        || board.next(&t.session) != Some(task)
+        || !people.contains_key(&t.session)
+        || !(1..=8).contains(&calls.len())
+        || !board
+            .current(t)
+            .map_err(Rejected)?
+            .actions
+            .contains(&arch_runtime::workflow::Action::ToolCall)
+    {
+        return Err(Rejected("tool_denied"));
+    }
+    super::tools::quote_grant(tx, project, &t.session, grant).await?;
+    let mut jobs = tokio::task::JoinSet::new();
+    let mut results = vec![0; calls.len()];
+    for (i, args) in calls.into_iter().enumerate() {
+        jobs.spawn(async move {
+            match args.execute(Capability::Quote, None) {
+                Ok(Output::Price(price)) => Ok((i, price)),
+                _ => Err(Rejected("invalid_tool_call")),
+            }
+        });
+    }
+    while let Some(result) = jobs.join_next().await {
+        let (i, price) = result.map_err(|_| Rejected("worker_interrupted"))??;
+        results[i] = price;
+    }
+    super::tools::quote_grant(tx, project, &t.session, grant).await?;
+    Ok(
+        json!({"project_id":project,"task":task,"session_id":t.session,"grant_id":grant,"quoted_usd_micro":results}),
+    )
+}

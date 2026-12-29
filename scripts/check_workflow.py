@@ -66,6 +66,8 @@ def scenario(home):
         change("publish", department=dept, name="study", title=title, stages=["Research"])
         spec = dict(template="study", session=sid, priority=2, goal="Inspect")
         change("assign", id="one", needs=[], **spec)
+        change("stage", department=dept, stage=dict(stage, actions=stage["actions"]+["tool_call"]))
+        change("publish", department=dept, name="study", title=title, stages=["Research"])
         change("assign", id="two", needs=["one"], **spec)
         change("replan", "invalid_dependency", id="one", session=sid, priority=1, needs=["two"])
         call("limits.set", period=datetime.now(timezone.utc).strftime("%Y-%m"),
@@ -105,6 +107,13 @@ def scenario(home):
         assert task["state"] == "completed"
         assert task["progress"]["checkpoints"][0]["run"] == run["run_id"]
         call("workflow.preview", **dict(args, task="two", revision=board()["revision"]))
+        grant = call("tool.grant", **p, session_id=sid, capability="cost.quote",
+                     version="1.0.0", ttl_seconds=300)
+        batch = dict(**p, revision=board()["revision"], task="two", grant_id=grant["grant_id"],
+                     calls=[dict(input_tokens=n, output_tokens=0, input_micro_per_million=1000000,
+                                 output_micro_per_million=0) for n in (5, 1, 9)])
+        call("workflow.quotes", "tool_denied", **dict(batch, grant_id="missing"))
+        assert call("workflow.quotes", **batch)["quoted_usd_micro"] == [5, 1, 9]
         print("Employee workflow OK")
     finally:
         if child.poll() is None:
