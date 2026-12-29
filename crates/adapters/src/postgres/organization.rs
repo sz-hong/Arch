@@ -143,7 +143,12 @@ async fn withdraw(
               AND r.state IN ('queued','running','cancelling'))
             OR EXISTS(SELECT FROM work_node n JOIN work_plan p ON p.id=n.plan_id
               WHERE p.state IN ('active','review') AND (n.session_id=x.session_id
-                OR (n.lead_id=x.agent_id AND n.project_id=x.project_id AND x.ended_at IS NULL)))
+                OR (n.lead_id=x.agent_id AND n.project_id=x.project_id AND x.ended_at IS NULL)
+                OR (n.project_id=x.project_id AND x.ended_at IS NULL AND EXISTS(
+                  SELECT FROM assignment worker JOIN plan_lineage path USING(department_id)
+                  JOIN employee head ON head.department_id=path.ancestor_id
+                  WHERE worker.session_id=n.session_id AND path.ancestor_id<>path.department_id
+                    AND head.agent_id=x.agent_id AND head.is_lead))))
             OR EXISTS(SELECT FROM tool_pending t WHERE t.record->>'session_id'=x.session_id)))",
             &[&agent, &session],
         )
