@@ -710,3 +710,93 @@ pub struct Submission {
     pub task: String,
     pub run_id: String,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn apply(b: &mut Board, command: Value) -> Result<()> {
+        let mut people = Directory::new();
+        for name in ["a", "b"] {
+            people.insert(
+                name.into(),
+                Member {
+                    agent: name.into(),
+                    title: "Developer".into(),
+                    department: "eng".into(),
+                    lead: name == "a",
+                },
+            );
+        }
+        *b = b.apply(
+            Change {
+                project_id: "p".into(),
+                revision: b.revision,
+                command: serde_json::from_value(command).unwrap(),
+            },
+            &people,
+        )?;
+        Ok(())
+    }
+    fn setup() -> Board {
+        let mut b = Board::default();
+        apply(&mut b,json!({"kind":"stage","department":"eng","stage":{
+        "name":"Review","objective":"Inspect","acceptance":"Records","actions":["submit_stage","complete_task","request_information"],"review":true,"steps":4}})).unwrap();
+        apply(&mut b,json!({"kind":"publish","name":"dev","department":"eng","title":"Developer","stages":["Review"]})).unwrap();
+        for session in ["a", "b"] {
+            apply(&mut b,json!({"kind":"assign","id":session,"goal":"Inspect","session":session,"priority":2,"needs":[],"template":"dev"})).unwrap();
+        }
+        b
+    }
+    #[test]
+    fn cycle_rejection_preserves_previous_wait() {
+        let mut b = setup();
+        let ask = |a: &str, b: &str| json!({"kind":"message","action":"request_information","id":a,"recipient":b,"body":"Which version?","priority":1});
+        apply(&mut b, ask("a", "b")).unwrap();
+        let rev = b.revision;
+        assert_eq!(apply(&mut b, ask("b", "a")), Err("circular_wait"));
+        assert_eq!(b.revision, rev);
+        assert_eq!(b.next("a"), None);
+        assert_eq!(b.next("b"), Some("b"));
+    }
+    #[test]
+    fn no_checkpoint_until_accepted_and_no_silent_retry_after_escalation() {
+        let mut b = setup();
+        for i in 1..=3 {
+            let run = i.to_string();
+            b.begin("a", run.clone()).unwrap();
+            assert!(b.observe("a", "unrelated", true).is_err());
+            b.observe("a", &run, true).unwrap();
+            apply(
+                &mut b,
+                json!({"kind":"review","id":"a","accept":false,"reason":"Missing report"}),
+            )
+            .unwrap();
+            assert!(b.tasks["a"].progress.checkpoints.is_empty());
+        }
+        assert_eq!(b.tasks["a"].state, State::Blocked);
+        let resume = json!({"kind":"resume","id":"a"});
+        assert!(apply(&mut b, resume.clone()).is_err());
+        apply(
+            &mut b,
+            json!({"kind":"extend","id":"a","reason":"New evidence"}),
+        )
+        .unwrap();
+        apply(&mut b, resume).unwrap();
+        assert_eq!(b.next("a"), Some("a"));
+    }
+    #[test]
+    fn children_must_finish_first_and_mixed_cycles_fail() {
+        let mut b = setup();
+        apply(&mut b,json!({"kind":"assign","id":"child","parent":"a","needs":[],"goal":"Test","template":"dev","session":"a","priority":4})).unwrap();
+        assert_eq!(b.next("a"), Some("child"));
+        assert_eq!(
+            apply(
+                &mut b,
+                json!({"kind":"replan","id":"child","session":"a","priority":1,"needs":["a"]})
+            ),
+            Err("invalid_dependency")
+        );
+    }
+}
