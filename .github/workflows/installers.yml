@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, macos-latest, macos-15-intel]
+        os: [ubuntu-24.04, windows-2025, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
@@ -35,6 +35,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libssl-dev libdbus-1-dev squashfs-tools
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: cargo build --release --locked -p arch-core -p arch-desktop --features arch-desktop/custom-protocol
@@ -48,6 +50,8 @@ jobs:
           name: installers-${{ matrix.os }}
           if-no-files-found: error
           path: |
+            target/installers/*.deb
+            target/installers/*.AppImage
             target/installers/*.exe
             target/installers/*.msi
             target/installers/*.dmg

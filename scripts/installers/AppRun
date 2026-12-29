@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+umask 077
+# Core and pg_ctl must survive the transient AppImage mount.
+base="${XDG_DATA_HOME:-$HOME/.local/share}/arch-studio/versions"
+case "$base" in /*) ;; *) exit 1 ;; esac
+src="${APPDIR:?}/usr/lib/arch-studio"
+id=$(sha256sum "$src/manifest" | cut -d' ' -f1)
+test "${#id}" = 64
+dest="$base/$id"
+if [ ! -d "$dest" ]; then
+    mkdir -p "$base"
+    tmp=$(mktemp -d "$base/.install.XXXXXXXX")
+    trap 'rm -rf -- "$tmp"' EXIT
+    cp -R "$src/." "$tmp/"
+    (cd "$tmp" && sha256sum --quiet -c manifest)
+    mv -T "$tmp" "$dest"
+    trap - EXIT
+fi
+(cd "$dest" && sha256sum --quiet -c "$src/manifest")
+case "${1:-}" in
+    --stop|--probe) exec "$dest/arch-core" "$1" ;;
+    *) exec "$dest/arch-desktop" ;;
+esac

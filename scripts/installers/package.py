@@ -71,12 +71,16 @@ def mac(temp):
 
 
 def main():
-    if sys.platform not in ("darwin", "win32") or os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("ARCH_RUNNER") != "github-hosted":
+    if sys.platform not in ("darwin", "win32", "linux") or os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("ARCH_RUNNER") != "github-hosted":
         raise SystemExit("Requires a fresh hosted runner")
     os.environ["ARCH_PG_BIN"] = "invalid-external-path"
     DIST.mkdir()
     with tempfile.TemporaryDirectory() as folder:
-        files = (mac if sys.platform == "darwin" else windows)(Path(folder))
+        if sys.platform == "linux":
+            from linux_bundle import linux
+            files = linux(Path(folder))
+        else:
+            files = (mac if sys.platform == "darwin" else windows)(Path(folder))
     for file in files:
         with file.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
