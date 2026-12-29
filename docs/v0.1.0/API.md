@@ -2,6 +2,8 @@
 
 > Stage 49 plan.get 的 nodes 新增 dispatch_hold。待派送、待核准或已排隊的節點若受監察凍結影響，回傳 gm_suspended 或 lead_suspended，其餘為 null。凍結期間 plan.quote 和 authorize 會拒絕並回傳 plan_stale。
 
+> 計畫預覽的 nodes[].department 與 plan.get 一致，子部門以「上層 / 子部門」呈現完整路徑。既有 preview_hash 包含該路徑及派任，建立時重新核對。
+
 > [訂單管理驗收](../v0.13.0/ACCEPTANCE.md#訂單管理的本機驗收)。新增交付類型 orders，orders.check 由 Owner 指定 project_id、plan_id、revision 與 head。驗收須帶最新 approval。
 
 > [Stage 47 開發前確認版本](../v0.13.0/DEPLOYMENT.md#版本目標)。deployment.confirm 和 cloud.approve 首次需帶 roadmap，含 major 正整數、priority、acceptance、next_goal 三個非空單行字串，各限 512 UTF-8 bytes。不得跳版、倒退或帶入常見密鑰。省略時只沿用 previous 指向的目前紀錄。缺決策回 roadmap_required，內容不符回 invalid_roadmap。

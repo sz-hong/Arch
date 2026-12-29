@@ -56,14 +56,24 @@ $$;
 REVOKE ALL ON FUNCTION plan_event(text,jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION plan_event(text,jsonb) TO arch_app;
 
+-- Bounded by the organization depth and department count. No employee
+-- data or permissions flow from one department to another through this view.
+CREATE OR REPLACE VIEW plan_lineage AS
+    WITH RECURSIVE chain(department_id,ancestor_id) AS (
+        SELECT id,id FROM department
+        UNION
+        SELECT c.department_id,d.parent_id FROM chain c JOIN department d ON d.id=c.ancestor_id
+        WHERE d.parent_id IS NOT NULL
+    )
+    SELECT department_id,ancestor_id FROM chain;
+GRANT SELECT ON plan_lineage TO arch_app;
+
 -- A plan is delegated through the GM and project supervisors. Keep this
 -- separate from live_session: direct Owner conversations remain independent.
 CREATE OR REPLACE FUNCTION plan_hold(sid text) RETURNS text LANGUAGE sql STABLE AS $$
-    WITH RECURSIVE chain(project_id,department_id) AS (
-        SELECT project_id,department_id FROM assignment WHERE session_id=sid
-        UNION
-        SELECT c.project_id,d.parent_id FROM chain c JOIN department d ON d.id=c.department_id
-        WHERE d.parent_id IS NOT NULL
+    WITH chain AS (
+        SELECT a.project_id,l.ancestor_id AS department_id
+        FROM assignment a JOIN plan_lineage l USING(department_id) WHERE a.session_id=sid
     )
     SELECT CASE
         WHEN EXISTS(SELECT FROM suspended_agent f JOIN agent g ON g.id=f.agent_id WHERE g.role='gm')

@@ -40,7 +40,7 @@ pub(super) async fn preview(tx: &Transaction<'_>, goal: &Goal) -> Result<Value, 
                 "SELECT d.id,l.agent_id,l.name,x.id,e.name,x.profile_id,
                  (SELECT s.profile_id FROM live_session s JOIN profile m ON m.id=s.profile_id
                     WHERE s.agent_id=l.agent_id AND s.project_id=$1 AND m.disabled_at IS NULL),
-                 jsonb_build_object('load',x.load,'decided',x.decided,'passed',x.passed,'busy',x.busy) AS allocation
+                 jsonb_build_object('load',x.load,'decided',x.decided,'passed',x.passed,'busy',x.busy) AS allocation,d.name
              FROM department d
              LEFT JOIN employee l ON l.department_id=d.id AND l.is_lead AND l.archived_at IS NULL
                AND EXISTS(SELECT FROM live_session lead WHERE lead.agent_id=l.agent_id AND lead.project_id=$1)
@@ -49,14 +49,18 @@ pub(super) async fn preview(tx: &Transaction<'_>, goal: &Goal) -> Result<Value, 
                WHERE s.project_id=$1 AND s.department_id=d.id
                ORDER BY s.busy,s.load,s.confidence DESC,s.id LIMIT 1
              ) x ON true LEFT JOIN employee e ON e.agent_id=x.agent_id
-             WHERE d.parent_id IS NULL AND d.template=$2",
+             WHERE d.template=$2 AND (d.parent_id IS NULL OR NOT EXISTS(
+               SELECT FROM plan_lineage path WHERE path.department_id=d.id AND NOT EXISTS(
+                 SELECT FROM employee head JOIN live_session active ON active.agent_id=head.agent_id
+                 WHERE head.is_lead AND head.department_id=path.ancestor_id AND active.project_id=$1)))
+             ORDER BY (l.agent_id IS NOT NULL) DESC,d.depth,d.id LIMIT 1",
                 &[project, &step.key],
             )
             .await?;
         let field = |i: usize| team.as_ref().and_then(|r| r.get::<_, Option<&str>>(i));
         let suffix = sha256(format!("{project}/{revision}/{}", step.key).as_bytes());
         let generated = format!("{} · {}", spec.specialist, &suffix[..6]);
-        node["department"] = json!(spec.department);
+        node["department"] = json!(field(8).unwrap_or(spec.department));
         node["department_id"] = json!(field(0));
         node["lead_id"] = json!(field(1));
         node["lead"] = if team.is_none() {

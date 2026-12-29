@@ -17,6 +17,51 @@ def wait(request, reference, condition):
     raise AssertionError([(n["key"], n["state"], n["reason"]) for n in plan["nodes"]])
 
 
+def tree(request, cli, restart):
+    from check_oversight import act
+    from check_training import org
+
+    project = request("north", "project.create", name="North")["project_id"]
+    other = request("south", "project.create", name="South")["project_id"]
+    placement = dict(project_id=project)
+    top = org(request, "top", "establish", template="hr", name="Tara", placement=placement)
+    middle = org(request, "middle", "establish", template="finance", name="Finn",
+                 placement=placement, parent_id=top["department_id"])
+    leaf = org(request, "leaf", "establish", template="market", name="Mina",
+               placement=placement, parent_id=middle["department_id"])
+    worker = org(request, "worker", "hire", name="Lee", placement=placement,
+                 department_id=leaf["department_id"])
+    for member in (top, leaf, worker):
+        org(request, "assign-" + member["agent_id"], "assign", agent_id=member["agent_id"],
+            placement=dict(project_id=other))
+    goal = dict(project_id=project, goal="開發訂閱費用試算器")
+    # Even with both a worker and a local lead, the missing middle manager
+    # disqualifies this branch in the second project.
+    cross = request("cross", "plan.preview", project_id=other, goal=goal["goal"])
+    assert cross["nodes"][0]["department_id"] is None
+    draft = request("draft", "plan.preview", **goal)
+    market = draft["nodes"][0]
+    assert market["department_id"] == leaf["department_id"] and market["department"].count(" / ") == 2
+    assert market["lead_id"] == leaf["agent_id"] and market["session_id"] == worker["session_id"]
+    created = request("start", "plan.create", request=goal, preview_hash=draft["preview_hash"])
+    ref = dict(project_id=project, plan_id=created["plan_id"])
+    for manager in (top, middle):
+        request("release-" + manager["agent_id"], "org.change", "busy",
+                revision=request("snapshot", "org.snapshot")["revision"],
+                plan=dict(action="release", session_id=manager["session_id"]))
+    act(request, "freeze", agent_id=top["agent_id"])
+    request("on", "system.resume", reason="test")
+    partial = wait(request, ref, lambda p: p["nodes"][1]["state"] == "submitted")
+    assert partial["nodes"][0]["dispatch_hold"] == "lead_suspended"
+    assert not partial["nodes"][0]["attempts"]
+    act(request, "restore", agent_id=top["agent_id"])
+    dispatched = wait(request, ref, lambda p: p["nodes"][0]["state"] == "submitted")
+    assert dispatched["nodes"][0]["attempts"][0]["session_id"] == worker["session_id"]
+    request("stop", "plan.decide", **ref, revision=dispatched["revision"], action=dict(kind="cancel"))
+    org(request, "released", "release", session_id=middle["session_id"])
+    print("Nested project delegation, ancestor suspension and release OK")
+
+
 def scenario(request, cli, restart):
     a = request("project", "project.create", name="Orbit")["project_id"]
     b = request("other", "project.create", name="Pulse")["project_id"]
@@ -230,6 +275,8 @@ def remote(request, cli, restart, endpoint, bind):
 if __name__ == "__main__":
     if sys.platform != "linux" or os.getuid() == 0 or not __debug__:
         raise SystemExit("Use non-root Linux with assertions")
+    with tempfile.TemporaryDirectory(prefix="arch-tree-") as root:
+        check(Path(root), tree)
     with tempfile.TemporaryDirectory(prefix="arch19-") as root:
         check(Path(root), scenario)
     print("DAG, assignment isolation, queue recovery, rework, acceptance and cancellation OK")
