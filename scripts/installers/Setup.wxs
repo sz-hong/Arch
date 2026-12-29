@@ -1,0 +1,8 @@
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi" xmlns:bal="http://schemas.microsoft.com/wix/BalExtension">
+  <Bundle Name="Arch Studio" Manufacturer="Arch Studio" Version="0.1.3.0" UpgradeCode="EEE3853E-5BA4-4F1F-9DB5-10015C5A57BA">
+    <BootstrapperApplicationRef Id="WixStandardBootstrapperApplication.HyperlinkLicense">
+      <bal:WixStandardBootstrapperApplication LicenseUrl="" SuppressOptionsUI="yes"/>
+    </BootstrapperApplicationRef>
+    <Chain><MsiPackage SourceFile="Arch-Windows-x86_64.msi" Compressed="yes"/></Chain>
+  </Bundle>
+</Wix>
