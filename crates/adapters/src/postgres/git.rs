@@ -38,7 +38,16 @@ pub(super) struct Repo {
 }
 
 impl Repo {
-    pub(super) fn executable() -> Option<&'static Path> {
+    pub(super) fn executable() -> Option<PathBuf> {
+        if let Some(root) = crate::bundled_runtime() {
+            let git = if cfg!(windows) {
+                "git/cmd/git.exe"
+            } else {
+                "git/bin/git"
+            };
+            let path = root.join(git);
+            return path.is_file().then_some(path);
+        }
         // Never search a project directory or the inherited PATH.
         #[cfg(windows)]
         let candidates = [r"C:\Program Files\Git\cmd\git.exe"];
@@ -50,7 +59,10 @@ impl Repo {
         ];
         #[cfg(not(any(windows, target_os = "macos")))]
         let candidates = ["/usr/bin/git"];
-        candidates.into_iter().map(Path::new).find(|p| p.is_file())
+        candidates
+            .into_iter()
+            .map(PathBuf::from)
+            .find(|p| p.is_file())
     }
 
     pub async fn open(root: &Path, name: &str, new: bool) -> Result<Self, Failure> {
@@ -95,7 +107,8 @@ impl Repo {
         index: Option<&Path>,
         merge: bool,
     ) -> Result<(String, bool), Failure> {
-        let mut cmd = Command::new(Self::executable().ok_or(Rejected("git_unavailable"))?);
+        let executable = Self::executable().ok_or(Rejected("git_unavailable"))?;
+        let mut cmd = Command::new(&executable);
         cmd.env_clear();
         #[cfg(windows)]
         {
@@ -107,7 +120,17 @@ impl Repo {
             }
         }
         #[cfg(unix)]
-        cmd.env("PATH", "/usr/bin:/bin");
+        {
+            let bin = executable.parent().ok_or(IO)?;
+            cmd.env(
+                "PATH",
+                std::env::join_paths([bin, Path::new("/usr/bin"), Path::new("/bin")])
+                    .map_err(|_| IO)?,
+            );
+            if crate::bundled_runtime().is_some() {
+                cmd.env("GIT_EXEC_PATH", bin);
+            }
+        }
         cmd.current_dir(&self.dir)
             .kill_on_drop(true)
             .env("GIT_CONFIG_NOSYSTEM", "1")
