@@ -81,6 +81,9 @@ def scenario(home):
         change("reply", "workflow_denied", revision=question["revision"], body="Replay")
         args = dict(**p, task="one", revision=board()["revision"], max_output_tokens=1024)
         call("workflow.start", "workflow_stale", **dict(args, task="two"))
+        call("workflow.preview", "tool_denied", **args, agent=dict(
+            grant_id="unknown", max_steps=2, allow_quote_result=True,
+            max_total_tokens=200, max_cost_usd_micro=1, timeout_seconds=10))
         call("workflow.preview", **args)
         receipt = call("workflow.start", key="first", **args)
         assert receipt == call("workflow.start", key="first", **args)

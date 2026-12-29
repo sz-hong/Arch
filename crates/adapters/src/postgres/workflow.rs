@@ -76,6 +76,21 @@ pub(super) async fn dispatch(
          WHERE r.project_id=$1 AND a.task=$2 AND u.status='pending' LIMIT 1",
         &[p,&d.task]).await?.is_some(){return Err(Rejected("reconciliation_required"))}
     let stage = b.current(t).map_err(Rejected)?;
+    if let Some(plan) = &d.agent {
+        if !stage
+            .actions
+            .contains(&arch_runtime::workflow::Action::ToolCall)
+        {
+            return Err(Rejected("tool_denied"));
+        }
+        if u16::from(plan.max_steps) > stage.steps.saturating_sub(t.progress.attempts) {
+            return Err(Rejected("step_limit"));
+        }
+    }
+    let extra_steps = d
+        .agent
+        .as_ref()
+        .map_or(0, |a| u16::from(a.max_steps).saturating_sub(1));
     let profile: String = tx
         .query_one(
             "SELECT profile_id FROM live_session WHERE id=$1",
@@ -93,6 +108,7 @@ pub(super) async fn dispatch(
         &profile,
         Some(Policy {
             history_turns: Some(0),
+            agent: d.agent,
             ..Default::default()
         }),
     )
@@ -162,6 +178,9 @@ pub(super) async fn dispatch(
     )
     .await?;
     b.begin(&d.task, rid.to_owned()).map_err(Rejected)?;
+    // Allocate the entire approved turn envelope before dispatch, even if
+    // the model might answer early. Money is still settled at actual usage.
+    b.tasks.get_mut(&d.task).unwrap().progress.attempts += extra_steps;
     let mut receipt = save(tx, p, &b).await?;
     receipt["run_id"] = json!(rid);
     Ok(receipt)

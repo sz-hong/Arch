@@ -659,6 +659,8 @@ pub struct Dispatch {
     pub revision: u64,
     pub task: String,
     pub max_output_tokens: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<crate::agent::Plan>,
     pub approval: Option<String>,
 }
 #[derive(Serialize, Deserialize)]
