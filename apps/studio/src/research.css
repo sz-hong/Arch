@@ -335,14 +335,6 @@ dialog:has(.rd) {
     padding: 0;
   }
 }
-@media (max-height: 790px) {
-  .sidebar {
-    overflow-y: auto;
-  }
-  .sidebar nav {
-    min-height: 100px;
-  }
-}
 .rdTabs {
   border-bottom: 1px solid var(--line);
   margin: 8px 0 14px;
