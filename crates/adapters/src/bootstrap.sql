@@ -1,6 +1,5 @@
 INSERT INTO company(id,name,paused) VALUES (1,'Arch',1);
 INSERT INTO agent VALUES (gen_random_uuid()::text,1,'gm');
-INSERT INTO profile(id,kind,model,limits_json) VALUES ('mock','mock','mock','{}');
 INSERT INTO resource_limits(company_id,max_active) VALUES (1,0);
 
 REVOKE ALL ON DATABASE postgres FROM PUBLIC;

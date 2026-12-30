@@ -1,6 +1,6 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core"
 import { acceptEvent, parseHello, resultOf, type State, type RunEvent, type Scope } from "@arch/protocol"
-import * as sample from "./sample"
+
 
 export interface Project {
   project_id: string
@@ -154,11 +154,11 @@ export const uid = () =>
   crypto.randomUUID?.() ??
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("")
 export async function call<T>(method: string, params: object = {}, id: string = uid()): Promise<T> {
-  if (demo) return sample.call(method, params, id) as T
+  if (demo) throw Error("desktop_required")
   return resultOf<T>(id, await invoke("studio_call", { method, params, id }))
 }
 export async function hello() {
-  return demo ? "0.1.0" : parseHello(await invoke("core_hello")).core_version
+  return parseHello(await invoke("core_hello")).core_version
 }
 
 export async function read(
@@ -168,7 +168,7 @@ export async function read(
   previous = "",
   until = Infinity,
 ) {
-  if (demo) return sample.read(project_id, run_id, field)
+
   let offset = bytes(previous)
   while (offset < until) {
     const chunk = await call<{ text: string; next_offset: number; eof: boolean }>("run.read", {
@@ -202,7 +202,7 @@ export function watch(
   receive: (e: RunEvent) => void,
   fail: (e: unknown) => void,
 ) {
-  if (demo) return sample.watch(run_id, after_seq, receive)
+
   const id = uid()
   let stopped = false,
     last = after_seq

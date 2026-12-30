@@ -15,7 +15,7 @@ pub(super) async fn load(
     .await?
     .ok_or(Rejected("not_found"))?;
     let mut people = Directory::new();
-    for row in tx.query("SELECT s.id,s.department_id,s.title,s.agent_id,e.is_lead FROM live_session s JOIN employee e ON e.agent_id=s.agent_id WHERE s.project_id=$1 AND plan_hold(s.id) IS NULL",&[&project]).await?{
+    for row in tx.query("SELECT s.id,s.department_id,s.title,s.agent_id,e.is_lead FROM live_session s JOIN employee e ON e.agent_id=s.agent_id JOIN profile m ON m.id=s.profile_id AND m.kind IN ('chat_completions','responses') AND m.disabled_at IS NULL WHERE s.project_id=$1 AND plan_hold(s.id) IS NULL",&[&project]).await?{
  people.insert(row.get(0),Member{department:row.get(1),title:row.get(2),agent:row.get(3),lead:row.get(4)});
  }
     let board=match tx.query_opt("SELECT state FROM employee_workflow WHERE project_id=$1 ORDER BY revision DESC LIMIT 1",&[&project]).await?{

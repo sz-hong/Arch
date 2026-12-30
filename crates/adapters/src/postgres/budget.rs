@@ -40,23 +40,21 @@ pub(super) async fn estimate(
         &[&project, &session, &profile,&policy.route_revision],
     ).await?;
     let row = accessible.ok_or(Rejected("not_found"))?;
-    let remote = row.get::<_, &str>(0) != "mock";
+    if !matches!(row.get::<_, &str>(0), "responses" | "chat_completions") {
+        return Err(Rejected("profile_required"));
+    }
     if row.get::<_, &str>(0) == "responses" && policy.agent.is_some() {
         return Err(Rejected("unsupported_capability"));
     }
-    let limits = if remote {
+    let limits = {
         let limits: arch_runtime::profile::Limits =
             serde_json::from_value(row.get(1)).map_err(|_| Rejected("price_unknown"))?;
         if i64::from(limit) > limits.max_output_tokens {
             return Err(Rejected("context_limit"));
         }
-        Some(limits)
-    } else {
-        None
+        limits
     };
-    let provider = limits
-        .as_ref()
-        .map(|l| (row.get::<_, &str>(3), l.context_tokens as usize));
+    let provider = Some((row.get::<_, &str>(3), limits.context_tokens as usize));
     let formatted;
     let prompt = if let Some(id) = policy.release_id {
         let row=tx.query_opt("SELECT instruction FROM experiment_head h JOIN experiment b ON b.id=h.branch_id WHERE h.session_id=$1 AND h.profile_id=$2 AND b.id=$3",&[&session,&profile,&id]).await?.ok_or(Rejected("experiment_stale"))?;
@@ -85,7 +83,7 @@ pub(super) async fn estimate(
     if let Some(id) = policy.release_id {
         manifest["release_id"] = json!(id);
     }
-    let (cost, approval, tokens) = if let Some(limits) = limits {
+    let (cost, approval, tokens) = {
         let cost = if let Some(plan) = &policy.agent {
             let total = plan.reservation(&limits, limit.into()).map_err(Rejected)?;
             let agent = super::tools::quote_grant(tx, project, session, &plan.grant_id).await?;
@@ -116,13 +114,6 @@ pub(super) async fn estimate(
             cost,
             Some(super::sha256(binding.to_string().as_bytes())),
             None,
-        )
-    } else {
-        let input = text.chars().count();
-        (
-            price(profile, input as i64, limit.into()).ok_or(Rejected("price_unknown"))?,
-            None,
-            Some(input),
         )
     };
     Ok(Estimate {

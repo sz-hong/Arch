@@ -123,10 +123,7 @@ export default function Backend(props: Props) {
   const [employee, assign] = useState("")
   const [task, write] = useState("")
   const member = props.people.find((s) => s.session_id === employee) ?? props.people[0]
-  const local = member?.employee?.profile_id.startsWith("mock")
-  const instruction = local
-    ? task
-    : "修改 backend.json，僅回傳完整 JSON。保留現有模型、欄位、權限。可新增選填欄位或模型。依既有格式，kind 限 text、integer、boolean、ref，ref 的 target 必須為前面的模型，grants 只接受 read、write、manage。需求：" +
+  const instruction = "修改 backend.json，僅回傳完整 JSON。保留現有模型、欄位、權限。可新增選填欄位或模型。依既有格式，kind 限 text、integer、boolean、ref，ref 的 target 必須為前面的模型，grants 只接受 read、write、manage。需求：" +
       task
   const [proposal, propose] = useState<Proposal>()
   const [plan, preview] = useState<Plan>()
@@ -314,13 +311,11 @@ export default function Backend(props: Props) {
                       onChange={(e) => write(e.target.value)}
                       rows={3}
                       placeholder={
-                        local ? "Mock 模擬替換，請貼上完整 backend.json" : "例如，讓工單可填寫預估時數"
+                        "例如，讓工單可填寫預估時數"
                       }
                     />
                     <p>
-                      {local
-                        ? "Mock 會原樣回傳你的 JSON。"
-                        : "將預覽整份 backend.json、修改需求及預估費用。核准後才會呼叫模型。"}
+                      {"將預覽整份 backend.json、修改需求及預估費用。核准後才會呼叫模型。"}
                       整合後仍需另行核准遷移。
                     </p>
                     <button

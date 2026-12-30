@@ -230,11 +230,7 @@ function status(n: NodeData) {
       : states[n.state]
 }
 function model(n: NodeData) {
-  return n.profile_id === "mock"
-    ? "Mock"
-    : n.profile_id === "mock-metered"
-      ? "計費模擬"
-      : (n.model ?? "遠端模型")
+  return (n.model ?? "遠端模型")
 }
 function Diagram({
   graph,
@@ -571,7 +567,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
             </label>
             <label className="planCheck">
               <input type="checkbox" checked={replace} onChange={(e) => swap(e.target.checked)} />
-              改派同部門新員工，使用免費 Mock
+              改派同部門新員工，沿用原模型
             </label>
             <p>此節點與相依工作會重做，保留其他成果和歷次費用。</p>
           </>
@@ -992,10 +988,10 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
                   : blocked && !terminal
                     ? blocked
                     : paid === 0
-                      ? "全程 Mock 模擬，僅核對流程與輸出完整性。"
+                      ? "請先配置可用的 API 模型。"
                       : delegated.length
                         ? "已標記 " + delegated.length + " 項首輪預授權工作。條件不符時改由 Owner 核准。"
-                        : paid + " 項工作須逐次核准費用或外送。Mock 僅模擬流程。"}
+                        : paid + " 項工作須逐次核准費用或外送。"}
             </small>
             {!confirm && (
               <div className="planActions">

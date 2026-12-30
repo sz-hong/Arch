@@ -55,7 +55,7 @@ pub async fn list(
     let rows = tx
         .query(
             "SELECT id,kind,model,endpoint,limits_json,disabled_at IS NOT NULL
-         FROM profile WHERE id>coalesce($1,'') ORDER BY id LIMIT $2",
+         FROM profile WHERE kind IN ('chat_completions','responses') AND id>coalesce($1,'') ORDER BY id LIMIT $2",
             &[&cursor, &(i64::from(limit) + 1)],
         )
         .await?;

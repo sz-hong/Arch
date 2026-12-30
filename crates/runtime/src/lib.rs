@@ -550,8 +550,7 @@ pub enum Operation {
     CheckKey { profile_id: String },
     #[serde(rename = "profile.disable")]
     DisableProfile { profile_id: String },
-    #[serde(rename = "mock.status")]
-    Control {},
+
     #[serde(rename = "system.status")]
     Status {},
     #[serde(rename = "usage.resolve")]
@@ -750,72 +749,5 @@ impl Operation {
             Self::SessionCreate { .. } => Some("session.created"),
             _ => None,
         }
-    }
-}
-
-/// One Unicode scalar is one simulated token. The wire deliberately splits UTF-8.
-pub struct MockStream {
-    text: String,
-    offset: usize,
-    limited: bool,
-}
-
-impl MockStream {
-    pub fn new(prompt: &str, limit: usize) -> Self {
-        let mut text = format!("Mock · {prompt}");
-        let limited = if let Some((end, _)) = text.char_indices().nth(limit) {
-            text.truncate(end);
-            true
-        } else {
-            false
-        };
-        Self {
-            text,
-            offset: 0,
-            limited,
-        }
-    }
-    pub fn limited(&self) -> bool {
-        self.limited
-    }
-}
-
-impl Iterator for MockStream {
-    type Item = String;
-    fn next(&mut self) -> Option<String> {
-        if self.offset == self.text.len() {
-            return None;
-        }
-        let width = match self.offset {
-            0 => 1,
-            1..=7 => 7,
-            _ => 257,
-        };
-        let mut end = (self.offset + width).min(self.text.len());
-        // Carry an incomplete character into the next chunk.
-        while !self.text.is_char_boundary(end) {
-            end -= 1
-        }
-        let part = self.text[self.offset..end].to_owned();
-        self.offset = end;
-        Some(part)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn split_utf8_and_token_limit() {
-        let text = "🍵測試".repeat(300);
-        let mut stream = MockStream::new(&text, 1000);
-        assert_eq!(
-            stream.by_ref().collect::<String>(),
-            format!("Mock · {text}")
-        );
-        assert!(!stream.limited());
-        let short = MockStream::new(&text, 8);
-        assert!(short.limited());
-        assert_eq!(short.collect::<String>(), "Mock · 🍵");
     }
 }

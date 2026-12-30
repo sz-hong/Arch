@@ -12,9 +12,6 @@ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $
 $$;
 REVOKE ALL ON FUNCTION append_run_event(text,text,jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION append_run_event(text,text,jsonb) TO arch_app;
-INSERT INTO profile(id,kind,model,limits_json) VALUES
- ('mock-metered','mock','mock-metered-v1','{"input_micro_per_million":250000,"output_micro_per_million":1000000,"price_version":"v1"}')
- ON CONFLICT DO NOTHING;
 GRANT UPDATE(cpu_percent,ram_mib,gpu_percent) ON resource_limits TO arch_app;
 REVOKE UPDATE(status,actual,input_tokens,output_tokens) ON usage FROM arch_app;
 

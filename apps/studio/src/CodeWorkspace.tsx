@@ -275,7 +275,6 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
   const path = file?.path ?? ""
   const dirty = file && changed(file)
   const selected = people.find((s) => s.session_id === session_id)
-  const mock = selected?.employee?.profile_id.startsWith("mock")
   const text = file?.text ?? ""
   const files = () => [
     ...new Set([
@@ -773,12 +772,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
                   {quote.origin ?? "本機模擬"} · 預留 {money(quote.reserved)} · 上限 {quote.max_output_tokens}{" "}
                   tokens
                 </small>
-                {mock && (
-                  <pre>
-                    原文（本機）{"\n"}
-                    {text.slice(range[0], range[1])}
-                  </pre>
-                )}
+
                 {quote.messages.map((m, i) => (
                   <pre key={i}>
                     {m.role}
@@ -823,10 +817,10 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
                       ))}
                     </select>
                     <label>
-                      {mock ? "Mock 模擬替換文字" : "修改要求"}
+                      {"修改要求"}
                       <textarea
                         value={instruction}
-                        placeholder={mock ? "直接輸入替換內容" : "說明希望員工修改的部分"}
+                        placeholder={"說明希望員工修改的部分"}
                         onChange={(e) => write(e.target.value)}
                       />
                     </label>
@@ -835,9 +829,7 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
                         ? "請先儲存草稿，再選取片段。"
                         : control.paused
                           ? "公司已暫停派送。"
-                          : mock
-                            ? "選取程式片段。模擬只回顯你提供的替換文字。"
-                            : "將傳送選取的程式片段、修改要求與部署目標。模型不會取得其他檔案。"}
+                                                      : "將傳送選取的程式片段、修改要求與部署目標。模型不會取得其他檔案。"}
                     </small>
                     <button
                       disabled={

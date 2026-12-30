@@ -16,6 +16,7 @@ const STALE: Failure = Rejected("plan_stale");
 pub(super) async fn preview(tx: &Transaction<'_>, goal: &Goal) -> Result<Value, Failure> {
     super::oversight::gm_available(tx).await?;
     let project = &goal.project_id;
+    let default_profile: String = tx.query_opt("SELECT id FROM profile WHERE kind IN ('responses','chat_completions') AND disabled_at IS NULL ORDER BY id LIMIT 1",&[]).await?.ok_or(Rejected("profile_required"))?.get(0);
     let default = workflow(&goal.goal).map_err(Rejected)?;
     let deliverable = super::acceptance::kind(goal, default.0)?;
     let (kind, steps) = if deliverable != "report" && default.0 != "product.v1" {
@@ -39,14 +40,14 @@ pub(super) async fn preview(tx: &Transaction<'_>, goal: &Goal) -> Result<Value, 
             .query_opt(
                 "SELECT d.id,l.agent_id,l.name,x.id,e.name,x.profile_id,
                  (SELECT s.profile_id FROM live_session s JOIN profile m ON m.id=s.profile_id
-                    WHERE s.agent_id=l.agent_id AND s.project_id=$1 AND m.disabled_at IS NULL),
+                    WHERE s.agent_id=l.agent_id AND s.project_id=$1 AND m.disabled_at IS NULL AND m.kind<>'mock'),
                  jsonb_build_object('load',x.load,'decided',x.decided,'passed',x.passed,'busy',x.busy) AS allocation
              FROM department d
              LEFT JOIN employee l ON l.department_id=d.id AND l.is_lead AND l.archived_at IS NULL
                AND EXISTS(SELECT FROM live_session lead WHERE lead.agent_id=l.agent_id AND lead.project_id=$1)
              LEFT JOIN LATERAL (
                SELECT s.* FROM operations_staff s
-               WHERE s.project_id=$1 AND s.department_id=d.id
+               WHERE s.project_id=$1 AND s.department_id=d.id AND s.profile_id NOT IN ('mock','mock-metered')
                ORDER BY s.busy,s.load,s.confidence DESC,s.id LIMIT 1
              ) x ON true LEFT JOIN employee e ON e.agent_id=x.agent_id
              WHERE d.parent_id IS NULL AND d.template=$2",
@@ -66,7 +67,7 @@ pub(super) async fn preview(tx: &Transaction<'_>, goal: &Goal) -> Result<Value, 
         };
         node["session_id"] = json!(field(3));
         node["name"] = json!(field(4).unwrap_or(&generated));
-        node["profile_id"] = json!(field(5).or(field(6)).unwrap_or("mock"));
+        node["profile_id"] = json!(field(5).or(field(6)).unwrap_or(&default_profile));
         if field(3).is_some()
             && let Some(r) = &team
         {
@@ -134,7 +135,7 @@ pub(super) async fn create(tx: &Transaction<'_>, goal: Goal, hash: &str) -> Resu
     for (i, node) in preview["nodes"].as_array().unwrap().iter().enumerate() {
         let placement = || Placement {
             project_id: project.clone(),
-            profile_id: None,
+            profile_id: node["profile_id"].as_str().map(str::to_owned),
         };
         let text = |k: &str| node[k].as_str().unwrap().to_owned();
         let mut lead = node["lead_id"].as_str().map(str::to_owned);
@@ -691,35 +692,10 @@ pub(super) async fn advance(tx: &Transaction<'_>, mismatch: bool) -> Result<bool
         let (plan, project, key): (&str, &str, &str) = (row.get(0), row.get(1), row.get(2));
         if row.get::<_, bool>(4) {
             transition(tx, plan, key, "blocked", Some("profile_disabled"), None).await?;
-        } else if row.get::<_, &str>(3) != "mock" {
-            if row.get::<_, bool>(5) {
-                delegated(tx, project, plan, key, mismatch).await?;
-            } else {
-                transition(tx, plan, key, "approval", None, None).await?;
-            }
+        } else if row.get::<_, bool>(5) {
+            delegated(tx, project, plan, key, mismatch).await?;
         } else {
-            // Failed insertions (including busy sessions) may already have
-            // created a reservation. Never persist a partial attempt.
-            tx.batch_execute("SAVEPOINT plan_job").await?;
-            let result = async {
-                let job = prepare(tx, project, plan, key).await?;
-                enqueue(tx, project, plan, key, job, None).await
-            }
-            .await;
-            if result.is_err() {
-                tx.batch_execute("ROLLBACK TO plan_job").await?
-            }
-            tx.batch_execute("RELEASE plan_job").await?;
-            match result {
-                Ok(_) => transition(tx, plan, key, "submitted", None, None).await?,
-                Err(Rejected("busy")) => continue,
-                Err(Rejected(code)) => {
-                    transition(tx, plan, key, "blocked", Some(code), None).await?
-                }
-                Err(Failure::Database) => {
-                    transition(tx, plan, key, "blocked", Some("storage_error"), None).await?
-                }
-            }
+            transition(tx, plan, key, "approval", None, None).await?;
         }
         changed = true;
     }
@@ -738,7 +714,7 @@ async fn rework(
     {
         return Err(Rejected("invalid_request"));
     }
-    let row=tx.query_opt("SELECT n.session_id,x.department_id FROM work_node n JOIN assignment x ON x.session_id=n.session_id
+    let row=tx.query_opt("SELECT n.session_id,x.department_id,x.profile_id FROM work_node n JOIN assignment x ON x.session_id=n.session_id
         WHERE n.plan_id=$1 AND n.key=$2 AND n.state IN ('verified','review','blocked','approval')",
         &[&plan,&key]).await?.ok_or(STALE)?;
     if tx.query_opt("SELECT 1 FROM work_node n LEFT JOIN work_attempt a USING(plan_id,key,attempt)
@@ -761,7 +737,7 @@ async fn rework(
                 ),
                 placement: Placement {
                     project_id: project.to_owned(),
-                    profile_id: Some("mock".to_owned()),
+                    profile_id: Some(row.get(2)),
                 },
             },
         )
