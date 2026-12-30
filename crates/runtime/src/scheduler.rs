@@ -1,13 +1,12 @@
 //! Two cooperative lanes. The store admits work under the configured ceiling. Only committed claims may instantiate a stream.
-use super::MockStream;
+
 use futures_util::{FutureExt, StreamExt, stream::FuturesUnordered};
 use std::{panic::AssertUnwindSafe, time::Duration};
-use tokio::time::{sleep, timeout};
+use tokio::time::timeout;
 
 pub struct Job {
-    pub remote: bool,
     pub id: String,
-    pub prompt: String,
+
     pub limit: usize,
 }
 
@@ -71,28 +70,12 @@ async fn supervise<S: RunStore>(store: &S, job: Job) -> Result<(), S::Error> {
     let id = job.id.clone();
     // Drop the unwound future (including any transaction guard) before
     // locking the store to reconcile. Ordinary storage errors remain fatal.
-    let outcome = AssertUnwindSafe(execute(store, job)).catch_unwind().await;
+    let outcome = AssertUnwindSafe(store.dispatch_remote(job))
+        .catch_unwind()
+        .await;
     match outcome {
         Ok(result) => result,
         Err(_) => store.interrupt(&id).await,
-    }
-}
-
-async fn execute<S: RunStore>(store: &S, job: Job) -> Result<(), S::Error> {
-    if job.remote {
-        return store.dispatch_remote(job).await;
-    }
-    let mut mock = MockStream::new(&job.prompt, job.limit);
-    loop {
-        sleep(Duration::from_millis(85)).await;
-        let update = match mock.next() {
-            Some(text) => Update::Delta(text),
-            None if mock.limited() => Update::OutputLimit,
-            None => Update::Completed,
-        };
-        if !store.advance(&job.id, update).await? {
-            return Ok(());
-        }
     }
 }
 
@@ -140,8 +123,7 @@ mod tests {
             }
             Ok(Some(Job {
                 id: id.to_string(),
-                remote: true,
-                prompt: String::new(),
+
                 limit: 0,
             }))
         }

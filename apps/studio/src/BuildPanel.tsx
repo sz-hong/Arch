@@ -240,7 +240,6 @@ export function BuildPanel({
   const current = report?.oid === head && !dirty(file)
   const valid = current && report?.passed
   const member = people.find((s) => s.session_id === (employee || plan?.engineer)) ?? people[0]
-  const mock = member?.employee?.profile_id.startsWith("mock")
   const check = () =>
     void work(async () => {
       run(true)
@@ -431,9 +430,7 @@ export function BuildPanel({
                   </select>
                 </label>
                 <small>
-                  {mock
-                    ? "Mock 會用內建範例替換整個檔案。"
-                    : "會預覽整份目標檔案、錯誤摘要及修正要求，再由你決定是否外送。"}
+                  {"會預覽整份目標檔案、錯誤摘要及修正要求，再由你決定是否外送。"}
                 </small>
                 <button
                   disabled={busy || paused}
@@ -441,9 +438,7 @@ export function BuildPanel({
                     repair(
                       file,
                       member.session_id,
-                      mock
-                        ? examples[recipe]
-                        : "請修復以下失敗項目並回傳完整 Python 程式，勿使用 import、讀寫檔案或列印。" +
+                      "請修復以下失敗項目並回傳完整 Python 程式，勿使用 import、讀寫檔案或列印。" +
                             diagnostic(report) +
                             "。" +
                             contract[recipe],

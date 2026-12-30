@@ -529,7 +529,7 @@ function Inspector({
                 <dt>模型</dt>
                 <dd>
                   <Cpu />
-                  {external ? run.model : run.profile_id === "mock" ? "Mock" : "計費模擬"}
+                  {external ? run.model : "歷史模擬紀錄"}
                 </dd>
                 {external && (
                   <>
@@ -753,9 +753,9 @@ export function Workspace(props: Props) {
     return () => cleanups.forEach((fn) => fn())
   }, [selected?.run_id, latest?.run_id, refresh, offline])
   const [memory, setMemory] = useState<string[]>([])
-  const [profile, setProfile] = useState(props.employee?.profile_id ?? "mock")
+  const [profile, setProfile] = useState(props.employee?.profile_id ?? "")
   const remote = props.profiles.find((p) => p.profile_id === profile && !p.disabled)
-  const external = profile !== "mock" && profile !== "mock-metered"
+  const external = true
   const [review, setReview] = useState("")
   const [agent, setAgent] = useState<AgentPlan>()
   const [omitHistory, setOmitHistory] = useState(false)
@@ -771,15 +771,15 @@ export function Workspace(props: Props) {
   const max = remote?.limits.max_output_tokens ?? 8192
   const options = Array.from(new Set([...[512, 1024, 2048, 4096, 8192].filter((n) => n <= max), max]))
   useEffect(() => {
-    if (external && !remote && !props.employee) {
+    if (profile && !remote && !props.employee) {
       setAgent(undefined)
-      setProfile("mock")
+      setProfile("")
       setLimit(2048)
     }
   }, [external, remote])
 
   const estimating =
-    profile !== "mock" &&
+    !!remote &&
     !busy &&
     !loading &&
     !offline &&
@@ -832,7 +832,7 @@ export function Workspace(props: Props) {
     offline ||
     sending ||
     props.archived ||
-    (external && (!remote || !estimate?.approval)) ||
+    (!remote || !estimate?.approval) ||
     (estimating && (amount === undefined || amount > control.budget.available || blocked))
   const send = async (confirmed = false) => {
     if (disabled || busy || loading || composing || !draft.trim() || bytes(draft) > 65536) return
@@ -883,7 +883,7 @@ export function Workspace(props: Props) {
               session={props.sessionTitle}
               attached={memory}
               change={setMemory}
-              local={!external && !sending}
+              local={false}
             />
           )}
         </Modal>
@@ -988,7 +988,7 @@ export function Workspace(props: Props) {
                 <h2>{loading ? "讀取中…" : "想先討論什麼？"}</h2>
                 <p>
                   {project} · {speaker} ·{" "}
-                  {remote?.model ?? (external ? "模型已停用" : profile === "mock" ? "Mock" : "計費模擬")}
+                  {remote?.model ?? "請設定模型"}
                 </p>
               </div>
             ) : (
@@ -1168,9 +1168,7 @@ export function Workspace(props: Props) {
                       setLimit(Math.min(2048, max))
                   }}
                 >
-                  {external && !remote && <option value={profile}>模型已停用</option>}
-                  <option value="mock">Mock</option>
-                  <option value="mock-metered">計費模擬</option>
+                  {!remote && <option value={profile}>請選擇 API 模型</option>}
                   {props.profiles
                     .filter((x) => !x.disabled)
                     .map((x) => (
@@ -1243,7 +1241,7 @@ export function Workspace(props: Props) {
               ? "離線示範，重新整理後重設"
               : remote
                 ? "外送至 " + remote.origin + " · 可能收費"
-                : "本機模擬，不會呼叫外部模型"}
+                : "請先設定並選擇 API 模型"}
           </div>
         </div>
       </main>

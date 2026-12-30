@@ -10,7 +10,7 @@ import {
   MessageSquare,
   Plus,
   RefreshCw,
-  Send,
+
   ShieldCheck,
   Users,
 } from "lucide-react"
@@ -179,9 +179,6 @@ export function Collaboration({
   const inFlight = room?.members.some(active)
   const finished = room?.decision
   const canSend = room && !finished && !room.expired && !room.archived && room.members.every((m) => m.live)
-  const batch =
-    canSend &&
-    room.members.some((m, i) => !m.state && m.profile_id === "mock" && (room.kind === "meeting" || !i))
   const blocked = room?.archived || ["incomplete", "rework"].includes(room?.evidence.assessment ?? "")
   function clear() {
     preview(undefined)
@@ -338,7 +335,7 @@ export function Collaboration({
                 <span>
                   <b>{a.name}</b>
                   <small>
-                    {a.department} · {a.profile_id === "mock" ? "Mock" : "逐次核准"}
+                    {a.department} · 逐次核准
                   </small>
                   {a.guest && <small className="coWarn">外案 · {a.project}</small>}
                 </span>
@@ -432,7 +429,7 @@ export function Collaboration({
               <span>
                 <b>{m.name}</b> {m.guest && <small className="coWarn">外案</small>}
                 <small>
-                  {m.department} · {m.profile_id === "mock" ? "Mock" : m.model}
+                  {m.department} · {m.model}
                 </small>
               </span>
               <span
@@ -538,8 +535,7 @@ export function Collaboration({
             <div className="coHint">
               <ShieldCheck />
               <span>
-                {control.paused ? "公司暫停派送。" : !control.max_active ? "執行名額為零。" : ""}Mock
-                只驗證流程。遠端與計費模擬逐人核准。不帶入私人歷史、記憶或工具。
+                {control.paused ? "公司暫停派送。" : !control.max_active ? "執行名額為零。" : ""}模型請求逐人核准。不帶入私人歷史、記憶或工具。
               </span>
             </div>
             <div className="coActions">
@@ -552,16 +548,7 @@ export function Collaboration({
               >
                 記錄決議
               </button>
-              {batch && (
-                <button
-                  disabled={busy || control.paused}
-                  className="primary"
-                  onClick={() => action("collab.collect", ref)}
-                >
-                  <Send />
-                  派送免費模擬
-                </button>
-              )}
+
             </div>
           </>
         )}

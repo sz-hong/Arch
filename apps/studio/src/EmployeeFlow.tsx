@@ -1,5 +1,5 @@
-import { workflowSummary } from "./workflowOutput"
-import { useMemo, useEffect, useRef, useState } from "react"
+
+import { useEffect, useRef, useState } from "react"
 import { Check, Play, Pause, RefreshCw } from "lucide-react"
 import { call, money, read, type Control, type Project } from "./client"
 import "./employeeFlow.css"
@@ -47,7 +47,7 @@ const tooLong = (value: string) => new TextEncoder().encode(value.trim()).length
 function Output({ project, run }: { project: string; run: string }) {
   const [text, set] = useState<string>()
   const [failed, fail] = useState(false)
-  const rows = useMemo(() => workflowSummary(text ?? ""), [text])
+
   return (
     <details
       onToggle={(e) => {
@@ -58,25 +58,7 @@ function Output({ project, run }: { project: string; run: string }) {
       }}
     >
       <summary>查看執行結果</summary>
-      {rows ? (
-        <div className="flowResult">
-          <strong>Mock 模擬輸出</strong>
-          <dl>
-            {rows.map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <details>
-            <summary>查看原始輸出</summary>
-            <pre>{text}</pre>
-          </details>
-        </div>
-      ) : (
         <pre>{failed ? "讀取失敗，請收合後重新展開" : text === undefined ? "讀取中…" : text || "尚無輸出"}</pre>
-      )}
     </details>
   )
 }
@@ -214,8 +196,7 @@ export function EmployeeFlow({ project, control }: { project: Project; control: 
         </form>
       )}
       <p>
-        自動模式只會啟動免費 Mock。其他模型每階段都要預覽並確認，完成後由 Core
-        收取結果。停用自動模式不會取消已送出的工作。
+        每次派送前須預覽模型與預留費用。停用自動收取不會取消已送出的工作。
       </p>
       {Object.entries(board.tasks)
         .sort(([, a], [, b]) => b.order - a.order)
@@ -269,7 +250,7 @@ export function EmployeeFlow({ project, control }: { project: Project; control: 
                   )}
                   {t.state === "assigned" &&
                     view.next.includes(id) &&
-                    (!auto || person?.profile_id !== "mock") &&
+
                     (quote ? (
                       <button
                         onClick={() =>

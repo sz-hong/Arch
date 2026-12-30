@@ -106,13 +106,13 @@ async fn assign(tx: &Transaction<'_>, agent: &str, placement: Placement) -> Resu
          WHERE e.agent_id=$1 AND s.project_id=$2",&[&agent,&project]).await? {
         (row.get(0),"project_lead")
     } else {
-        ("mock".to_owned(),"fallback")
+        return Err(Rejected("profile_required"))
     };
     let row=tx.query_opt(
         "WITH added AS (
            INSERT INTO session(id,project_id,agent_id,created_at)
            SELECT gen_random_uuid()::text,p.id,e.agent_id,now()
-           FROM employee e JOIN project p ON p.id=$2 JOIN profile m ON m.id=$3
+           FROM employee e JOIN project p ON p.id=$2 JOIN profile m ON m.id=$3 AND m.kind IN ('chat_completions','responses')
            WHERE e.agent_id=$1 AND e.archived_at IS NULL AND p.archived_at IS NULL AND m.disabled_at IS NULL
              AND (SELECT count(*) FROM assignment WHERE ended_at IS NULL)<1024
            RETURNING *)

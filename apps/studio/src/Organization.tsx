@@ -201,11 +201,7 @@ export function Organization({ projects, current, profiles, sync, choose }: Prop
   const people = data.employees.filter((x) => !dept || x.department_id === dept.id)
   const title = (id: string) => data.departments.find((d) => d.id === id)?.name
   const modelName = (id: string) =>
-    id === "mock"
-      ? "Mock"
-      : id === "mock-metered"
-        ? "計費模擬"
-        : (profiles.find((x) => x.profile_id === id)?.model ?? "模型已停用")
+    (profiles.find((x) => x.profile_id === id)?.model ?? "模型已停用")
   const spec = data.templates.find((t) => t.id === (mode === "establish" ? template : dept?.template))
   function change(id: string) {
     select(id)
@@ -398,11 +394,9 @@ export function Organization({ projects, current, profiles, sync, choose }: Prop
                 </label>
                 <label>
                   模型配置
-                  <select value={model} onChange={(e) => setModel(e.target.value)}>
-                    <option value="">總經理分配 · 同專案部門主管的模型，預設 Mock</option>
-                    <option value="mock">Mock</option>
-                    <option value="mock-metered">計費模擬</option>
-                    {profiles.map((p) => (
+                  <select required value={model} onChange={(e) => setModel(e.target.value)}>
+                    <option value="">請選擇已設定的模型</option>
+                    {profiles.filter((p) => !p.disabled).map((p) => (
                       <option key={p.profile_id} value={p.profile_id}>
                         {p.model} · {p.origin} · {p.profile_id.slice(0, 6)}
                       </option>

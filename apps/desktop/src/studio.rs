@@ -20,7 +20,7 @@ pub(crate) fn uuid(value: &Value) -> bool {
 
 fn run_allowed(params: &Value) -> bool {
     let remote = uuid(&params["profile_id"]);
-    if !remote && !matches!(params["profile_id"].as_str(), Some("mock" | "mock-metered")) {
+    if !remote {
         return false;
     }
     let Some(context) = params.get("context") else {
@@ -188,9 +188,7 @@ fn allowed(method: &str, params: &Value) -> bool {
         "profile.create" | "profile.list" | "profile.disable" | "profile.check"
         | "project.list" | "project.create" | "project.archive" | "session.list"
         | "session.create" | "run.source" | "run.list" | "run.get" | "run.read" | "run.cancel"
-        | "system.status" | "usage.resolve" | "mock.status" | "system.resume" | "system.pause" => {
-            true
-        }
+        | "system.status" | "usage.resolve" | "system.resume" | "system.pause" => true,
         "run.start" | "run.estimate" => run_allowed(params),
         "frontend.preview" => {
             params.as_object().is_some_and(|p| p.len() == 2)
@@ -818,7 +816,7 @@ fn oversight_allowed(method: &str, p: &Value) -> bool {
                     )
                 ),
                 "project_id" | "department_id" | "agent_id" => uuid(v),
-                "profile_id" => uuid(v) || matches!(v.as_str(), Some("mock" | "mock-metered")),
+                "profile_id" => uuid(v),
                 _ => false,
             })
         }),
@@ -1467,9 +1465,7 @@ fn organization_allowed(params: &Value) -> bool {
             v.keys()
                 .all(|k| matches!(k.as_str(), "profile_id" | "project_id"))
         })
-        && job
-            .get("profile_id")
-            .is_none_or(|v| uuid(v) || matches!(v.as_str(), Some("mock" | "mock-metered")));
+        && job.get("profile_id").is_none_or(|v| uuid(v));
     match p["action"].as_str() {
         Some("establish") => {
             placement
@@ -1586,14 +1582,14 @@ fn restrict_studio_commands() {
         "run.start",
         &json!({"profile_id":"mock","context":{"memory_ids":["source"]}})
     ));
-    assert!(allowed("run.start", &json!({"profile_id":"mock"})));
+    assert!(!allowed("run.start", &json!({"profile_id":"mock"})));
     for method in ["run.estimate", "run.start"] {
         assert!(!allowed(
             method,
             &json!({"profile_id":"mock","context":{"agent":{}}})
         ));
     }
-    assert!(allowed(
+    assert!(!allowed(
         "run.estimate",
         &json!({"profile_id":"mock-metered"})
     ));
@@ -1607,7 +1603,7 @@ fn restrict_studio_commands() {
         "run.start",
         &json!({"profile_id":"mock","context":{"skill_binding_id":"id"}})
     ));
-    assert!(allowed(
+    assert!(!allowed(
         "run.estimate",
         &json!({"profile_id":"mock","context":{"history_turns":0}})
     ));
@@ -1686,7 +1682,7 @@ fn restrict_memory_controls() {
     doc["confirm_company_share"] = json!(true);
     assert!(allowed("memory.publish", &doc));
     let mut local = json!({"profile_id":"mock","context":{"memory_ids":[id]}});
-    assert!(allowed("run.start", &local));
+    assert!(!allowed("run.start", &local));
     local["profile_id"] = json!(id);
     assert!(!allowed("run.start", &local));
 }

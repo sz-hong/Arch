@@ -151,7 +151,7 @@ function Comparison({ study }: { study: Study }) {
           <progress max={m.attempts} value={m.completed} />
           <small>
             {study.profile_id.startsWith("mock")
-              ? "Mock 回顯，僅模擬用量與流程"
+              ? "歷史模擬紀錄"
               : m.evaluated
                 ? "答案精確符合 " + m.correct + " / " + m.evaluated + " 次"
                 : "缺少答案驗收標準"}
@@ -370,7 +370,7 @@ export function Research({
               <Layers />
               <h3>讓重複工作成為可重用的能力</h3>
               <p>
-                同一對話和模型累積三筆不同輸入後，Core 會自動建立改善任務。可用 Mock
+                同一對話和模型累積三筆不同輸入後，Core 會自動建立改善任務。可
                 在同一對話分別送出以下範例。
               </p>
               <pre>
