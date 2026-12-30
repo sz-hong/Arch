@@ -146,7 +146,7 @@ def scenario(home, endpoint, bind, connect_studio, request, cli, restart):
         raise AssertionError(info)
 
     request("cross", "run.estimate", "tool_denied", **dict(spec("x"), session_id=other))
-    request("mock", "run.estimate", "invalid_request", **dict(spec("x"), profile_id="mock"))
+    request("unknown", "run.estimate", "not_found", **dict(spec("x"), profile_id="missing"))
     for changes, error in [({"max_steps": 7}, "invalid_request"), ({"allow_quote_result": False}, "approval_required"),
                            ({"max_cost_usd_micro": 6527}, "budget_exceeded"), ({"timeout_seconds": 0}, "invalid_request"),
                            ({"max_total_tokens": 8319}, "token_limit"), ({"tool": "shell"}, "invalid_request")]:

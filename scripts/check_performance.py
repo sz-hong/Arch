@@ -1,12 +1,16 @@
 """Stage 26. Synthetic workload. No external credentials or provider calls."""
+import json
 import os
 from pathlib import Path
 import sys
 import tempfile
 
+import psycopg
+
 from check_oversight import act, wait
 from check_research import setup, job, until, decide
 from check_storage import check
+from synthetic import METERED
 
 
 def profile(r, scope):
@@ -27,7 +31,7 @@ def review(r, scope, item, verdict, causes, error=None):
     return result
 
 
-def scenario(r, cli, restart):
+def scenario(r, cli, restart, home):
     scope, agent = setup(r)
     pid = scope["project_id"]
     members = r("members", "performance.list", project_id=pid)["items"]
@@ -42,9 +46,9 @@ def scenario(r, cli, restart):
     study = until(r, pid, "adopt", "Rule")
     r("local", "research.use", **scope, study_id=study["id"], revision=study["revision"], input="庫存檢查 1 3")
     data = profile(r, scope)
-    assert data["mock"]["completed"] == 3 and len(data["groups"]) == 1
+    assert data["real"]["completed"] == 3 and len(data["groups"]) == 1
     assert data["history"][0]["system_hash"] and data["history"][0]["config"]
-    assert data["mock"]["first_pass"] == 0 and data["mock"]["unit_cost"] is None
+    assert data["real"]["first_pass"] == 0 and data["real"]["unit_cost"] is None
     assert any(a["uses"] == 1 for a in data["assets"])
     assert len(graph(r, pid, "庫存")) == 4
     assert graph(r, pid, "庫存 Mira")[0]["agent_id"] == agent
@@ -55,12 +59,12 @@ def scenario(r, cli, restart):
     review(r, scope, item, "return", ["agent","knowledge"])
     review(r, scope, item, "pass", [], "performance_stale")
     fresh = profile(r, scope)
-    assert fresh["mock"]["personal"] == 1 and fresh["real"] is None
+    assert fresh["real"]["personal"] == 1
     review(r, scope, fresh["history"][0], "pass", [])
     revised = profile(r, scope)
-    assert len(revised["reviews"]) == 2 and revised["mock"]["personal"] == 0
-    assert revised["mock"]["accepted"] == 1 and revised["mock"]["unit_cost"] == revised["mock"]["spend"]
-    assert not graph(r, pid, "delivery")
+    assert len(revised["reviews"]) == 2 and revised["real"]["personal"] == 0
+    assert revised["real"]["accepted"] == 1 and revised["real"]["unit_cost"] == revised["real"]["spend"]
+    assert [p["agent_id"] for p in graph(r, pid, "delivery")] == [agent]
     assert len(r("older","performance.get",**scope,before=item["seq"])["history"]) == 2
     r("fake","performance.review","invalid_request",**scope,run_id=item["run_id"],revision=0,
       verdict="pass",causes=[],reason="x",actor="qa")
@@ -72,9 +76,16 @@ def scenario(r, cli, restart):
     old = r("base","memory.publish",**scope,visibility="session",text="內部合成秘密")["source_id"]
     doc = r("doc","memory.publish",**scope,visibility="session",text="本機證據",
             links=[dict(relation="supports", target_id=old)])["source_id"]
-    rid = r("mem","run.start",**scope,profile_id="mock-metered",prompt="測試機密",max_output_tokens=128,
-            context=dict(memory_ids=[doc]))["run_id"]
+    rid = r("mem","run.start",**scope,profile_id=METERED,prompt="測試機密",max_output_tokens=128,
+            context=dict(history_turns=0))["run_id"]
+    r("attached","run.estimate","context_denied",**scope,profile_id=METERED,prompt="測試",max_output_tokens=128,
+      context=dict(memory_ids=[doc]))
     wait(r, pid, rid, "completed")
+    # Runs from earlier versions can still carry memory references.
+    with psycopg.connect(host=str(home/".arch-ipc"),dbname="postgres",user="arch_admin",
+                         password=(home/"data/Arch/database.key").read_text()) as db:
+        db.execute("UPDATE run_context SET manifest=jsonb_set(manifest,'{attachments}',%s) WHERE run_id=%s",
+                   (json.dumps([dict(kind="memory",source_id=doc)]),rid))
     assert len(profile(r,scope)["groups"])==2
     assert len(graph(r,pid,"supports"))==1
     matches=r("linked","performance.graph",**scope,query="本機證據")
@@ -87,7 +98,7 @@ def scenario(r, cli, restart):
     assert not graph(r,pid,"Mira") and not profile(r,scope)["member"]["active"]
     act(r,"restore",agent_id=agent)
     restart(clean=True)
-    assert profile(r,scope)["mock"]["accepted"]==1
+    assert profile(r,scope)["real"]["accepted"]==1
     print("Profile versions, isolated evidence, corrections, assets, memory edges, revocation and restart OK")
 
 
@@ -155,4 +166,4 @@ if __name__=="__main__":
     if sys.platform!="linux" or os.getuid()==0 or not __debug__:
         raise SystemExit("Use non-root Linux and assertions")
     with tempfile.TemporaryDirectory(prefix="arch26-") as root:
-        check(Path(root),scenario)
+        check(Path(root),lambda *args: scenario(*args,Path(root)))

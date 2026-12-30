@@ -7,6 +7,7 @@ import time
 
 from check_storage import check
 from check_skills import EXAMPLE
+from synthetic import METERED, MODEL
 
 
 def setup(r):
@@ -14,7 +15,7 @@ def setup(r):
     session = r("gm", "session.create", project_id=p)
     scope = dict(project_id=p, session_id=session["session_id"])
     team = r("org", "org.change", revision=0, plan=dict(action="establish", template="engineering",
-             name="Alex", placement=dict(project_id=p, profile_id="mock")))
+             name="Alex", placement=dict(project_id=p, profile_id=MODEL)))
     r("go", "system.resume", reason="test")
     return scope, team
 
@@ -71,14 +72,21 @@ def scenario(r, cli, restart):
     assert [x["kind"] for x in detail["history"]] == ["close","respond","request"]
     assert "Private sample" not in str(detail)
     r("old", "oversight.change", "oversight_stale", revision=0, reason="x", action=dict(kind="enable"))
-    data = dict(profile_id="mock", prompt="私有內容", max_output_tokens=64)
-    r("cost", "run.start", "budget_exceeded", **scope, **{**data, "profile_id":"mock-metered"})
+    data = dict(profile_id=MODEL, prompt="私有內容", max_output_tokens=64)
+    r("cost", "run.start", "budget_exceeded", **scope, **{**data, "profile_id":METERED})
     assert feed(r, scope="open")["items"][0]["risk"] == "cost"
+    r("fund", "limits.set", period=r("s", "system.status")["period"], limit_usd_micro=100, max_active=0)
     rid = r("queue", "run.start", **data, **scope)["run_id"]
     act(r, "hold", run_id=rid)
-    restart(clean=True)
     assert feed(r, scope="active")["items"][0]["held"]
-    r("fund", "limits.set", period=r("s", "system.status")["period"], limit_usd_micro=200000, max_active=1)
+    # A restart never sends queued paid work without a new review.
+    restart(clean=True)
+    lost = wait(r, p, rid, "failed")
+    assert lost["error_code"] == "interrupted" and lost["usage"]["status"] == "released"
+    assert not feed(r, scope="active")["items"]
+    rid = r("requeue", "run.start", **data, **scope)["run_id"]
+    act(r, "hold", run_id=rid)
+    r("open", "limits.set", period=r("s", "system.status")["period"], limit_usd_micro=200000, max_active=1)
     unrelated = r("unrelated", "run.start", **data, **emp)["run_id"]
     wait(r, p, unrelated, "completed")
     wait(r, p, rid, "queued")
@@ -89,7 +97,7 @@ def scenario(r, cli, restart):
     r("server", "mcp.register", **second, grant_id=grant_id, channel=dict(transport="server_stdio"))
     skill = r("skill", "skill.install", markdown=EXAMPLE.read_text())
     r("bind", "skill.bind", **second, skill_id=skill["skill_id"], grant_ids=[grant_id], ttl_seconds=300)
-    long = dict(profile_id="mock", prompt="模擬"*1000, max_output_tokens=3000)
+    long = dict(profile_id=MODEL, prompt="模擬"*1000, max_output_tokens=3000)
     other = r("more", "run.start", **second, **long)["run_id"]
     wait(r, extra, other, "running")
     outcome = act(r, "freeze", **gm)
@@ -106,12 +114,12 @@ def scenario(r, cli, restart):
     wait(r,p,done,"completed")
     r("pending", "oversight.change", "reconciliation_required", revision=feed(r)["revision"],
       action=dict(kind="restore", **gm), reason="x")
-    r("resolve", "usage.resolve", run_id=other, actual_usd_micro=0, evidence_ref="mock-confirmed")
+    r("resolve", "usage.resolve", run_id=other, actual_usd_micro=1, evidence_ref="invoice-confirmed")
     act(r,"restore",**gm)
     assert not r("tools", "tool.list", **scope)["items"]
     assert not r("mcp", "mcp.list", **second)["items"] and not r("skills", "skill.list", **second)["items"]
     assert not feed(r)["frozen"]
-    assert feed(r, department_id=team["department_id"], profile_id="mock")["items"]
+    assert feed(r, department_id=team["department_id"], profile_id=MODEL)["items"]
     rows = feed(r)
     assert len(rows["items"]) == 30 and rows["before_seq"]
     page = feed(r, before_seq=rows["before_seq"])

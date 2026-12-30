@@ -10,6 +10,12 @@ from check_storage import check
 from check_planning import wait
 from check_training import org
 from check_oversight import act, feed
+from synthetic import MODEL
+
+
+def submitted(plan):
+    """Both opening tasks are approved and queued."""
+    return all(n["state"] == "submitted" for n in plan["nodes"][:2])
 
 
 def scenario(r, cli, restart):
@@ -69,9 +75,10 @@ def scenario(r, cli, restart):
     slots(3, "invalid-slots", "invalid_request")
     one = create(a, "one", "訂閱費用試算器與年度方案")
     two = create(b, "two", "企業採購平台市場研究")
+    slots(0, "fund")
     first = read(a)["plans"][0]
     assert first["id"] == one["plan_id"] and len(first["nodes"][2]["needs"]) == 2
-    assert first["nodes"][0]["load"] == 1 and read(a)["forecast"] == 0
+    assert first["nodes"][0]["load"] == 1 and read(a)["forecast"] == 5
     dept = next(
         x["department_id"]
         for x in r("roster", "performance.list", project_id=a)["items"]
@@ -97,28 +104,29 @@ def scenario(r, cli, restart):
     r("frozen", "operations.transfer", "operations_stale", **d)
     act(r, "restore", agent_id=new["agent_id"])
     policy(b, "priority", 2)
-    policy(a, "pause", 0, True)
+    policy(a, "pause", 0, True, 1000)
     if "--studio" in sys.argv:
         from check_operations_studio import exercise
 
         exercise(cli)
         return
+    restart(clean=True)
+    assert read(b)["priority"] == 2 and read(a)["suspended"]
     moved = r("move", "operations.transfer", **d)
     assert r("move", "operations.transfer", **d) == moved
     r("old-move", "operations.transfer", "operations_stale", **d)
     assert moved["previous_session"] == node["session_id"]
     slots(0, "zero")
     r("resume", "system.resume", reason="合成管線")
-    wait(r, two, lambda plan: plan["revision"] == 3)
+    wait(r, two, submitted)
     assert all(n["state"] == "waiting" for n in read(a)["plans"][0]["nodes"])
-    policy(a, "resume-a", 0)
-    queued = wait(r, one, lambda p: p["revision"] == 4)
+    policy(a, "resume-a", 0, cap=1000)
+    queued = wait(r, one, submitted)
     assert queued["nodes"][0]["session_id"] == new["session_id"]
     assert read(a)["plans"][0]["nodes"][0]["candidate"] is None
     rid = queued["nodes"][0]["attempts"][0]["run_id"]
     act(r, "hold", run_id=rid)
-    restart(clean=True)
-    assert read(b)["priority"] == 2 and read(a)["plans"][0]["nodes"][0]["held"]
+    assert read(a)["plans"][0]["nodes"][0]["held"]
     slots(2, "two-workers")
     for _ in range(150):
         if r("status", "system.status")["active_count"] == 2:
@@ -126,7 +134,7 @@ def scenario(r, cli, restart):
         time.sleep(0.03)
     else:
         raise AssertionError("No overlap between distinct projects")
-    # The first two dispatches after restart must be from distinct projects.
+    # The first two dispatches after reopening must be from distinct projects.
     starts = sorted((e for e in feed(r)["items"] if e["kind"] == "run.running"), key=lambda e: e["seq"])
     assert {e["project_id"] for e in starts[:2]} == {a, b}
     assert r("state", "run.get", project_id=a, run_id=rid)["state"] == "queued"
@@ -136,9 +144,9 @@ def scenario(r, cli, restart):
     # Queue low first. With one slot only the later, high priority project should start.
     slots(0, "zero2")
     low = create(a, "low", "續約規則")
-    earlier = wait(r, low, lambda p: p["revision"] == 3)
+    earlier = wait(r, low, submitted)
     high = create(b, "high", "市場分析")
-    later = wait(r, high, lambda p: p["revision"] == 3)
+    later = wait(r, high, submitted)
     runs = {n["attempts"][0]["run_id"] for p in (earlier, later) for n in p["nodes"] if n["attempts"]}
     assert len(runs) == 4
     slots(1, "single")
@@ -157,9 +165,10 @@ def scenario(r, cli, restart):
     shared = []
     for name in ("Forest", "Delta"):
         pid = project(name)
-        staff = org(r, "assign-" + name, "assign", agent_id=new["agent_id"], placement=dict(project_id=pid))
+        staff = org(r, "assign-" + name, "assign", agent_id=new["agent_id"],
+                    placement=dict(project_id=pid, profile_id=MODEL))
         ref = create(pid, "plan-" + name, "使用者訪談")
-        plan = wait(r, ref, lambda p: p["revision"] == 3)
+        plan = wait(r, ref, submitted)
         market, research = plan["nodes"][:2]
         assert market["session_id"] == staff["session_id"]
         act(r, "hold", run_id=research["attempts"][0]["run_id"])

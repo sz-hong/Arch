@@ -8,6 +8,7 @@ import time
 
 from check_deployment import configure
 from check_storage import check
+from synthetic import MODEL
 
 PATH = "src/login.ts"
 SOURCE = """export function validateLogin(email: string) {
@@ -23,7 +24,7 @@ SOURCE = """export function validateLogin(email: string) {
 """
 
 
-def team(request, profile="mock"):
+def team(request, profile=MODEL):
     p = request("p", "project.create", name="Orbit Identity")["project_id"]
     configure(request, p)
     request("gm", "session.create", project_id=p)

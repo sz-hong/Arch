@@ -165,16 +165,16 @@ if __name__ == "__main__":
         new = check_storage.CORE
         old = Path(sys.argv[1]).resolve(strict=True)
         check_storage.CORE = old
-        previous = check_storage.check(Path(root), before)
+        previous = check_storage.check(Path(root), before, model=False)
         check_storage.CORE = new
-        check_storage.check(Path(root), verify)
+        check_storage.check(Path(root), verify, model=False)
         env = dict(os.environ, HOME=root, XDG_DATA_HOME=root+"/data")
         blocked = subprocess.run([old, "--serve"], env=env, capture_output=True, timeout=20)
         assert blocked.returncode != 0 and b"unsupported Arch schema" in blocked.stderr
     if STAGE >= 22:
         # The very first startup must install all migration guards, before any restart.
         with tempfile.TemporaryDirectory(prefix="arch23-fresh-") as root:
-            check_storage.check(Path(root), lambda request, *_: request("feed", "oversight.list"))
+            check_storage.check(Path(root), lambda request, *_: request("feed", "oversight.list"), model=False)
             env = dict(os.environ, HOME=root, XDG_DATA_HOME=root+"/data")
             blocked = subprocess.run([old, "--serve"], env=env, capture_output=True, timeout=20)
             assert blocked.returncode != 0 and b"unsupported Arch schema" in blocked.stderr

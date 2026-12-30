@@ -1,4 +1,4 @@
-"""Exercise the single-company ledger using only local mock tariffs."""
+"""Exercise the single-company ledger with a priced local synthetic model."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 from check_storage import check
+from synthetic import METERED
 
 
 def scenario(request, cli, restart):
@@ -17,7 +18,7 @@ def scenario(request, cli, restart):
     assert state["budget"]["available"] == 0 and state["paused"]
     period = state["period"]
 
-    def limits(key, amount=100, active=1, error=None, **caps):
+    def limits(key, amount=3000, active=1, error=None, **caps):
         return request(key, "limits.set", error, period=period, limit_usd_micro=amount,
                        max_active=active, **caps)
 
@@ -31,10 +32,10 @@ def scenario(request, cli, restart):
 
     project = request("pr", "project.create", name="經費驗證")["project_id"]
     sessions = [request(f"s{i}", "session.create", project_id=project)["session_id"] for i in range(3)]
-    args = dict(project_id=project, profile_id="mock-metered", prompt="a"*19, max_output_tokens=46)
+    args = dict(project_id=project, profile_id=METERED, prompt="a"*20, max_output_tokens=46)
     request("on", "system.resume", reason="test")
     estimate = request("e", "run.estimate", session_id=sessions[0], **args)
-    assert estimate["reserved_usd_micro"] == 70, estimate
+    assert estimate["reserved_usd_micro"] == 2094, estimate
     request("empty", "run.start", "budget_exceeded", session_id=sessions[0], **args)
     limits("limit", active=0)
     limits("bad", amount=2**53, error="invalid_request")
@@ -50,8 +51,8 @@ def scenario(request, cli, restart):
     i = next(i for i, r in enumerate(replies) if "result" in r)
     rid = replies[i]["result"]["run_id"]
     assert submit(i) == replies[i]
-    assert status()["budget"]["held"] == 70 and status()["queue_reason"] == "slots_disabled"
-    limits("too-low", amount=69, error="budget_exceeded")
+    assert status()["budget"]["held"] == 2094 and status()["queue_reason"] == "slots_disabled"
+    limits("too-low", amount=2093, error="budget_exceeded")
     limits("ram", ram_mib=1)
     limits("keep")
     assert status()["limits"]["ram_mib"] == 1
@@ -64,29 +65,37 @@ def scenario(request, cli, restart):
     assert state["queue_depth"] == 1
     limits("go", gpu_percent=None)
     done = wait(rid, "completed")
-    assert done["usage"]["actual"] == 50, done
-    assert status()["budget"] == dict(period=period, spent=50, held=0, available=50, limit_usd_micro=100)
+    spent = done["usage"]["actual"]
+    usage = done["usage"]
+    assert usage["output_tokens"] == 25 and 0 < spent < 100, done
+    assert spent == -(-(usage["input_tokens"] * 250000 + 25 * 1000000) // 1000000)
+    assert status()["budget"] == dict(period=period, spent=spent, held=0, available=3000 - spent, limit_usd_micro=3000)
     assert submit(i) == replies[i]
-    assert status()["budget"]["spent"] == 50
+    assert status()["budget"]["spent"] == spent
     too_long = {**args, "max_output_tokens": 65536}
     request("too-long", "run.start", "context_limit", session_id=sessions[2], **too_long)
     assert status()["budget"]["held"] == 0
     truncated = request("truncate", "run.start", session_id=sessions[2],
                         **{**args, "max_output_tokens": 3})
     failed = wait(truncated["run_id"], "failed")
-    assert failed["error_code"] == "output_limit" and failed["usage"]["actual"] == 27
-    assert status()["budget"]["spent"] == 77
+    assert failed["error_code"] == "output_limit" and failed["usage"]["output_tokens"] == 3
+    spent += failed["usage"]["actual"]
+    assert status()["budget"]["spent"] == spent
 
-    limits("raise", amount=5000, active=0)
+    limits("raise", amount=20000, active=0)
     queued = request("release", "run.start", session_id=sessions[2], **args)
     request("cancel-q", "run.cancel", project_id=project, run_id=queued["run_id"])
     assert status()["budget"]["held"] == 0
-    limits("enable", amount=5000)
+    limits("enable", amount=20000)
     args.update(prompt="測試"*500, max_output_tokens=1100)
     run = request("pending", "run.start", session_id=sessions[2], **args)
     rid = run["run_id"]
     wait(rid, "running")
-    limits("freeze", amount=5000, cpu_percent=0)
+    for _ in range(100):
+        if wait(rid, "running")["output_bytes"]:
+            break
+        time.sleep(.01)
+    limits("freeze", amount=20000, cpu_percent=0)
     checkpoint = wait(rid, "running")["output_bytes"]
     time.sleep(.3)
     assert wait(rid, "running")["output_bytes"] == checkpoint
@@ -104,8 +113,8 @@ def scenario(request, cli, restart):
     assert paid == request("bill", "usage.resolve", **resolve)
     request("again", "usage.resolve", "not_found", **resolve)
     request("bill", "usage.resolve", "id_conflict", **{**resolve, "actual_usd_micro": 49})
-    assert status()["budget"]["spent"] == 127 and status()["budget"]["held"] == 0
-    limits("unfreeze", amount=5000, cpu_percent=None)
+    assert status()["budget"]["spent"] == spent + 50 and status()["budget"]["held"] == 0
+    limits("unfreeze", amount=20000, cpu_percent=None)
     run = request("over", "run.start", session_id=sessions[2], **args)
     rid = run["run_id"]
     wait(rid, "running")
@@ -115,15 +124,15 @@ def scenario(request, cli, restart):
             evidence_ref="fixture/2")
     assert status()["overrun"]
     request("blocked", "run.start", "reconciliation_required", session_id=sessions[2], **args)
-    limits("review", amount=5000)
+    limits("review", amount=20000)
     assert not status()["overrun"]
-    limits("park", amount=5000, active=0)
+    limits("park", amount=20000, active=0)
     parked = request("parked", "run.start", session_id=sessions[2], **args)
     request("pause", "system.pause", reason="test")
     restart(clean=True)
     state = status()
     assert state["paused"] and state["queue_reason"] == "paused"
-    assert state["budget"]["held"] == 0 and state["budget"]["limit_usd_micro"] == 5000
+    assert state["budget"]["held"] == 0 and state["budget"]["limit_usd_micro"] == 20000
     assert wait(parked["run_id"], "cancelled")["usage"]["status"] == "released"
     request("paused", "run.start", "paused", session_id=sessions[2], **args)
 

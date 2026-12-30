@@ -8,8 +8,9 @@ from pathlib import Path
 from zipfile import ZipFile
 from check_storage import check
 from check_deployment import ROADMAP, fill_goals
-from check_collaboration import wait
+from check_collaboration import collect, wait
 from check_release import save, INDEX
+from synthetic import MODEL
 
 
 def scenario(r, cli, restart):
@@ -58,7 +59,8 @@ def scenario(r, cli, restart):
             t,
             "org.change",
             revision=r("org", "org.snapshot")["revision"],
-            plan=dict(action="establish", template=t, name="Test " + t, placement=dict(project_id=p)),
+            plan=dict(action="establish", template=t, name="Test " + t,
+                      placement=dict(project_id=p, profile_id=MODEL)),
         )
     r("stale", "cloud.approve", "cloud_stale", **old)
     c = choice()
@@ -67,9 +69,9 @@ def scenario(r, cli, restart):
     r("stale", "cloud.approve", "cloud_stale", **c)
     r("blocked", "cloud.approve", "cloud_review", **choice())
     ref = dict(project_id=p, room_id=meet["room_id"])
-    assert len(r("collect", "collab.collect", **ref)["runs"]) == 3
+    assert len(collect(r, ref)) == 3
     room = wait(r, ref, 3)
-    assert all(m["view"] == "mock" for m in room["members"])
+    assert all(m["view"] == "unclassified" for m in room["members"])
     r("adopt", "collab.decide", **ref, snapshot=room["snapshot"], outcome="adopt", reason="測試")
     r("need-roadmap", "cloud.approve", "roadmap_required", **choice())
     picked = dict(choice(), roadmap=ROADMAP)

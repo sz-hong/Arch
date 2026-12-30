@@ -70,7 +70,7 @@ python3 docs/v0.1.0/check.py
 git diff --check
 ```
 
-整合測試在暫存目錄啟動自己的 PostgreSQL，結束後清理。需要以非 root 的 Linux 帳號執行、安裝 psycopg 3，並先建置 `arch-core`。挑選與修改有關的項目，例如：
+整合測試在暫存目錄啟動自己的 PostgreSQL，結束後清理。需要以非 root 的 Linux 帳號執行、安裝 psycopg 3、`gnome-keyring`、`dbus-daemon` 與 `openssl`，並先建置 `arch-core`。模型由 `scripts/synthetic.py` 提供，是只在本機回應的 HTTPS 端點，不會呼叫付費 API。挑選與修改有關的項目，例如：
 
 ```sh
 python3 -B scripts/check_storage.py

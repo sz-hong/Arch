@@ -9,6 +9,7 @@ import tempfile
 from check_deployment import TARGETS, ROADMAP
 from check_release import save, COSTS
 from check_storage import check
+from synthetic import MODEL
 
 IMAGE = "docker.io/orbit/api@sha256:" + "a" * 64
 
@@ -114,7 +115,8 @@ def scenario(r, cli, restart):
         "ops",
         "org.change",
         revision=r("org", "org.snapshot")["revision"],
-        plan=dict(action="establish", template="devops", name="DevOps", placement=dict(project_id=p)),
+        plan=dict(action="establish", template="devops", name="DevOps",
+                  placement=dict(project_id=p, profile_id=MODEL)),
     )
     assert apply("watch", request("database", "watch"))["devops"]["department"] == "devops"
     assert apply("web", request("backend", image=IMAGE))["healthy"] == IMAGE

@@ -65,7 +65,7 @@ def scenario(request, cli, restart):
         editor.press("Shift+ArrowRight")
         expect(panel).to_contain_text("已選 12 bytes")
         message = "請輸入有效的電子郵件"
-        panel.get_by_label("Mock 模擬替換文字").fill(message)
+        panel.get_by_label("修改要求").fill(message)
         button("預覽派送").click()
         expect(panel.locator(".cwForm")).to_contain_text("登入失敗")
         button("核准並派送").click()

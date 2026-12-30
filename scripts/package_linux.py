@@ -45,6 +45,7 @@ def main():
     files["shop.json"] = ROOT / "examples/orders/shop.json"
     for name in ("arch.py", "README.md"):
         files[name] = ROOT / "scripts/linux" / name
+    files["synthetic.py"] = ROOT / "scripts/synthetic.py"
     with tempfile.TemporaryDirectory() as tmp:
         build = Path(tmp) / "BUILD.txt"
         build.write_text(f"Arch integration trial\nLinux x86_64 debug custom-protocol\nGit {revision}\n")

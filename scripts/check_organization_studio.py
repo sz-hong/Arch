@@ -7,6 +7,7 @@ import tempfile
 from check_gateway import connect_studio
 from check_storage import check
 from check_studio import expect, run
+from synthetic import MODEL, PREFIX
 
 
 def scenario(request, cli, restart):
@@ -14,10 +15,10 @@ def scenario(request, cli, restart):
     request("session", "session.create", project_id=pid)
     request("go", "system.resume", reason="test")
     request("limit", "limits.set", period=request("status", "system.status")["period"],
-            limit_usd_micro=0, max_active=1)
+            limit_usd_micro=1000, max_active=1)
     for key, name in [("engineering", "林思遠"), ("market", "沈予安"), ("marketing", "周晴")]:
         request(key, "org.change", revision=request("snapshot", "org.snapshot")["revision"],
-                plan=dict(action="establish", placement=dict(project_id=pid), template=key, name=name))
+                plan=dict(action="establish", placement=dict(project_id=pid, profile_id=MODEL), template=key, name=name))
 
     def exercise(page):
         connect_studio(page, cli)
@@ -37,10 +38,12 @@ def scenario(request, cli, restart):
         click("建立部門")
         panel.get_by_label("部門模板").select_option("research")
         panel.get_by_label("主管姓名").fill("許知行")
+        panel.get_by_label("模型配置").select_option(MODEL)
         click("確認建立部門")
         expect(panel.locator("h2")).to_have_text("技術研發部")
         click("新增員工")
         panel.get_by_label("員工姓名").fill("陳映竹")
+        panel.get_by_label("模型配置").select_option(MODEL)
         click("確認新增員工")
         person = panel.locator("section").filter(has_text="陳映竹")
         expect(person).to_contain_text("研發工程師")
@@ -55,8 +58,10 @@ def scenario(request, cli, restart):
         expect(draft).to_be_visible()
         expect(page.get_by_role("combobox", name="模型設定")).to_be_disabled()
         draft.fill("請整理實驗基準")
+        expect(page.locator(".quote[role=status]")).to_contain_text("預留 $0.000001")
         draft.press("Control+Enter")
-        expect(page.locator(".response p")).to_have_text("Mock · 請整理實驗基準")
+        page.get_by_text("確認外送", exact=True).click()
+        expect(page.locator(".response p")).to_have_text(PREFIX + "請整理實驗基準")
         expect(page.locator(".sender")).to_contain_text("陳映竹")
         page.locator(".bottom").get_by_text("工具管理中心").click()
         expect(page.locator(".tc")).to_contain_text("授權給陳映竹")
@@ -71,6 +76,7 @@ def scenario(request, cli, restart):
         open_org()
         person.get_by_text("調職").click()
         panel.get_by_label("調往部門").select_option(label="工程部")
+        panel.get_by_label("模型配置").select_option(MODEL)
         panel.get_by_role("checkbox").check()
         click("確認調職")
         expect(person).to_contain_text("軟體工程師")

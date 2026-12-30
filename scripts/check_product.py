@@ -86,7 +86,7 @@ def scenario(r, cli, restart):
     login = dict(kind="login", account="guest@example.test", code="246810")
     preview(failed, login, "build_required")
     accept("build_required")
-    # Stage 21 dispatch to this plan's actual engineering specialist. Mock echoes the reference patch.
+    # Stage 21 dispatch to this plan's actual engineering specialist. The synthetic model returns the reference patch.
     engineering = plan["nodes"][3]["session_id"]
     task = ws.dispatch(r, "fix", dict(**scope, session_id=engineering, head=head, path="login.py",
                                       start=0, end=len(BAD.encode()), instruction=LOGIN))
@@ -126,7 +126,7 @@ def scenario(r, cli, restart):
     assert build("qa-login")["passed"] and build("qa-todo", "todo")["passed"]
     accepted = accept()
     assert len(accepted["checks"]) == 2 and len(accepted["manifest"]) == 5
-    assert r("s", "system.status")["budget"]["spent"] == 0
+    assert r("s", "system.status")["budget"]["held"] == 0
     for name, content, error in [
         ("syntax", "def login(:", "compile"),
         ("exception", "def login(a,b):\n    return 1/0", "runtime"),

@@ -6,6 +6,7 @@ import tempfile
 import time
 
 from check_storage import check
+from synthetic import METERED
 
 
 def wait(request, reference, condition):
@@ -45,20 +46,25 @@ def scenario(request, cli, restart):
     from check_oversight import act, feed
     gm = feed(request)["gm"]
     lead = paused["nodes"][0]["lead_id"]
+    act(request, "freeze", agent_id=gm)
+    restart(clean=True)
+    held = request("held", "plan.get", **reference)
+    assert all(n["dispatch_hold"] == "gm_suspended" for n in held["nodes"])
+    act(request, "restore", agent_id=gm)
     assert lead and lead != gm
     act(request, "freeze", agent_id=lead)
+    request("fund", "limits.set", period=request("s", "system.status")["period"],
+            limit_usd_micro=100000, max_active=0)
     request("on", "system.resume", reason="test")
     partial = wait(request, reference, lambda p: p["nodes"][1]["state"] == "submitted")
     assert partial["nodes"][0]["dispatch_hold"] == "lead_suspended"
     assert not partial["nodes"][0]["attempts"] and not partial["nodes"][1]["dispatch_hold"]
     act(request, "restore", agent_id=lead)
-    queued = wait(request, reference, lambda p: p["revision"] == 3)
+    queued = wait(request, reference, lambda p: p["nodes"][0]["state"] == "submitted")
     assert [n["state"] for n in queued["nodes"]] == ["submitted"]*2 + ["waiting"]*3
     first = queued["nodes"][0]["attempts"][0]["run_id"]
     act(request, "freeze", agent_id=gm)
-    restart(clean=True)
-    held = request("held", "plan.get", **reference)
-    assert all(n["dispatch_hold"] == "gm_suspended" for n in held["nodes"])
+    assert request("held", "plan.get", **reference)["nodes"][0]["dispatch_hold"] == "gm_suspended"
     request("limits", "limits.set", period=request("s", "system.status")["period"],
             limit_usd_micro=100000, max_active=1)
     act(request, "freeze", agent_id=lead)
@@ -93,53 +99,59 @@ def scenario(request, cli, restart):
     accepted = request("accept", "plan.decide", **reference, revision=final["revision"], action=dict(kind="accept"))
     assert accepted["manifest"]["qa"]["attempt"] == 3
     qa_member = next(x for x in final["nodes"] if x["key"] == "qa")
-    stats = request("trace", "performance.get", project_id=a, session_id=qa_member["session_id"])["mock"]
+    stats = request("trace", "performance.get", project_id=a, session_id=qa_member["session_id"])["real"]
     assert stats["attempts"] == 3 and stats["units"] == 1 and stats["repeats"] == 2
-    assert stats["decided"] == 0
     assert request("list", "plan.list", project_id=a)["items"][0]["state"] == "accepted"
     audit = request("audit", "org.audit")["items"]
     assert any(e["plan_id"] == reference["plan_id"] and e["decision_kind"] == "accept" for e in audit)
     assert "補反例" not in str(audit) and goal["goal"] not in str(audit)
-    # Opting into team review keeps simulations distinct and only hands off digests.
+    # Opting into team review hands off the approved summary of each typed delivery.
     team = dict(**goal, team_review=True)
     draft = request("preview", "plan.preview", **team)
     plan = request("team", "plan.create", request=team, preview_hash=draft["preview_hash"])
     team_ref = dict(project_id=a, plan_id=plan["plan_id"])
-    simulated = wait(request, team_ref, lambda x: x["state"] == "review")
-    assert simulated["briefing"]["simulated"] == 5 and simulated["briefing"]["passed"] == 0
-    assert simulated["briefing"]["handoffs"] == 5
-    assert all(h["mode"] == "digest" for n in simulated["nodes"] for h in n["attempts"][0]["handoffs"])
-    request("accept-team", "plan.decide", **team_ref, revision=simulated["revision"], action=dict(kind="accept"))
+    reviewed = wait(request, team_ref, lambda x: x["state"] == "review")
+    assert reviewed["briefing"]["simulated"] == 0 and reviewed["briefing"]["passed"] == 5
+    assert reviewed["briefing"]["handoffs"] == 5
+    assert all(h["mode"] == "summary" for n in reviewed["nodes"] for h in n["attempts"][0]["handoffs"])
+    request("accept-team", "plan.decide", **team_ref, revision=reviewed["revision"], action=dict(kind="accept"))
     request("off", "limits.set", period=request("s", "system.status")["period"], max_active=0, limit_usd_micro=100000)
     draft = request("preview", "plan.preview", **goal)
     reference["plan_id"] = request("second", "plan.create", request=goal, preview_hash=draft["preview_hash"])["plan_id"]
-    wait(request, reference, lambda p: p["revision"] == 3)
-    request("cancel", "plan.decide", **reference, revision=3, action=dict(kind="cancel"))
+    wait(request, reference, lambda p: all(n["state"] == "submitted" for n in p["nodes"][:2]))
+    # Queued paid work is released on restart. It stays blocked until the Owner decides.
+    restart(clean=True)
+    blocked = wait(request, reference, lambda p: all(n["state"] == "blocked" for n in p["nodes"][:2]))
+    assert all(n["reason"] == "interrupted" for n in blocked["nodes"][:2])
+    assert request("status", "system.status")["budget"]["held"] == 0
+    request("cancel", "plan.decide", **reference, revision=blocked["revision"], action=dict(kind="cancel"))
     cancelled = request("cancelled", "plan.get", **reference)
     assert cancelled["state"] == "cancelled"
     assert all(n["state"] == "cancelled" for n in cancelled["nodes"])
     assert not request("status", "system.status")["queue_depth"]
     request("close", "project.archive", project_id=a)
 
-    # A metered simulation needs its own consent and a real budget hold.
+    # A costlier model needs its own consent and a sufficient budget hold.
     org = request("org", "org.snapshot")
     request("marketing", "org.change", revision=org["revision"],
             plan=dict(action="establish", name="推廣主管", template="marketing",
-                      placement=dict(project_id=b, profile_id="mock-metered")))
+                      placement=dict(project_id=b, profile_id=METERED)))
     period = request("s", "system.status")["period"]
-    request("zero", "limits.set", period=period, max_active=1, limit_usd_micro=0)
+    request("zero", "limits.set", period=period, max_active=1, limit_usd_micro=100)
     launch = dict(project_id=b, goal="上市推廣")
     draft = request("preview", "plan.preview", **launch)
     created = request("campaign", "plan.create", request=launch, preview_hash=draft["preview_hash"])
     ref = dict(project_id=b, plan_id=created["plan_id"])
     ready = wait(request, ref, lambda p: p["nodes"][3]["state"] == "approval")
     quote = request("quote", "plan.quote", **ref, node="marketing")
-    assert quote["origin"] is None and quote["reserved"] > 0
+    assert quote["origin"].startswith("https://127.0.0.1:") and quote["reserved"] > 100
     action = dict(kind="authorize", node="marketing", approval=quote["approval"])
     request("denied", "plan.decide", "budget_exceeded", **ref, revision=ready["revision"], action=action)
     assert not request("get", "plan.get", **ref)["nodes"][3]["attempts"]
-    request("fund", "limits.set", period=period, max_active=1, limit_usd_micro=100000)
+    request("campaign-fund", "limits.set", period=period, max_active=1, limit_usd_micro=100000)
     request("grant", "plan.decide", **ref, revision=ready["revision"], action=action)
+    running = wait(request, ref, lambda p: p["nodes"][3]["state"] == "review")
+    request("verify", "plan.decide", **ref, revision=running["revision"], action=dict(kind="verify", node="marketing"))
     done = wait(request, ref, lambda p: p["state"] == "review")
     assert 0 < done["nodes"][3]["attempts"][0]["actual"] <= quote["reserved"]
 
@@ -190,23 +202,24 @@ def remote(request, cli, restart, endpoint, bind):
     request("held-approval", "plan.decide", "plan_stale", **ref, revision=ready["revision"], action=action)
     assert board()["held"] == 0
     act(request, "restore", agent_id=team["agent_id"])
-    assert board()["forecast"] == 8256
-    policy("low", 8255)
+    # The synthetic model already spent 1 on research and still has three steps left, 1 each.
+    assert board()["spent"] == 1 and board()["forecast"] == 8256 + 3
+    policy("low", 8256)
     request("too-small", "plan.decide", "project_budget", **ref, revision=ready["revision"], action=action)
     assert board()["held"] == 0
-    policy("pause", 8256, True)
+    policy("pause", 8257, True)
     request("paused", "plan.decide", "project_suspended", **ref, revision=ready["revision"], action=action)
-    policy("exact", 8256)
+    policy("exact", 8257)
     period = request("s", "system.status")["period"]
     request("stop-queue", "limits.set", period=period, max_active=0, limit_usd_micro=200000)
     request("authorize", "plan.decide", **ref, revision=ready["revision"], action=action)
-    assert board()["held"] == 8256 and board()["forecast"] == 0
-    policy("below-held", 8255, error="project_budget")
-    policy("hold-queue", 8256, True)
+    assert board()["held"] == 8256 and board()["forecast"] == 3
+    policy("below-held", 8256, error="project_budget")
+    policy("hold-queue", 8257, True)
     request("start-queue", "limits.set", period=period, max_active=1, limit_usd_micro=200000)
     time.sleep(.25)
     assert board()["plans"][0]["nodes"][0]["run"] == "queued"
-    policy("release-queue", 8256)
+    policy("release-queue", 8258)
     review = wait(request, ref, lambda p: p["nodes"][0]["state"] == "review")
     assert review["nodes"][0]["attempts"][0]["output"] == "茶🍵"
     assert review["nodes"][2]["state"] == "waiting"
@@ -215,13 +228,15 @@ def remote(request, cli, restart, endpoint, bind):
     assert len(unrelated) == 2 and "茶🍵" not in str(unrelated)
     request("verify", "plan.decide", **ref, revision=review["revision"], action=dict(kind="verify", node="market"))
     done = wait(request, ref, lambda p: p["state"] == "review")
-    assert "茶🍵" in done["nodes"][2]["attempts"][0]["output"]
-    assert request("s", "system.status")["budget"]["spent"] == 21
+    snapshot = request("input", "run.read", project_id=p, run_id=done["nodes"][2]["attempts"][0]["run_id"],
+                       field="input_snapshot", offset=0)["text"]
+    assert "茶🍵" in snapshot
+    assert request("s", "system.status")["budget"]["spent"] == 21 + 4
     totals = board()
-    assert (totals["spent"], totals["held"], totals["forecast"]) == (21, 0, 0)
+    assert (totals["spent"], totals["held"], totals["forecast"]) == (25, 0, 0)
     node = totals["plans"][0]["nodes"][0]
     assert node["passed"] == node["decided"] == 1 and node["candidate"] is None
-    policy("below-spent", 20, error="project_budget")
+    policy("below-spent", 24, error="project_budget")
     stats = request("verified", "performance.get", project_id=p, session_id=review["nodes"][0]["session_id"])["real"]
     assert stats["accepted"] == 1 and stats["unit_cost"] == 21
     print("Plan consent, real local TLS dispatch, review and scoped handoff OK")
