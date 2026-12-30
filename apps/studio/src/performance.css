@@ -92,12 +92,6 @@
   .pf .rdTabs button {
     padding: 7px;
   }
-  .sidebar {
-    overflow-y: auto;
-  }
-  .sidebar nav {
-    min-height: 100px;
-  }
 }
 .lab > .rdLine:first-child {
   margin: 8px 0 14px;

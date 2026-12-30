@@ -172,6 +172,9 @@ footer,
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
   background: var(--side);
   border-right: 1px solid var(--line);
 }
@@ -261,7 +264,7 @@ dialog {
 }
 nav {
   padding: 0 12px;
-  flex: 1;
+  flex: 1 0 auto;
 }
 .tree {
   margin-bottom: 4px;
@@ -1546,12 +1549,4 @@ dialog:has(.models) {
   display: block;
   color: var(--muted);
   margin: 10px 0;
-}
-@media (max-height: 730px) {
-  .sidebar {
-    overflow-y: auto;
-  }
-  .sidebar nav {
-    min-height: 100px;
-  }
 }
