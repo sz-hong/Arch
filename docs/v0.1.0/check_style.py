@@ -1,4 +1,4 @@
-"""Synthetic QA style composition from organization.md, using approved inputs."""
+"""Synthetic QA style composition from docs/organization.md, using approved inputs."""
 
 OPTIONS = {
     "focus": {"boundary", "regression", "duplicate_charge"},

@@ -259,7 +259,7 @@ export function MemoryIndex({ scope, employee }: { scope: Scope; employee: boole
                 Core，再重新啟動。
               </p>
               <code>python3 scripts/bge_m3.py --help</code>
-              <p>詳見 docs/v0.3.0/BGE-M3.md</p>
+              <p>詳見 docs/memory.md</p>
             </section>
           )}
         </div>

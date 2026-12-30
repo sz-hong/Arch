@@ -1,0 +1,22 @@
+name: 提出功能
+description: 建議新功能或改善現有流程
+labels: [enhancement]
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用情境
+      description: 你想完成什麼？目前卡在哪裡？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 希望的做法
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 其他做法
+      description: 你試過或考慮過的替代方式。

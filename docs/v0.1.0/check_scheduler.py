@@ -1,4 +1,4 @@
-"""Sequential synthetic examples for the resource policy in platform.md."""
+"""Sequential synthetic examples for the resource policy in docs/runtime.md."""
 
 
 def dispatch(queue, slots, cpu, ram, requests, tokens):

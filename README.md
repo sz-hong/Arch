@@ -1,107 +1,114 @@
 <div align="center">
-  <img src="apps/desktop/mark.svg" alt="Arch 標誌" width="84" height="84">
+  <img src="apps/desktop/mark.svg" alt="Arch 標誌" width="88" height="88">
   <h1>Arch</h1>
-  <p><strong>在桌面上組建 AI 團隊，從一份需求追蹤到每次提交、測試與驗收。</strong></p>
+  <p><strong>用一間公司的方式，管理你的 AI Agent 團隊。</strong></p>
   <p>
-    <a href="#快速開始">快速開始</a> ·
-    <a href="docs/guide.md">五大架構</a> ·
-    <a href="examples/orders/README.md">訂單範例</a> ·
+    <a href="https://github.com/sz-hong/Arch/actions/workflows/check.yml"><img src="https://github.com/sz-hong/Arch/actions/workflows/check.yml/badge.svg?branch=main" alt="Check 工作流程狀態"></a>
+    <a href="https://github.com/sz-hong/Arch/releases"><img src="https://img.shields.io/github/v/release/sz-hong/Arch?include_prereleases&label=release&color=7c5cfc" alt="最新發行版本"></a>
+    <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-4c566a" alt="支援平台 Linux、macOS、Windows">
+    <img src="https://img.shields.io/badge/Rust-1.93-b7410e?logo=rust" alt="Rust 1.93">
+    <img src="https://img.shields.io/badge/Tauri-2-24c8db?logo=tauri&logoColor=white" alt="Tauri 2">
+  </p>
+  <p>
+    <a href="#安裝">安裝</a> ·
+    <a href="#開始第一個任務">開始使用</a> ·
     <a href="docs/README.md">文件</a> ·
-    <a href="https://github.com/sz-hong/Arch/releases">下載</a> ·
+    <a href="docs/roadmap.md">路線圖</a> ·
     <a href="CONTRIBUTING.md">參與開發</a>
   </p>
 </div>
 
-Arch 是一個以公司分工為核心的多 Agent 桌面應用。你是 **Owner**，可以向總經理提出目標、調整分工、直接詢問員工，並決定預算、發布與驗收。Arch Studio 把團隊的任務紀錄和專案的 Git 版本放在一起，方便你查明誰做了什麼、測過哪一版。
+Arch 是在本機執行的多 Agent 桌面應用。你是老闆（Owner），把目標交給總經理，由總經理分派給各部門的 AI 員工。誰負責哪件事、用了什麼模型、花了多少錢、改了哪個版本，都留有紀錄可查。
 
-> **Alpha** · 目前可用本機 Mock 體驗指定流程。真實模型、跨平台安裝與雲端交付仍在驗證中。詳見 [v1.0 發布清單](docs/V1.md)。
+![任務規劃畫面：總經理把產品目標拆給市場研究、技術研發、產品、工程與品質保證部，右側顯示選取節點的負責人與交付內容](docs/images/plan.png)
 
-![Arch Studio 顯示已驗收的網站、驗收摘要與本機發布紀錄](docs/v0.13.0/images/acceptance.png)
+<p align="center"><sub>任務規劃。畫面取自專案的自動化測試資料。</sub></p>
 
-## 一份需求如何交給團隊
+> [!WARNING]
+> Arch 仍是 **Alpha** 預發行版，升級可能改變資料庫格式。請先備份，也不要用它處理無法重建的資料。各平台的完成度見[路線圖](docs/roadmap.md)。
 
-> 做一個訂單管理系統。顧客只能看自己的訂單，重送不能重複下單，只有管理員能變更狀態。
+## 為什麼用公司架構
 
-1. **定義完成條件。** 在專案中記錄本版目標、下一版範圍和部署環境。把「重送同一筆請求只產生一張訂單」列入驗收。
-2. **確認分工。** 在「任務規劃」選擇「訂單管理」，檢查團隊成員、相依任務與資源限制，再啟用派送。
-3. **核對結果。** 在開發工作區提交門市菜單，回到計畫執行訂單測試。核對重送、顧客隔離與管理員權限，確認報告對應目前的 Git 提交。
-4. **決定是否交付。** 檢查驗收摘要與發布紀錄。產品驗收和正式發布需要分別核准。
+多個 Agent 一起工作時，難處通常不在產生內容，而在分清責任。Arch 沿用公司已有的做法：
 
-[查看範例程式](examples/orders/README.md) · [重現本機驗收](docs/v0.13.0/ACCEPTANCE.md) · [了解部署決策](docs/v0.13.0/DEPLOYMENT.md)
+- **分工與交接**：任務依相依關係派給部門員工，下游只收到已核對的上游成果。
+- **預算**：每次呼叫模型前先預留費用，額度不足就不送出。公司、專案與部門可各設上限。
+- **權限**：每位員工只看得到自己專案的資料，工具要逐項授權，也能隨時撤回。
+- **獨立監察**：監察部門直屬 Owner，可以暫停任務，也可以凍結包括總經理在內的任何員工。
+- **版本與驗收**：每個專案都有自己的 Git 版本庫。驗收綁定當時的提交與測試報告，程式改了就要重驗。
 
-## 快速開始
+最終驗收、正式發布和提高公司預算，都由你決定。
 
-### 在瀏覽器試看 Studio
+## 安裝
 
-準備 Git、Node.js 24.22.3 和 pnpm 10.28.2。這個模式使用離線示範資料，無須 PostgreSQL 或模型金鑰。
+到 [Releases](https://github.com/sz-hong/Arch/releases) 下載對應的檔案：
+
+| 平台 | 檔案 | 說明 |
+| --- | --- | --- |
+| Windows 11 x64 | [Arch-Windows-x86_64.zip](https://github.com/sz-hong/Arch/releases/download/v0.1.0-alpha.2/Arch-Windows-x86_64.zip) | [桌面版指南](docs/NATIVE.md) |
+| macOS 13+，Apple 晶片 | [Arch-macOS-arm64.zip](https://github.com/sz-hong/Arch/releases/download/v0.1.0-alpha.2/Arch-macOS-arm64.zip) | [桌面版指南](docs/NATIVE.md) |
+| macOS 13+，Intel | [Arch-macOS-x86_64.zip](https://github.com/sz-hong/Arch/releases/download/v0.1.0-alpha.2/Arch-macOS-x86_64.zip) | [桌面版指南](docs/NATIVE.md) |
+| Linux x86_64 | [v0.1.0-alpha.1](https://github.com/sz-hong/Arch/releases/tag/v0.1.0-alpha.1) | [Linux 指南](scripts/linux/README.md) |
+
+目前的下載檔需要先安裝 Git 與 PostgreSQL 16。Arch 會建立並管理自己的資料庫，不會動到你既有的 PostgreSQL。檔案尚未經商業簽署或 Apple 公證，下載後請核對 SHA-256。
+
+<details>
+<summary>從原始碼執行</summary>
+
+需要 Git、[rustup](https://rustup.rs/)、Node.js 24、pnpm 10.28.2、PostgreSQL 16，以及 [Tauri 的平台依賴](https://v2.tauri.app/start/prerequisites/)。
 
 ```sh
 git clone https://github.com/sz-hong/Arch.git
 cd Arch
 pnpm install --frozen-lockfile
-pnpm dev
-```
-
-開啟 [localhost 工作區](http://127.0.0.1:1420)。要測試 Core、資料保存或原生工具，請先停止示範伺服器，桌面開發模式會使用同一個連接埠。
-
-### 執行原生桌面版
-
-首次試用建議使用獨立測試帳號。若已有 Arch 資料，先停止 Core 並[備份公司資料](docs/v0.13.0/BACKUP.md)。啟動新版可能升級資料庫。
-
-| 平台 | 目前可用版本 |
-| --- | --- |
-| Linux x86_64 | [單檔啟動器及手動解壓包](https://github.com/sz-hong/Arch/releases/tag/v0.1.0-alpha.1) |
-| Windows 11 x64 | [Windows ZIP](https://github.com/sz-hong/Arch/releases/download/v0.1.0-alpha.2/Arch-Windows-x86_64.zip) |
-| macOS Apple 晶片 | [Apple Silicon ZIP](https://github.com/sz-hong/Arch/releases/download/v0.1.0-alpha.2/Arch-macOS-arm64.zip) |
-| macOS Intel | [Intel ZIP](https://github.com/sz-hong/Arch/releases/download/v0.1.0-alpha.2/Arch-macOS-x86_64.zip) |
-
-### Windows 與 macOS 快速體驗
-
-[alpha.2 發行頁](https://github.com/sz-hong/Arch/releases/tag/v0.1.0-alpha.2)提供各 ZIP 的 SHA-256 校驗檔。這批 ZIP 需要另外安裝 Git 和 PostgreSQL 16。請先依[桌面啟動指南](docs/NATIVE.md)備份既有資料並安裝依賴。
-
-- Windows 請完整解壓並開啟 `arch-desktop.exe`，保留同一資料夾的 `arch-core.exe`。
-- Mac 請依「關於這台 Mac」的晶片資訊選擇版本，解壓後把 `Arch Studio.app` 拖到「應用程式」。
-
-這批預發行程式尚未經商業簽署或 Apple 公證。使用其他版本時請以[該版本的發行說明](https://github.com/sz-hong/Arch/releases)為準。
-
-若使用隨附 Git 與 PostgreSQL 的安裝檔，請改讀[安裝與更新指南](docs/INSTALL.md)。Linux 依 [Linux 指南](scripts/linux/README.md)準備系統依賴。
-
-### 從原始碼啟動
-
-從原始碼啟動需另備 rustup、Rust 1.93.0、[Tauri 平台依賴](https://v2.tauri.app/start/prerequisites/) 及 PostgreSQL 16。讓 Core 能從 PATH 找到 `initdb`、`pg_ctl` 和 `postgres`，或將 `ARCH_PG_BIN` 設為這些工具所在目錄的絕對路徑。在已安裝前端依賴的專案根目錄執行：
-
-```sh
 pnpm desktop dev
 ```
 
-<details>
-<summary>Linux 單檔啟動器自測</summary>
-
-在下載目錄執行下列指令。自測會用臨時公司與 Mock 跑五個團隊節點和九項訂單檢查。
-
-```sh
-grep '  Arch-Linux-x86_64.run$' SHA256SUMS | sha256sum -c - &&
-chmod +x Arch-Linux-x86_64.run &&
-./Arch-Linux-x86_64.run --self-test &&
-./Arch-Linux-x86_64.run --studio
-```
-
-關閉視窗後 Core 可繼續運作。儲存工作後可用 `./Arch-Linux-x86_64.run --stop` 停止服務。
+如果 Core 找不到 PostgreSQL，請把 `ARCH_PG_BIN` 設為 `initdb`、`pg_ctl` 和 `postgres` 所在目錄的絕對路徑。
 
 </details>
 
-## 五大架構
+## 開始第一個任務
 
-| 主題 | 可以追查的問題 |
+Arch 不附模型，需要你自己的 API。端點必須使用 HTTPS，並支援 OpenAI 相容的 Chat Completions 或 Responses 格式。
+
+1. **接上模型。** 在「模型設定」填入端點、模型名稱與費率，再依畫面指示綁定 API 金鑰。金鑰存放在作業系統的憑證庫，不會寫入資料庫。
+2. **設定預算。** 在「經費與資源」填入本月上限，並在工作區設定啟用任務派送。
+3. **建立專案與團隊。** 新增專案，到「組織與員工」建立部門、聘用員工並指定模型。
+4. **交付目標。** 在「任務規劃」寫下目標與預算範圍，核對總經理提出的分工後啟動。
+5. **檢查與驗收。** 逐項核對成果，需要時退回重做，最後結案。
+
+每次送往外部模型之前，你都可以先看到實際內容、目的地與預留金額。詳細步驟見[組織與任務](docs/organization.md)。
+
+## 運作方式
+
+```mermaid
+flowchart LR
+    Owner([Owner]) --> Studio["Arch Studio<br/>React · Tauri"]
+    Studio <-->|本機 IPC| Core["Arch Core<br/>Rust 背景服務"]
+    Core --> DB[(PostgreSQL)]
+    Core --> Git[(專案 Git)]
+    Core --> Sandbox["隔離 Worker"]
+    Core -->|HTTPS| Model["你的模型 API"]
+```
+
+Core 負責排程、權限、預算與紀錄。關閉 Studio 視窗後，Core 仍會在背景繼續工作。模型只能提出建議，能不能執行由 Core 判斷。
+
+## 文件
+
+| 想了解 | 閱讀 |
 | --- | --- |
-| [Agent Runtime · 執行與記憶](docs/guide.md#runtime) | 這一輪模型看到了哪些歷史、花了多少預算、為何停止？ |
-| [Organization · 組織與協作](docs/guide.md#organization) | 誰負責任務？前一個部門交付了什麼？ |
-| [Permissions · 權限與監察](docs/guide.md#permissions) | 哪些動作需要核准？誰能凍結工作？ |
-| [Capabilities · 工具與擴充](docs/guide.md#capabilities) | Tool、Skill 和 MCP 各能做什麼？Hooks 與外部 Agent 進度如何？ |
-| [Project Lifecycle · 專案交付](docs/guide.md#lifecycle) | 哪一份測試報告能證明目前的版本符合需求？ |
+| 系統組成與程式結構 | [架構](docs/architecture.md) |
+| 任務如何執行、計費與復原 | [執行與模型](docs/runtime.md) |
+| 部門、派任、規劃、會議與監察 | [組織與任務](docs/organization.md) |
+| 工具、Skill、MCP 與知識記憶 | [工具](docs/tools.md) · [記憶](docs/memory.md) |
+| 從程式碼到測試、部署與驗收 | [專案交付](docs/delivery.md) |
+| 備份、還原與升級 | [備份](docs/backup.md) |
 
-## 參與開發
+## 參與
 
-先讀[貢獻指南](CONTRIBUTING.md)和[架構導覽](docs/guide.md)，再依[版本紀錄](docs/CHANGELOG.md)核對變更。回報問題時請附平台、版本、重現步驟與預期結果。涉及漏洞或敏感資料時請依[安全指引](SECURITY.md)處理。
+歡迎回報問題與提出想法，請先閱讀[貢獻指南](CONTRIBUTING.md)與[行為準則](CODE_OF_CONDUCT.md)。安全漏洞請依[安全政策](SECURITY.md)私下回報。
 
-**授權狀態** · 目前版本庫尚未附上開源授權條款。
+## 授權
+
+授權條款尚未決定。在條款公布之前，本專案的程式碼保留所有權利。

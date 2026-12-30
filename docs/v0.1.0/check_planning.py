@@ -1,4 +1,4 @@
-"""Synthetic planning examples for PLANNING.md. Python 3.9+, no external I/O."""
+"""Synthetic planning examples for docs/organization.md. Python 3.9+, no external I/O."""
 from graphlib import CycleError, TopologicalSorter
 
 
