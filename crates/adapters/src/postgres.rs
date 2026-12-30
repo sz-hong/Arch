@@ -972,7 +972,7 @@ impl Store {
                 prompt,
                 max_output_tokens,
             } => {
-                if profile_id != "mock" && (self.mismatch || budget::overrun(&tx).await?) {
+                if self.mismatch || budget::overrun(&tx).await? {
                     return Err(Failure::Rejected("reconciliation_required"));
                 }
                 let context = experiment::direct(&tx, &session_id, &profile_id, context).await?;
@@ -1203,17 +1203,6 @@ impl From<tokio_postgres::Error> for Failure {
 
 async fn read(tx: &Transaction<'_>, op: Operation) -> Result<Value, Failure> {
     let (project, cursor, limit) = match op {
-        Operation::Control {} => {
-            return Ok(tx
-                .query_one(
-                    "SELECT jsonb_build_object('paused',paused=1,'max_active',max_active,
-             'period',to_char(now() AT TIME ZONE 'UTC','YYYY-MM'))
-             FROM company JOIN resource_limits ON company.id=company_id WHERE company.id=1",
-                    &[],
-                )
-                .await?
-                .get(0));
-        }
         Operation::Get { project_id, run_id } => return runs::get(tx, &project_id, &run_id).await,
         Operation::Source {
             project_id,

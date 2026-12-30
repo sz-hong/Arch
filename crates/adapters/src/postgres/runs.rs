@@ -49,7 +49,7 @@ pub(super) async fn start(
             "SELECT c.paused FROM live_session s JOIN project p ON s.project_id=p.id
          JOIN company c ON c.id=p.company_id JOIN profile m ON m.id=$3
          WHERE s.project_id=$1 AND s.id=$2 AND p.archived_at IS NULL
-         AND route_allowed(s.id,s.profile_id,m.id,$4) AND m.disabled_at IS NULL FOR UPDATE OF p",
+         AND m.kind IN ('chat_completions','responses') AND route_allowed(s.id,s.profile_id,m.id,$4) AND m.disabled_at IS NULL FOR UPDATE OF p",
             &[
                 &project,
                 &session,
@@ -64,35 +64,28 @@ pub(super) async fn start(
     }
     let period = period(tx).await?;
     let default = arch_runtime::context::Policy::default();
-    let mut manifest = None;
-    let (input, reserved) = if profile != "mock" || policy.is_some() {
-        let estimate = budget::estimate(
-            tx,
-            project,
-            session,
-            profile,
-            prompt,
-            limit,
-            policy.unwrap_or(&default),
-        )
-        .await?;
-        if approval != estimate.approval.as_deref() {
-            return Err(Rejected("approval_required"));
-        }
-        manifest = Some(estimate.manifest);
-        let (input, cost) = (estimate.text, estimate.cost);
-        if profile != "mock"
-            && !tx
-                .query_one("SELECT reserve_cost($1,$2)", &[&period, &cost])
-                .await?
-                .get::<_, bool>(0)
-        {
-            return Err(Rejected("budget_exceeded"));
-        }
-        (Some(input), cost)
-    } else {
-        (None, 0)
-    };
+    let estimate = budget::estimate(
+        tx,
+        project,
+        session,
+        profile,
+        prompt,
+        limit,
+        policy.unwrap_or(&default),
+    )
+    .await?;
+    if approval.is_none() || approval != estimate.approval.as_deref() {
+        return Err(Rejected("approval_required"));
+    }
+    let manifest = estimate.manifest;
+    let (input, reserved) = (estimate.text, estimate.cost);
+    if !tx
+        .query_one("SELECT reserve_cost($1,$2)", &[&period, &reserved])
+        .await?
+        .get::<_, bool>(0)
+    {
+        return Err(Rejected("budget_exceeded"));
+    }
     let row = tx.query_opt(
         "INSERT INTO run(id,request_id,request_hash,project_id,session_id,profile_id,period,state,max_output_tokens,prompt,created_at,input_snapshot)
          VALUES(gen_random_uuid()::text,$1,$2,$3,$4,$5,$6,'queued',$7,$8,now(),$9)
@@ -100,9 +93,7 @@ pub(super) async fn start(
         &[&id,&hash,&project,&session,&profile,&period,&i64::from(limit),&prompt,&input],
     ).await?.ok_or(Rejected("busy"))?;
     let rid: String = row.get(0);
-    if let Some(manifest) = manifest {
-        context::save(tx, &rid, policy.unwrap_or(&default), &manifest, approval).await?;
-    }
+    context::save(tx, &rid, policy.unwrap_or(&default), &manifest, approval).await?;
     tx.execute(
         "INSERT INTO usage(run_id,reserved,status) VALUES($1,$2,'held')",
         &[&rid, &reserved],

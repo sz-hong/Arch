@@ -34,7 +34,7 @@ pnpm install --frozen-lockfile
 pnpm desktop dev
 ```
 
-桌面版會自動建置並啟動 Core。`pnpm dev` 只在瀏覽器顯示介面，不連接 Core。兩者都使用連接埠 1420，不能同時執行。
+桌面版會自動建置並啟動 Core。Studio 只能在桌面版使用，瀏覽器開啟 `pnpm dev` 只會顯示提示。
 
 關閉視窗後 Core 仍在背景執行。修改 Core 前要先停止舊程序。也可以單獨操作 Core：
 

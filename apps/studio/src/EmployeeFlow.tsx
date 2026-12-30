@@ -1,7 +1,7 @@
-import { workflowSummary } from "./workflowOutput"
-import { useMemo, useEffect, useRef, useState } from "react"
+
+import { useEffect, useRef, useState } from "react"
 import { Check, Play, Pause, RefreshCw } from "lucide-react"
-import { call, money, read, type Control, type Project } from "./client"
+import { call, money, read, type Control, type Profile, type Project } from "./client"
 import "./employeeFlow.css"
 
 type Task = {
@@ -20,6 +20,7 @@ type View = {
     revision: number
     tasks: Record<string, Task>
     automatic: string[]
+    spending: Record<string, {profile_id: string; limit_usd_micro: number}>
     templates: Record<string, { version: number; stages: Stage[] }[]>
   }
   eligible: string[]
@@ -47,7 +48,7 @@ const tooLong = (value: string) => new TextEncoder().encode(value.trim()).length
 function Output({ project, run }: { project: string; run: string }) {
   const [text, set] = useState<string>()
   const [failed, fail] = useState(false)
-  const rows = useMemo(() => workflowSummary(text ?? ""), [text])
+
   return (
     <details
       onToggle={(e) => {
@@ -58,30 +59,12 @@ function Output({ project, run }: { project: string; run: string }) {
       }}
     >
       <summary>查看執行結果</summary>
-      {rows ? (
-        <div className="flowResult">
-          <strong>Mock 模擬輸出</strong>
-          <dl>
-            {rows.map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <details>
-            <summary>查看原始輸出</summary>
-            <pre>{text}</pre>
-          </details>
-        </div>
-      ) : (
         <pre>{failed ? "讀取失敗，請收合後重新展開" : text === undefined ? "讀取中…" : text || "尚無輸出"}</pre>
-      )}
     </details>
   )
 }
 
-export function EmployeeFlow({ project, control }: { project: Project; control: Control }) {
+export function EmployeeFlow({ project, control, profiles }: { project: Project; control: Control; profiles: Profile[] }) {
   const project_id = project.project_id
   const [data, set] = useState<{ view: View; org: Org }>()
   const [goal, edit] = useState(""),
@@ -89,6 +72,7 @@ export function EmployeeFlow({ project, control }: { project: Project; control: 
     [template, choose] = useState("")
   const [error, report] = useState(""),
     [busy, lock] = useState(false)
+  const [cap, setCap] = useState("")
   const [preview, show] = useState<{ task: string; revision: number; quote: Preview }>()
   const sequence = useRef(0)
   async function refresh() {
@@ -184,7 +168,7 @@ export function EmployeeFlow({ project, control }: { project: Project; control: 
               <option value="">選擇員工</option>
               {people.map((a) => (
                 <option key={a.session_id} value={a.session_id}>
-                  {a.label} · {a.profile_id}
+                  {a.label} · {profiles.find(p=>p.profile_id===a.profile_id)?.model ?? a.profile_id}
                 </option>
               ))}
             </select>
@@ -214,8 +198,7 @@ export function EmployeeFlow({ project, control }: { project: Project; control: 
         </form>
       )}
       <p>
-        自動模式只會啟動免費 Mock。其他模型每階段都要預覽並確認，完成後由 Core
-        收取結果。停用自動模式不會取消已送出的工作。
+        可逐次確認，或授權指定模型自動執行至任務累計上限。包含先前支出及退回重跑，每次最多輸出 1,024 tokens。停用會撤銷授權，已送出請求仍可能計費。
       </p>
       {Object.entries(board.tasks)
         .sort(([, a], [, b]) => b.order - a.order)
@@ -228,13 +211,16 @@ export function EmployeeFlow({ project, control }: { project: Project; control: 
           const args = { ...scope, task: id, max_output_tokens: 1024 }
           const quote =
             preview?.task === id && preview.revision === scope.revision ? preview.quote : undefined
+          const provider = profiles.find(p=>p.profile_id===person?.profile_id)
+          const grant = board.spending[id]
+          const micro = /^\d+(\.\d{1,6})?$/.test(cap) ? Math.round(Number(cap)*1e6) : 0
           return (
             <article key={id}>
               <div className="flowBar">
                 <strong>{t.goal}</strong>
                 <span>
                   {states[t.state] || t.state}
-                  {!done && (auto ? " · 自動" : " · 手動")}
+                  {!done && (grant ? " · 授權上限 " + money(grant.limit_usd_micro) : auto ? " · 逐次確認" : " · 手動")}
                 </span>
               </div>
               <p>
@@ -254,23 +240,31 @@ export function EmployeeFlow({ project, control }: { project: Project; control: 
               )}
               {quote && (
                 <pre>
-                  {quote.profile_id} · 預留 {money(quote.reserved_usd_micro)}
+                  {provider?.model} · {provider?.origin} · 預留 {money(quote.reserved_usd_micro)}
                   {"\n"}
                   {quote.preview}
                 </pre>
               )}
               {!done && (
                 <fieldset disabled={busy}>
-                  {["assigned", "running"].includes(t.state) && (
+                  {(grant || ["assigned", "running"].includes(t.state)) && (
                     <button onClick={() => change("automate", id, { enabled: !auto })}>
                       {auto ? <Pause size={14} /> : <Play size={14} />}
-                      {auto ? "停用自動" : "啟用自動"}
+                      {grant ? "撤銷預算授權" : auto ? "停用自動收取" : "啟用自動收取"}
                     </button>
                   )}
                   {t.state === "assigned" &&
-                    view.next.includes(id) &&
-                    (!auto || person?.profile_id !== "mock") &&
+                    !grant && view.next.includes(id) &&
+
                     (quote ? (
+                      <>
+                      <label>任務累計上限（美元）
+                        <input inputMode="decimal" value={cap} placeholder="例如 0.05" onChange={e=>setCap(e.target.value)} />
+                      </label>
+                      <button disabled={!Number.isSafeInteger(micro) || micro < quote.reserved_usd_micro || micro > control.budget.available || !provider || provider.profile_id !== quote.profile_id}
+                        onClick={() => change("authorize",id,{profile_id:quote.profile_id,limit_usd_micro:micro})}>
+                        授權自主執行 {micro > 0 && Number.isSafeInteger(micro) && money(micro)}
+                      </button>
                       <button
                         onClick={() =>
                           act(() =>
@@ -280,16 +274,18 @@ export function EmployeeFlow({ project, control }: { project: Project; control: 
                       >
                         確認執行本階段
                       </button>
+                      </>
                     ) : (
                       <button
                         onClick={() =>
-                          act(async () =>
+                          act(async () => {
+                            setCap("")
                             show({
                               task: id,
                               revision: scope.revision,
                               quote: await call<Preview>("workflow.preview", args),
-                            }),
-                          )
+                            })
+                          })
                         }
                       >
                         預覽執行

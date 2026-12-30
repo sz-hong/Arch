@@ -285,11 +285,7 @@ export default function Development({
             {quote.retry && (
               <p>整合範圍包含前次已通過的檔案。整批目標為 {targets.map((t) => t + ".py").join("、")}。</p>
             )}
-            {quote.jobs.some((j) => j.profile_id === "mock") && (
-              <p>
-                免費 Mock 使用內建範例，既有非空白檔案限 4 KiB，會先測試原文，失敗時可自動以範例修復一次。
-              </p>
-            )}
+
             <small>付費修復須重新核准。整合後仍由 Owner 驗收。</small>
             {(draft || outdated) && (
               <p role="alert">

@@ -258,7 +258,7 @@ function Overview({ data }: { data: Report }) {
       </section>
       {m && (
         <p>
-          Mock 演練另計 · {m.attempts} 次嘗試 · {m.accepted} 件通過 · {m.tokens} Token · {cost(m.spend)}
+          歷史模擬另計 · {m.attempts} 次嘗試 · {m.accepted} 件通過 · {m.tokens} Token · {cost(m.spend)}
         </p>
       )}
       <small>計數提供工作線索，不能直接推定熟練度或因果。合成考核另列於「配置與資產」。</small>
@@ -295,7 +295,7 @@ function Evidence({
     <details className="rdCard pfEvidence">
       <summary>
         <span>
-          #{r.seq} · {task(r.task)} {r.simulated ? "· Mock" : ""}
+          #{r.seq} · {task(r.task)} {r.simulated ? "· 歷史模擬" : ""}
         </span>
         <span>
           {label(r.state)} · {label(r.outcome ?? "unknown")}
@@ -443,7 +443,7 @@ function Configurations({ data }: { data: Report }) {
               {g.model} → {g.reported ?? "未回報"} · {task(g.task)}
             </b>
             <small>
-              {g.simulated ? "Mock" : "API"} · {short(g.config)}
+              {g.simulated ? "歷史模擬" : "API"} · {short(g.config)}
             </small>
           </div>
           <p>

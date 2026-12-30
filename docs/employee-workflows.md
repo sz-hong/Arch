@@ -8,20 +8,23 @@ Studio 與本機 Owner IPC 共用同一份工作流程。專案可以同時保�
 
 1. 在桌面版選擇專案，到「組織與員工」派任員工。確認公司已恢復執行，且有可用名額。
 2. 開啟「員工工作流程」，選擇員工及相符的職位流程，填入目標並按「建立並啟用」。預設選項會建立一份兩階段流程，先分析，再交付審查。也可重用已發布的流程。
-3. Core 在背景推進已啟用的任務。僅 Mock 可自動開始，每次使用其他模型都須先預覽本階段的輸入與預留金額，再確認執行。停用自動模式後，已派送的 Run 繼續執行，須手動收取結果。關閉面板不會停止 Core。
-4. 在待審查的任務展開執行結果，填寫原因後通過或退回。退回會保留先前階段的檢查點。最後由 Owner 確認結案。
+3. 選「預覽執行」，核對模型、供應商及本次輸入。可只確認本階段，也可填入美元累計上限，選「授權自主執行」。自主模式會將任務內容及後續回饋送至同一設定，每次最多輸出 1,024 tokens。先前已結算、預留及待對帳金額都計入上限。
+4. 關閉面板不會停止 Core。審查時填寫原因並通過或退回。退回會保留檢查點，在授權內重新派送。確認結案仍由 Owner 操作。撤銷授權可停止後續自動派送，不會取消已送出的請求。
 
-既有任務預設維持手動。IPC 可用 workflow.change 的 automate 指令設定 id 和 enabled。launch 指令在一次交易內建立任務並啟用自動模式，需要 id、goal、session 和 template，預設流程使用 null。workflow.get 回傳 eligible 派任、各派任下一個可執行任務 next，以及 board.automatic 中的任務 ID。
+舊任務沒有付費授權。workflow.change 的 automate 指令只控制自動收取結果，停用時一併撤銷預算授權。authorize 指令需要 id、profile_id 和正整數 limit_usd_micro。重新指派、直接改派指令或延長步數會撤銷原授權。累計上限不足時，先撤銷授權並恢復任務，再重新預覽。舊模擬派任需更換為有效的 API 派任才可執行。
 
-## 重現範例
+## 真實 API 驗收
 
-依[開發指南](../CONTRIBUTING.md)準備 Rust 與 PostgreSQL 16，在 macOS 或 Linux 使用一般帳號執行。測試會建立臨時公司、派任兩名研究人員、啟動 Mock、驗證階段交付後重啟並清理。請確認 ARCH_PG_BIN 指向伺服器工具目錄。
+使用已啟動的隔離公司、專用員工與已綁定的模型。測試會留下任務、輸出與費用紀錄。先核對供應商及預算。預設只驗證預算不足攔截，明確加入 `--allow-spend` 才能授權付費。下例金額為 0.02 美元，需足夠預留三次呼叫。
 
 ```sh
-cargo build --locked -p arch-core
-cargo test --locked -p arch-runtime workflow::tests
-python3 -B scripts/check_workflow.py
+python3 -B scripts/check_workflow.py --core target/debug/arch-core \
+  --project "$PROJECT_ID" --session "$SESSION_ID" --profile "$PROFILE_ID" \
+  --endpoint https://api.openai.com/v1/chat/completions --model gpt-4.1-mini \
+  --limit-micro 20000 --allow-spend
 ```
+
+腳本會驗證分析、交付、退回重跑、回饋標記及結案。它不判斷交付品質。請勿把 API Key 放入參數。
 
 ## 從指派到驗收
 

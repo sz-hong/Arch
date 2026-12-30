@@ -59,7 +59,7 @@ function explain(x: Item) {
   if (x.state === "dismiss" || x.state === "retire") return "此研究已擱置或停用。"
   if (!x.fresh) return "尚無合格的保留題證據，請到「研發與能力資產」核對版本或重新驗證。"
   if (!x.ready) return "派任或模型已失效，暫停新增實驗。"
-  if (x.simulated) return "Mock 僅供離線演練。外送比較須從原本使用 API 的研究建立。"
+  if (x.simulated) return "歷史模擬資料無法外送。外送比較須從原本使用 API 的研究建立。"
   return ""
 }
 
