@@ -8,7 +8,7 @@ type Reply<T> = Result<T, &'static str>;
 #[derive(Default)]
 pub struct Streams(Mutex<HashMap<String, oneshot::Sender<()>>>);
 
-fn uuid(value: &Value) -> bool {
+pub(crate) fn uuid(value: &Value) -> bool {
     value.as_str().is_some_and(|s| {
         s.len() == 36
             && s.bytes().enumerate().all(|(i, b)| match i {

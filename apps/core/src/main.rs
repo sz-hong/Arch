@@ -164,7 +164,7 @@ async fn run() -> io::Result<()> {
             }
             Ok(())
         }
-        Some(mode @ ("--bind-key" | "--forget-key")) => {
+        Some(mode @ ("--bind-key" | "--bind-key-dialog" | "--forget-key")) => {
             let id = std::env::args().nth(2).ok_or(io::ErrorKind::InvalidInput)?;
             let req = json!({"v":1,"id":"vault","method":"profile.get","params":{"profile_id":id}});
             let data = arch_ipc::request(&arch_ipc::directory()?, &req).await?;
@@ -182,13 +182,22 @@ async fn run() -> io::Result<()> {
                 ));
             }
             let account = arch_adapters::vault::binding(&id, endpoint, model);
-            if mode == "--bind-key" {
+            if mode != "--forget-key" {
                 if info["disabled"] == true {
                     return Err(io::Error::other("profile disabled"));
                 }
                 eprintln!("Model {model} · {endpoint}");
-                let key =
-                    zeroize::Zeroizing::new(rpassword::prompt_password("API key (hidden): ")?);
+                let key = if mode == "--bind-key-dialog" {
+                    #[cfg(not(target_os = "macos"))]
+                    return Err(io::ErrorKind::Unsupported.into());
+                    #[cfg(target_os = "macos")]
+                    match prompt_key(model, endpoint)? {
+                        Some(key) => key,
+                        None => return Ok(()),
+                    }
+                } else {
+                    zeroize::Zeroizing::new(rpassword::prompt_password("API key (hidden): ")?)
+                };
                 arch_adapters::vault::store(&account, &key).map_err(io::Error::other)?;
                 println!("Credential saved")
             } else {
@@ -288,5 +297,28 @@ async fn run() -> io::Result<()> {
             io::ErrorKind::InvalidInput,
             "use --mcp-serve ID, --bind-key ID, --forget-key ID, --serve, --request, --watch, --serve-probe, --connect, --stop, --probe or --stdio-once",
         )),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn prompt_key(model: &str, endpoint: &str) -> io::Result<Option<zeroize::Zeroizing<String>>> {
+    use std::ffi::{CString, c_char};
+    unsafe extern "C" {
+        fn arch_prompt_key(destination: *const c_char, buffer: *mut c_char, capacity: usize)
+        -> i32;
+    }
+    let label = CString::new(format!("{model}\n{endpoint}"))?;
+    let mut bytes = zeroize::Zeroizing::new([0u8; 1025]);
+    // SAFETY: the synchronous AppKit call on the main thread borrows both buffers
+    // only for this call and writes at most the passed capacity.
+    let len = unsafe { arch_prompt_key(label.as_ptr(), bytes.as_mut_ptr().cast(), bytes.len()) };
+    match len {
+        0 => Ok(None),
+        1..=1024 => {
+            let value = std::str::from_utf8(&bytes[..len as usize])
+                .map_err(|_| io::ErrorKind::InvalidData)?;
+            Ok(Some(zeroize::Zeroizing::new(value.to_owned())))
+        }
+        _ => Err(io::ErrorKind::InvalidInput.into()),
     }
 }

@@ -76,6 +76,7 @@ dependencies = [
  "arch-ipc",
  "arch-protocol",
  "arch-runtime",
+ "cc",
  "dirs 6.0.0",
  "getrandom 0.4.4",
  "rpassword",
