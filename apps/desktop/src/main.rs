@@ -71,11 +71,46 @@ async fn core_hello() -> Result<arch_ipc::Hello, &'static str> {
     })
 }
 
+#[tauri::command]
+async fn bind_model_key(
+    window: tauri::WebviewWindow,
+    profile_id: String,
+) -> Result<bool, &'static str> {
+    if !cfg!(target_os = "macos")
+        || window.label() != "main"
+        || !studio::uuid(&serde_json::json!(profile_id))
+    {
+        return Err("invalid_request");
+    }
+    static LOCK: Mutex<()> = Mutex::const_new(());
+    let _guard = LOCK.try_lock().map_err(|_| "busy")?;
+    // Only the immutable profile ID crosses the bridge. The helper resolves the
+    // destination from Core and writes directly to the OS credential store.
+    tokio::task::spawn_blocking(move || {
+        let helper = std::env::current_exe()
+            .map_err(|_| "missing_core")?
+            .with_file_name("arch-core");
+        let result = Command::new(helper)
+            .args(["--bind-key-dialog", &profile_id])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .map_err(|_| "missing_core")?;
+        if !result.status.success() {
+            return Err("binding_failed");
+        }
+        Ok(result.stdout == b"Credential saved\n")
+    })
+    .await
+    .map_err(|_| "binding_failed")?
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(studio::Streams::default())
         .invoke_handler(tauri::generate_handler![
             core_hello,
+            bind_model_key,
             updates::check_updates,
             studio::studio_call,
             studio::studio_watch,

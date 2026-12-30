@@ -8,6 +8,7 @@
 
 - 員工工作流程（實驗功能）：依 SOP 分階段執行任務，保留提問、返工與跟進紀錄。
 - 內附 Git 與 PostgreSQL 的 Windows、macOS 與 Linux 安裝檔。
+- macOS 可從 Studio 開啟系統視窗綁定模型金鑰。
 - 訂單系統的九項服務驗收。
 - 重新整理全部文件。
 
