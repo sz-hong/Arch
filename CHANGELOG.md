@@ -12,6 +12,7 @@
 - 內附 Git 與 PostgreSQL 的 Windows、macOS 與 Linux 安裝檔。
 - macOS 可從 Studio 開啟系統視窗綁定模型金鑰。
 - 訂單系統的九項服務驗收。
+- 修正總經理遭凍結時，任務估價與核准誤報為計畫已過期。
 - 重新整理全部文件。
 
 ## v0.1.0-alpha.2

@@ -275,6 +275,8 @@ async fn prepare(
     plan: &str,
     key: &str,
 ) -> Result<Input, Failure> {
+    // Report the freeze itself. plan_hold below would make it look stale.
+    super::oversight::gm_available(tx).await?;
     let row=tx.query_opt(
         "SELECT p.goal,n.title,n.brief,n.feedback,n.session_id,s.profile_id,n.attempt+1,
           least((m.limits_json->>'max_output_tokens')::int,1024),n.needs,
