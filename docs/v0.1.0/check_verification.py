@@ -1,8 +1,12 @@
-"""Executable examples for VERIFICATION.md, without model or tool calls."""
+"""Synthetic acceptance-contract examples, without model or tool calls."""
 from dataclasses import dataclass, replace
 from itertools import product
-import json
-from pathlib import Path
+
+REQUIRED = (
+    {"id": "amount", "check": "annual_to_monthly@1", "expected_minor": 10000},
+    {"id": "terms", "check": "billing_period@1", "expected": "annual"},
+    {"id": "unknown", "check": "missing_currency@1", "expected": "needs_input"},
+)
 
 
 @dataclass(frozen=True)
@@ -47,9 +51,7 @@ def verdict(required, evidence, *, blocked=False, review_needed=False,
 
 
 def check():
-    doc = Path(__file__).with_name("VERIFICATION.md").read_text(encoding="utf-8")
-    contract = json.loads(doc.split("```json\n")[1].split("\n```")[0])
-    rules = {rule["id"]: rule for rule in contract["required"]}
+    rules = {rule["id"]: rule for rule in REQUIRED}
     required = {key: key + "@1" for key in rules}
     actual = {"amount": 120000 // 12, "terms": "monthly", "unknown": "needs_input"}
     evidence = {}

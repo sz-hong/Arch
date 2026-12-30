@@ -1,6 +1,6 @@
 # 員工工作流程實驗版
 
-[架構導覽](guide.md) · [Runtime 原始碼](../crates/runtime/src/workflow.rs) · [Core 介接](../crates/adapters/src/postgres/workflow.rs) · [可執行案例](../scripts/check_workflow.py)
+[組織與任務](organization.md) · [Runtime 原始碼](../crates/runtime/src/workflow.rs) · [Core 介接](../crates/adapters/src/postgres/workflow.rs) · [可執行案例](../scripts/check_workflow.py)
 
 Studio 與本機 Owner IPC 共用同一份工作流程。專案可以同時保留原有 plan.* 計畫與新的 workflow.* 工作流程，兩者各自記錄進度。新增流程不會自動開 PR、部署或改變既有產品驗收結果。
 
@@ -58,4 +58,4 @@ python3 -B scripts/check_workflow.py
 
 - Owner 透過 Core 操作。角色獨立登入、主管自主編輯及自動派任、Studio 流程編輯器、External Agent 接入與通用工具平行排程尚未實作。現有多步模型仍限已核准的試算流程。
 - 每個專案最多 256 個任務，單版狀態上限 128 KiB。每次變更保留整版資料，尚未提供壓縮或清理。請先使用測試公司。
-- 新增 employee_workflow、employee_attempt、collab_follow_up 資料表。舊版 Core 不認識工作流程隔離規則，回退前請停妥 Core 並還原升級前的[完整備份](v0.13.0/BACKUP.md)。
+- 新增 employee_workflow、employee_attempt、collab_follow_up 資料表。舊版 Core 不認識工作流程隔離規則，回退前請停妥 Core 並還原升級前的[完整備份](backup.md)。

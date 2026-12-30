@@ -22,6 +22,6 @@
 
 ## 首次使用
 
-Arch 會建立獨立的本機資料庫，不需提供既有 PostgreSQL 密碼。若安裝位置不同，可從終端機設定 ARCH_PG_BIN 指向含 initdb、pg_ctl 與 postgres 的絕對目錄，再從該終端機執行桌面主程式。首次啟動時請確認 Core 已連線，再建立測試專案並使用 Mock。真實模型需另外設定端點和預算。
+Arch 會建立獨立的本機資料庫，不需提供既有 PostgreSQL 密碼。若安裝位置不同，可從終端機設定 ARCH_PG_BIN 指向含 initdb、pg_ctl 與 postgres 的絕對目錄，再從該終端機執行桌面主程式。首次啟動時請確認 Core 已連線，再設定模型端點、API 金鑰與預算，然後建立專案。模型端點須使用 HTTPS，並相容 OpenAI Chat Completions 或 Responses。
 
 此版不含 PostgreSQL 或 Git。Linux 專用的沙箱、內嵌向量運算與備份腳本未移植到這兩個平台。原生建置測試覆蓋 Core 與模擬訂單流程，桌面視窗、系統金鑰圈、升級及雲端整合另需驗收。

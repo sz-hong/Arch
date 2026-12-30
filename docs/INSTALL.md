@@ -1,5 +1,7 @@
 # Arch Studio 安裝測試版
 
+> 這些安裝檔尚未發布。目前可下載的版本請看 [GitHub Releases](https://github.com/sz-hong/Arch/releases)。
+
 這批安裝檔隨附 PostgreSQL 16 與 Git，不接管主機上的其他資料庫。安裝檔未經商業簽署或 Apple 公證，請確認來源與同名 .sha256 校驗檔。請保留系統安全設定。
 
 ## 安裝
@@ -13,7 +15,7 @@
 
 Windows 請在 PowerShell 執行 `& "$env:ProgramFiles\Arch Studio\arch-core.exe" --stop`，使用相同類型的新版安裝程式升級，或在「已安裝的應用程式」移除。macOS 執行 `"/Applications/Arch Studio.app/Contents/MacOS/arch-core" --stop`，再以 Finder 替換或移除應用程式。移除程式不刪除公司資料、資料庫或系統金鑰圈的內容。
 
-首次試用請建立測試專案，使用 Mock 完成一次任務。真實模型需要另外設定相容端點、憑證及預算。
+首次使用請先設定模型端點、API 金鑰與預算，再建立專案並交付任務。模型端點須使用 HTTPS，並相容 OpenAI Chat Completions 或 Responses。
 
 ## Linux x86_64
 

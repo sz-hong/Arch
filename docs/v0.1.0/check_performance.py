@@ -1,4 +1,4 @@
-"""Synthetic examples for one authorized cohort in docs/performance.md."""
+"""Synthetic examples for one authorized cohort in docs/organization.md."""
 from collections import Counter
 from fractions import Fraction
 

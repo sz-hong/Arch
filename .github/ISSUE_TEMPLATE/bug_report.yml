@@ -1,0 +1,47 @@
+name: 回報問題
+description: 功能異常、當機或結果不正確
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: 請先移除金鑰、真實對話與個人資料。安全漏洞請改用 Security 頁面私下回報。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 發生什麼事
+      description: 說明實際結果，以及你原本預期的結果。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重現步驟
+      placeholder: |
+        1. 開啟……
+        2. 按下……
+        3. 看到……
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Arch 版本
+      placeholder: v0.1.0-alpha.2 或提交編號
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 平台
+      options:
+        - Windows x64
+        - macOS，Apple 晶片
+        - macOS，Intel
+        - Linux x86_64
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其他資訊
+      description: 錯誤訊息、畫面或相關設定。
