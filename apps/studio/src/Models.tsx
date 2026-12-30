@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core"
 import { useState } from "react"
 import { Check, Copy, Cpu, KeyRound, Plus, ShieldCheck } from "lucide-react"
 import { call, demo, type Profile } from "./client"
@@ -8,6 +9,8 @@ interface Props {
   apply: (method: string, params: object, done: (id: string) => void) => void
 }
 export function Models({ profiles, disabled, apply }: Props) {
+  const nativeKey = !demo && navigator.platform.startsWith("Mac")
+  const [binding, bind] = useState(false)
   const [adding, create] = useState(!profiles.length)
   const [selected, pick] = useState("")
   const [checked, setCheck] = useState<{ id: string; text: string }>()
@@ -119,7 +122,7 @@ export function Models({ profiles, disabled, apply }: Props) {
           </p>
           <p className="vaultHint">
             <ShieldCheck />
-            請勿在此輸入 API Key。建立後再透過原生終端機綁定。
+            建立後再透過{nativeKey ? "系統安全視窗" : "原生終端機"}綁定 API Key。
           </p>
           <button disabled={disabled || demo} className="primary">
             <Plus />
@@ -147,7 +150,29 @@ export function Models({ profiles, disabled, apply }: Props) {
                 <KeyRound />
                 系統憑證庫
               </strong>
-              <p>在 arch-core 所在目錄執行下方指令，核對端點後依提示輸入 API Key。金鑰不會回傳給 Studio。</p>
+              {nativeKey && (
+                <button
+                  className="primary"
+                  disabled={disabled || binding}
+                  onClick={async () => {
+                    bind(true)
+                    setCheck(undefined)
+                    try {
+                      const saved = await invoke<boolean>("bind_model_key", { profileId: p.profile_id })
+                      setCheck({ id: p.profile_id, text: saved ? "已儲存至鑰匙圈，尚未驗證供應商" : "已取消" })
+                    } catch {
+                      setCheck({ id: p.profile_id, text: "無法儲存，請檢查金鑰格式、Core 版本及鑰匙圈權限" })
+                    } finally {
+                      bind(false)
+                    }
+                  }}
+                >
+                  {binding ? "等待系統視窗…" : "綁定或更新 API Key"}
+                </button>
+              )}
+              <p>請核對完整網址後再輸入金鑰。金鑰不會回傳給 Studio。</p>
+              <details open={!nativeKey}>
+              <summary>使用終端機綁定</summary>
               <button
                 className="vaultHint"
                 title="複製綁定指令"
@@ -159,6 +184,7 @@ export function Models({ profiles, disabled, apply }: Props) {
                 <code>./{command}</code>
                 {copied ? <Check /> : <Copy />}
               </button>
+              </details>
               <div className="resourceLine">
                 <button
                   className="primary"
