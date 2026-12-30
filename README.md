@@ -14,7 +14,7 @@
 
 Arch 是一個以公司分工為核心的多 Agent 桌面應用。你是 **Owner**，可以向總經理提出目標、調整分工、直接詢問員工，並決定預算、發布與驗收。Arch Studio 把團隊的任務紀錄和專案的 Git 版本放在一起，方便你查明誰做了什麼、測過哪一版。
 
-> **Alpha** · 目前可用本機 Mock 體驗指定流程。真實模型、跨平台安裝與雲端交付仍在驗證中。詳見 [v1.0 發布清單](docs/V1.md)。
+> **Alpha** · 執行任務需設定真實模型端點、憑證與預算。請參閱[員工工作流程](docs/employee-workflows.md)。跨平台安裝與雲端交付仍在驗證中。詳見 [v1.0 發布清單](docs/V1.md)。
 
 ![Arch Studio 顯示已驗收的網站、驗收摘要與本機發布紀錄](docs/v0.13.0/images/acceptance.png)
 
@@ -74,21 +74,7 @@ pnpm dev
 pnpm desktop dev
 ```
 
-<details>
-<summary>Linux 單檔啟動器自測</summary>
 
-在下載目錄執行下列指令。自測會用臨時公司與 Mock 跑五個團隊節點和九項訂單檢查。
-
-```sh
-grep '  Arch-Linux-x86_64.run$' SHA256SUMS | sha256sum -c - &&
-chmod +x Arch-Linux-x86_64.run &&
-./Arch-Linux-x86_64.run --self-test &&
-./Arch-Linux-x86_64.run --studio
-```
-
-關閉視窗後 Core 可繼續運作。儲存工作後可用 `./Arch-Linux-x86_64.run --stop` 停止服務。
-
-</details>
 
 ## 五大架構
 

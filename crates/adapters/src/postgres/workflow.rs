@@ -15,9 +15,31 @@ pub(super) async fn load(
     .await?
     .ok_or(Rejected("not_found"))?;
     let mut people = Directory::new();
-    for row in tx.query("SELECT s.id,s.department_id,s.title,s.agent_id,e.is_lead FROM live_session s JOIN employee e ON e.agent_id=s.agent_id JOIN profile m ON m.id=s.profile_id AND m.kind IN ('chat_completions','responses') AND m.disabled_at IS NULL WHERE s.project_id=$1 AND plan_hold(s.id) IS NULL",&[&project]).await?{
- people.insert(row.get(0),Member{department:row.get(1),title:row.get(2),agent:row.get(3),lead:row.get(4)});
- }
+    // A legacy lead still establishes department membership but cannot receive a run.
+    for row in tx
+        .query(
+            "SELECT s.id,s.department_id,s.title,s.agent_id,e.is_lead,
+         EXISTS(SELECT FROM live_session l JOIN employee head ON head.agent_id=l.agent_id
+           WHERE l.project_id=s.project_id AND l.department_id=s.department_id
+           AND head.is_lead AND plan_hold(l.id) IS NULL)
+         FROM live_session s JOIN employee e ON e.agent_id=s.agent_id
+         JOIN profile m ON m.id=s.profile_id AND m.kind IN ('chat_completions','responses')
+         AND m.disabled_at IS NULL WHERE s.project_id=$1 AND plan_hold(s.id) IS NULL",
+            &[&project],
+        )
+        .await?
+    {
+        people.insert(
+            row.get(0),
+            Member {
+                department: row.get(1),
+                title: row.get(2),
+                agent: row.get(3),
+                lead: row.get(4),
+                department_has_lead: row.get(5),
+            },
+        );
+    }
     let board=match tx.query_opt("SELECT state FROM employee_workflow WHERE project_id=$1 ORDER BY revision DESC LIMIT 1",&[&project]).await?{
  Some(row)=>serde_json::from_value(row.get(0)).map_err(|_|Rejected("integrity_error"))?,
  None=>Board::default()
@@ -51,6 +73,14 @@ pub(super) async fn change(tx: &Transaction<'_>, change: Change) -> Result<Value
     let project = change.project_id.clone();
     let (board, people) = load(tx, &project).await?;
     use arch_runtime::workflow::{Command, State};
+    if let Command::Authorize { id, profile_id, .. } = &change.command {
+        let t = board.task(id).map_err(Rejected)?;
+        if tx.query_opt("SELECT 1 FROM live_session s JOIN profile m ON m.id=s.profile_id
+            WHERE s.id=$1 AND m.id=$2 AND m.disabled_at IS NULL AND m.kind IN ('chat_completions','responses')",
+            &[&t.session,profile_id]).await?.is_none() {
+            return Err(Rejected("assignment_expired"));
+        }
+    }
     let target = match &change.command {
         Command::Direct { id, .. } | Command::Cancel { id } => Some(id.clone()),
         _ => None,
@@ -144,7 +174,7 @@ pub(super) async fn dispatch(
         )
         .await?
         .get(0);
-    if profile != "mock" && (mismatch || budget::overrun(tx).await?) {
+    if mismatch || budget::overrun(tx).await? {
         return Err(Rejected("reconciliation_required"));
     }
     let prompt=json!({"role":m.title,"department":m.department,"project":p,"task":d.task,"goal":t.goal,"stage":stage.name,"objective":stage.objective,"acceptance":stage.acceptance,"prior":t.progress.checkpoints,"feedback":t.progress.reason}).to_string();
@@ -172,7 +202,11 @@ pub(super) async fn dispatch(
     .await?;
     // All workflow starts lock the project before calculating the outstanding
     // envelope. Held/pending amounts stay charged until settlement or release.
-    if !b.caps.is_empty() {
+    let grant = b.spending.get(&d.task);
+    if grant.is_some_and(|g| g.profile_id != profile) {
+        return Err(Rejected("assignment_expired"));
+    }
+    if grant.is_some() || !b.caps.is_empty() {
         let row = tx.query_one(
             "WITH charges AS (
                SELECT a.department, a.task, a.stage,
@@ -185,6 +219,9 @@ pub(super) async fn dispatch(
                coalesce(sum(cost) FILTER(WHERE task=$3 AND stage=$4),0)::bigint FROM charges",
             &[p,&m.department,&d.task,&(t.stage as i32)]
         ).await?;
+        if grant.is_some_and(|g| estimate.cost > g.limit_usd_micro - row.get::<_, i64>(2)) {
+            return Err(Rejected("budget_exceeded"));
+        }
         let scopes = [
             "project".into(),
             format!("department/{}", m.department),
@@ -341,25 +378,36 @@ pub(super) async fn advance(store: &super::Store) -> Result<bool, tokio_postgres
                 State::Assigned
                     if people.contains_key(&t.session) && board.next(&t.session) == Some(id) =>
                 {
-                    // Never infer consent for paid profiles or external model calls.
+                    let Some(grant) = board.spending.get(id) else {
+                        continue;
+                    };
                     let Some(row)=tx.query_opt("SELECT gen_random_uuid()::text FROM live_session s
-                        WHERE s.id=$1 AND s.profile_id='mock'
+                        WHERE s.id=$1 AND s.profile_id=$4
                         AND NOT EXISTS(SELECT FROM run r JOIN session other ON other.id=r.session_id
                             WHERE other.agent_id=s.agent_id AND r.state IN ('queued','running','cancelling'))
                         AND NOT EXISTS(SELECT FROM employee_attempt a JOIN run r ON r.id=a.run_id
                             JOIN usage u ON u.run_id=r.id WHERE r.project_id=$2 AND a.task=$3 AND u.status='pending')",
-                        &[&t.session,&p,id]).await? else{continue};
+                        &[&t.session,&p,id,&grant.profile_id]).await? else{continue};
                     let request: String = row.get(0);
-                    let d = Dispatch {
+                    let request_for_task = || Dispatch {
                         project_id: p.clone(),
                         revision: board.revision,
                         task: id.clone(),
-                        max_output_tokens: 4096,
+                        max_output_tokens: 1024,
                         agent: None,
                         approval: None,
                     };
+                    // Only the scheduler can apply a saved grant. Manual IPC still
+                    // requires its own preview digest. Both paths enforce all caps.
+                    let mut d = request_for_task();
                     let hash = super::sha256(json!(d).to_string().as_bytes());
-                    dispatch(&tx, d, Some((&request, &hash)), store.mismatch).await
+                    match dispatch(&tx, request_for_task(), None, store.mismatch).await {
+                        Ok(quote) => {
+                            d.approval = quote["approval"].as_str().map(str::to_owned);
+                            dispatch(&tx, d, Some((&request, &hash)), store.mismatch).await
+                        }
+                        Err(e) => Err(e),
+                    }
                 }
                 _ => continue,
             };
