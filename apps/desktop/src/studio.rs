@@ -1792,6 +1792,13 @@ fn workflow_allowed(method: &str, p: &Value) -> bool {
                 && label(&c["goal"])
                 && c.get("template").is_some_and(|v| v.is_null() || label(v))
         }
+        Some("authorize") => {
+            count(c, 4)
+                && uuid(&c["profile_id"])
+                && c["limit_usd_micro"]
+                    .as_u64()
+                    .is_some_and(|n| (1..=9_007_199_254_740_991).contains(&n))
+        }
         Some("automate") => count(c, 3) && c["enabled"].is_boolean(),
         Some("review") => count(c, 4) && c["accept"].is_boolean() && label(&c["reason"]),
         Some("complete_task" | "resume" | "cancel") => count(c, 2),

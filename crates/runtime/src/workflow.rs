@@ -43,12 +43,22 @@ pub struct Member {
     pub title: String,
     pub agent: String,
     pub lead: bool,
+    pub department_has_lead: bool,
 }
 pub type Directory = Map<String, Member>;
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Spending {
+    pub profile_id: String,
+    pub limit_usd_micro: i64,
+}
+
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Board {
     #[serde(default)]
     pub automatic: Set<String>,
+    // Existing automatic tasks may collect results but have no spending authority.
+    #[serde(default)]
+    pub spending: Map<String, Spending>,
     #[serde(default)]
     pub messages: Vec<Message>,
     #[serde(default)]
@@ -68,6 +78,11 @@ pub struct Change {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    Authorize {
+        id: String,
+        profile_id: String,
+        limit_usd_micro: i64,
+    },
     Launch {
         id: String,
         goal: String,
@@ -337,9 +352,19 @@ impl Board {
         require(self.revision == change.revision)?;
         let mut next = self.clone();
         next.revision += 1;
+        match &change.command {
+            Command::Direct { id, .. }
+            | Command::Replan { id, .. }
+            | Command::Extend { id, .. }
+            | Command::Automate { id, enabled: false } => {
+                next.spending.remove(id);
+            }
+            _ => {}
+        }
         next.transition(change.command, people)?;
         next.automatic
             .retain(|id| !matches!(next.tasks[id].state, State::Completed | State::Cancelled));
+        next.spending.retain(|id, _| next.automatic.contains(id));
         for t in next
             .tasks
             .values_mut()
@@ -357,6 +382,26 @@ impl Board {
     }
     fn transition(&mut self, command: Command, people: &Directory) -> Result<()> {
         match command {
+            Command::Authorize {
+                id,
+                profile_id,
+                limit_usd_micro,
+            } => {
+                let task = self.task(&id)?;
+                require(
+                    task.state == State::Assigned
+                        && people.contains_key(&task.session)
+                        && (1..=crate::MAX_MONEY).contains(&limit_usd_micro),
+                )?;
+                self.spending.insert(
+                    id.clone(),
+                    Spending {
+                        profile_id,
+                        limit_usd_micro,
+                    },
+                );
+                self.automatic.insert(id);
+            }
             Command::Launch {
                 id,
                 goal,
@@ -725,7 +770,7 @@ impl Board {
                 require(
                     people
                         .values()
-                        .any(|m| m.department == department && m.lead)
+                        .any(|m| m.department == department && m.department_has_lead)
                         && valid_label(&stage.name)
                         && valid_label(&stage.objective)
                         && valid_label(&stage.acceptance)
@@ -750,7 +795,7 @@ impl Board {
                         && (1..=32).contains(&stages.len())
                         && people
                             .values()
-                            .any(|m| m.department == department && m.lead)
+                            .any(|m| m.department == department && m.department_has_lead)
                         && stages.iter().collect::<Set<_>>().len() == stages.len(),
                 )?;
                 let stages = stages
@@ -817,6 +862,7 @@ mod tests {
                     title: "Developer".into(),
                     department: "eng".into(),
                     lead: name == "a",
+                    department_has_lead: true,
                 },
             );
         }
@@ -840,6 +886,27 @@ mod tests {
         }
         b
     }
+    #[test]
+    fn spending_requires_a_positive_explicit_grant_and_is_not_restored_by_resume() {
+        let mut b = setup();
+        let grant = |limit| json!({"kind":"authorize","id":"a","profile_id":"profile","limit_usd_micro":limit});
+        assert!(apply(&mut b, grant(0)).is_err());
+        apply(&mut b, grant(5000)).unwrap();
+        assert_eq!(b.spending["a"].limit_usd_micro, 5000);
+        assert!(!b.spending.contains_key("b"));
+        for enabled in [false, true] {
+            apply(
+                &mut b,
+                json!({"kind":"automate","id":"a","enabled":enabled}),
+            )
+            .unwrap();
+            assert!(b.spending.is_empty());
+        }
+        apply(&mut b, grant(4000)).unwrap();
+        apply(&mut b, json!({"kind":"cancel","id":"a"})).unwrap();
+        assert!(b.spending.is_empty());
+    }
+
     #[test]
     fn cycle_rejection_preserves_previous_wait() {
         let mut b = setup();

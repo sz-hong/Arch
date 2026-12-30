@@ -710,7 +710,7 @@ function App() {
               />
             </Suspense>
           )}
-          {modal === "employeeFlow" && project && control && <EmployeeFlow key={pid} project={project} control={control}/>}
+          {modal === "employeeFlow" && project && control && <EmployeeFlow profiles={profiles} key={pid} project={project} control={control}/>}
           {modal === "planning" && project && control && (
             <Planning
               profiles={profiles}
