@@ -23,7 +23,7 @@ impl Store {
         let rows = tx
             .query(
                 "SELECT id,state FROM run WHERE state IN ('running','cancelling')
-             OR (state='queued' AND profile_id NOT IN ('mock','mock-metered')) FOR UPDATE",
+             OR state='queued' FOR UPDATE",
                 &[],
             )
             .await?;
@@ -116,7 +116,7 @@ impl RunStore for Store {
              AND (EXISTS(SELECT FROM ws_deployment d WHERE d.project_id=r.project_id AND d.roadmap IS NOT NULL)
                   OR (NOT EXISTS(SELECT FROM ws_edit w WHERE w.run_id=r.id)
                       AND NOT EXISTS(SELECT FROM dev_job j WHERE j.run_id=r.id)))
-             AND c.paused=0 AND op.suspended IS NOT TRUE AND (NOT $1 OR r.profile_id='mock')
+             AND c.paused=0 AND op.suspended IS NOT TRUE AND NOT $1 AND m.kind IN ('chat_completions','responses')
              AND NOT EXISTS(SELECT 1 FROM tool_pending)
              AND (SELECT count(*) FROM run WHERE state IN ('running','cancelling')) < l.max_active
              AND NOT EXISTS(SELECT FROM run live JOIN session other ON other.id=live.session_id
@@ -137,9 +137,8 @@ impl RunStore for Store {
             return Ok(None);
         };
         let job = Job {
-            remote: row.get::<_, &str>(9) != "mock",
             id: row.get(0),
-            prompt: row.get(1),
+
             limit: row.get::<_, i64>(2) as usize,
         };
         let profile: &str = row.get(6);
@@ -156,40 +155,13 @@ impl RunStore for Store {
                     None
                 }
             }
-        } else if profile == "mock" {
-            // Keep the original free mock's deferred validation and queue semantics.
-            let policy = arch_runtime::context::Policy::default();
-            match context::build(
-                &tx,
-                row.get(4),
-                row.get(5),
-                &job.prompt,
-                job.limit,
-                None,
-                &policy,
-            )
-            .await
-            {
-                Ok(plan) => {
-                    context::save(&tx, &job.id, &policy, &plan.manifest, None).await?;
-                    Some(plan.text)
-                }
-                Err(Failure::Rejected(code)) => {
-                    reason = code;
-                    None
-                }
-                Err(Failure::Database) => {
-                    reason = "storage_error";
-                    None
-                }
-            }
         } else {
             None
         };
         let error = if !row.get::<_, bool>(3) {
             "unavailable"
         } else if let Some(input) = input {
-            let price = if job.remote {
+            let price = {
                 serde_json::from_value::<arch_runtime::profile::Limits>(row.get(10))
                     .ok()
                     .and_then(|limits| match row.get::<_, Option<serde_json::Value>>(11) {
@@ -199,8 +171,6 @@ impl RunStore for Store {
                             .ok(),
                         None => limits.reserve(job.limit as i64),
                     })
-            } else {
-                budget::price(profile, input.chars().count() as i64, job.limit as i64)
             };
             if price != Some(row.get(8)) {
                 finish(&tx, &job.id, "queued", "failed", Some("price_unknown")).await?;

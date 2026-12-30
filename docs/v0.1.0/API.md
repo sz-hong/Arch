@@ -129,15 +129,15 @@ limits.set 更新本期上限與單機限制，未指定硬體欄位保持原設
 
 ## 一段完整對話
 
-已透過 hello 且已建立專案 p1、對話 s1。下列每行代表一個獨立 JSON 幀的內容。
+已透過 hello 建立連線，並已有專案 p1、對話 s1、模型設定 m1 與估價取得的 approval a1。下列每行代表一個獨立 JSON 幀的內容。
 
 ```jsonl
-{"v":1,"id":"q2","method":"run.start","params":{"project_id":"p1","session_id":"s1","profile_id":"mock","prompt":"退款重試要驗證什麼？","max_output_tokens":128}}
-{"v":1,"id":"q2","result":{"run_id":"r1","state":"queued","reserved_usd_micro":0}}
+{"v":1,"id":"q2","method":"run.start","params":{"project_id":"p1","session_id":"s1","profile_id":"m1","prompt":"退款重試要驗證什麼？","max_output_tokens":128,"approval":"a1"}}
+{"v":1,"id":"q2","result":{"run_id":"r1","state":"queued","reserved_usd_micro":8448}}
 {"v":1,"id":"q3","method":"events.subscribe","params":{"project_id":"p1","run_id":"r1","after_seq":0}}
 {"v":1,"id":"q3","result":{"subscription_id":"sub1"}}
 {"v":1,"event":"run.queued","seq":11,"run_id":"r1","at":"2026-12-18T01:00:00Z","data":{}}
-{"v":1,"event":"run.running","seq":12,"run_id":"r1","at":"2026-12-18T01:00:01Z","data":{"profile_id":"mock"}}
+{"v":1,"event":"run.running","seq":12,"run_id":"r1","at":"2026-12-18T01:00:01Z","data":{"profile_id":"m1"}}
 {"v":1,"event":"run.delta","seq":13,"run_id":"r1","at":"2026-12-18T01:00:02Z","data":{"offset":0,"end_offset":12}}
 {"v":1,"event":"run.completed","seq":14,"run_id":"r1","at":"2026-12-18T01:00:03Z","data":{"usage_status":"settled"}}
 {"v":1,"id":"q4","method":"run.read","params":{"project_id":"p1","run_id":"r1","field":"output","offset":0}}

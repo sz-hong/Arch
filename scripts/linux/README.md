@@ -12,7 +12,10 @@ python3 arch.py --self-test
 python3 arch.py --studio
 ```
 
-自測使用獨立的暫存 HOME、Git 和 PostgreSQL。過程使用內建 Mock，建立訂單管理計畫，等待五個節點通過，提交範例菜單並核對九項服務測試。這些設定只屬於測試公司，測試結束會移除，無付費 API 或對外部署。
+> [!IMPORTANT]
+> 移除 Mock 之後的版本，`--self-test` 會因為沒有可用模型而失敗，待自測改用本機合成端點後恢復。已發布的 v0.1.0-alpha.1 不受影響。
+
+自測使用獨立的暫存 HOME、Git 和 PostgreSQL。在 v0.1.0-alpha.1 中，過程使用內建 Mock，建立訂單管理計畫，等待五個節點通過，提交範例菜單並核對九項服務測試。這些設定只屬於測試公司，測試結束會移除，無付費 API 或對外部署。
 
 開啟 Studio 後建立專案、在開發工作區確認版本目標和部署環境。測試訂單案例請選 Cloudflare Pages、Render Web Service、Render Postgres。啟用派送並設定資源限制。任務規劃選擇「訂單管理」，建立計畫。從開發工作區的門市訂單提交菜單，回到計畫執行訂單測試。由 Owner 核對結果。真實模型需另外綁定相容 API 及預算。向量模型、Node.js、外部金鑰等選用依賴未包含在此包內。
 

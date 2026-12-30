@@ -306,7 +306,7 @@ function Mcp({ actions, archived }: { actions: Actions; archived: boolean }) {
 function Agent({ props, grants }: { props: Props; grants: Grant[] }) {
   const { profile, limit, agent, apply } = props
   const [steps, setSteps] = useState(agent?.max_steps ?? 3)
-  if (!profile) return <Empty>請先回到對話，在輸入框下方選取已設定的外部模型。Mock 僅支援單輪執行。</Empty>
+  if (!profile) return <Empty>請先回到對話，在輸入框下方選取已設定的外部模型。</Empty>
   const l = profile.limits
   const per =
     (BigInt(l.context_tokens) * BigInt(l.input_micro_per_million) +

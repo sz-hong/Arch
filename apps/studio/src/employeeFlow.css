@@ -86,30 +86,3 @@ dialog:has(.employeeFlow) {
     grid-template-columns: 1fr;
   }
 }
-.employeeFlow .flowResult {
-  margin: 10px 0;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 14px;
-  background: var(--bg);
-  font-size: 14px;
-  line-height: 1.6;
-}
-.employeeFlow .flowResult dl {
-  display: block;
-  margin: 8px 0;
-}
-.employeeFlow .flowResult dl > div {
-  display: grid;
-  grid-template-columns: 5em minmax(0, 1fr);
-  gap: 8px;
-  padding: 3px 0;
-}
-.employeeFlow .flowResult dt {
-  color: var(--sub);
-}
-.employeeFlow .flowResult dd {
-  display: block;
-  margin: 0;
-  white-space: pre-wrap;
-}

@@ -654,7 +654,7 @@ function App() {
         <span>{offline && sync ? "最後同步 " + sync : "Arch Studio v" + (version || "0.1.0")}</span>
         <button onClick={settings}>
           <Terminal />
-          {demo ? "瀏覽器 · Mock" : "本機 Core"}
+          {"本機 Core"}
         </button>
       </footer>
       {error && !modal && (
@@ -710,7 +710,7 @@ function App() {
               />
             </Suspense>
           )}
-          {modal === "employeeFlow" && project && control && <EmployeeFlow key={pid} project={project} control={control}/>}
+          {modal === "employeeFlow" && project && control && <EmployeeFlow profiles={profiles} key={pid} project={project} control={control}/>}
           {modal === "planning" && project && control && (
             <Planning
               profiles={profiles}
@@ -913,4 +913,4 @@ function App() {
     </div>
   )
 }
-createRoot(document.getElementById("root")!).render(<App />)
+createRoot(document.getElementById("root")!).render(demo ? <main>請使用 Arch 桌面版連接本機 Core。</main> : <App />)

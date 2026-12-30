@@ -201,11 +201,7 @@ export function Organization({ projects, current, profiles, sync, choose }: Prop
   const people = data.employees.filter((x) => !dept || x.department_id === dept.id)
   const title = (id: string) => data.departments.find((d) => d.id === id)?.name
   const modelName = (id: string) =>
-    id === "mock"
-      ? "Mock"
-      : id === "mock-metered"
-        ? "計費模擬"
-        : (profiles.find((x) => x.profile_id === id)?.model ?? "模型已停用")
+    (profiles.find((x) => x.profile_id === id)?.model ?? "模型已停用")
   const spec = data.templates.find((t) => t.id === (mode === "establish" ? template : dept?.template))
   function change(id: string) {
     select(id)
@@ -254,6 +250,7 @@ export function Organization({ projects, current, profiles, sync, choose }: Prop
       const messages: Record<string, string> = {
         busy: "尚有任務、工具或帳務未結，請先處理。",
         agent_suspended: "總經理已凍結，請至監察與決策查看。",
+        profile_required: "請先到「模型設定」新增可用的 API 模型，再指定給員工。",
         organization_denied: "無法派任，請檢查重複專案、部門和模型狀態。",
         organization_limit: "已達員工人數上限。",
         organization_conflict: "部門或姓名重複，或組織已達上限。",
@@ -398,11 +395,9 @@ export function Organization({ projects, current, profiles, sync, choose }: Prop
                 </label>
                 <label>
                   模型配置
-                  <select value={model} onChange={(e) => setModel(e.target.value)}>
-                    <option value="">總經理分配 · 同專案部門主管的模型，預設 Mock</option>
-                    <option value="mock">Mock</option>
-                    <option value="mock-metered">計費模擬</option>
-                    {profiles.map((p) => (
+                  <select required value={model} onChange={(e) => setModel(e.target.value)}>
+                    <option value="">請選擇已設定的模型</option>
+                    {profiles.filter((p) => !p.disabled).map((p) => (
                       <option key={p.profile_id} value={p.profile_id}>
                         {p.model} · {p.origin} · {p.profile_id.slice(0, 6)}
                       </option>
