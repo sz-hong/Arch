@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Check, Play, Pause, RefreshCw } from "lucide-react"
 import { call, money, read, type Control, type Profile, type Project } from "./client"
+import { useResume } from "./pages"
 import "./employeeFlow.css"
 
 type Task = {
@@ -87,14 +88,16 @@ export function EmployeeFlow({ project, control, profiles }: { project: Project;
       if (seq === sequence.current) report(String(e))
     }
   }
+  const visible = useResume(() => {})
   useEffect(() => {
+    if (!visible) return
     void refresh()
     const timer = setInterval(refresh, 2500)
     return () => {
       clearInterval(timer)
       sequence.current++
     }
-  }, [project_id])
+  }, [project_id, visible])
   if (!data) return <p>{error || "正在載入員工工作流程…"}</p>
   const { view, org } = data,
     { board } = view

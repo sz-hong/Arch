@@ -18,6 +18,7 @@ import {
   Users,
 } from "lucide-react"
 import { bytes, call, money, type Control, type Project, type Session } from "./client"
+import { useResume } from "./pages"
 import { BuildPanel, type Products } from "./BuildPanel"
 import Deployment, { type DeploymentState } from "./Deployment"
 import "./code.css"
@@ -343,6 +344,11 @@ export function CodeWorkspace({ project, sessions, control, drafts }: Props) {
   useEffect(() => {
     void work(() => load())
   }, [])
+  useResume(() => {
+    call<Status>("workspace.status", { project_id })
+      .then(setStatus)
+      .catch(() => report("同步失敗，請重新整理。"))
+  })
   useEffect(() => {
     if (
       !status ||

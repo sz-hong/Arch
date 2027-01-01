@@ -17,6 +17,7 @@ import {
   Workflow,
 } from "lucide-react"
 import { bytes, call, money, type Profile, type Control, type Page, type Project } from "./client"
+import { useResume } from "./pages"
 import "./planning.css"
 import type { Decision } from "./Routing"
 import type { Briefing, Receipt } from "./Delivery"
@@ -461,16 +462,20 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
       lock(false)
     }
   }
+  async function list() {
+    const entries: Summary[] = []
+    let cursor: string | null = null
+    do {
+      const result: Page<Summary> = await call("plan.list", { project_id, ...(cursor ? { cursor } : {}) })
+      entries.push(...result.items)
+      cursor = result.next_cursor
+    } while (cursor)
+    return entries
+  }
   useEffect(() => {
     let alive = true
     async function load() {
-      const entries: Summary[] = []
-      let cursor: string | null = null
-      do {
-        const result: Page<Summary> = await call("plan.list", { project_id, ...(cursor ? { cursor } : {}) })
-        entries.push(...result.items)
-        cursor = result.next_cursor
-      } while (cursor && alive)
+      const entries = await list()
       if (alive) {
         setHistory(entries)
         if (entries.length) open(entries.find((x) => x.plan_id === initial)?.plan_id ?? entries[0].plan_id)
@@ -481,8 +486,17 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
       alive = false
     }
   }, [project_id])
+  const visible = useResume(() => {
+    void work(async () => {
+      const entries = await list()
+      setHistory(entries)
+      // Opened from the operations page, or the first plan appeared meanwhile.
+      const wanted = initial ?? (current || draft || goal ? undefined : entries[0]?.plan_id)
+      if (wanted && wanted !== current) open(wanted)
+    })
+  })
   useEffect(() => {
-    if (!current || busy || confirm) return
+    if (!visible || !current || busy || confirm) return
     let alive = true
     let timer: number
     async function refresh() {
@@ -500,7 +514,7 @@ export function Planning({ profiles, project, control, sync, initial }: Props) {
       alive = false
       clearTimeout(timer)
     }
-  }, [current, reload, busy, confirm])
+  }, [current, reload, busy, confirm, visible])
   function create() {
     if (!draft) return
     void work(async () => {

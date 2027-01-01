@@ -2,13 +2,14 @@
 import os
 from pathlib import Path
 from check_studio import run, expect
+from navigation import visit
 
 
 def exercise(cli, bridge):
     def test(page):
         bridge(page, cli)
         page.set_default_timeout(7000)
-        panel = page.locator(".pf")
+        panel = page.locator(".panel:not([hidden]) .pf")
         body = panel.locator(".rdBody")
 
         def click(text):
@@ -18,7 +19,7 @@ def exercise(cli, bridge):
             if root := os.getenv("ARCH_PERFORMANCE_SHOTS"):
                 page.screenshot(path=str(Path(root)/f"{name}.png"),animations="disabled")
 
-        page.locator(".bottom").get_by_text("員工能力與履歷", exact=True).click()
+        visit(page, "員工能力與履歷")
         panel.locator(".rdRows button").filter(has_text="Mira").click()
         expect(body).to_contain_text("2 / 4 · 50%")
         expect(body).to_contain_text("HR ·")
@@ -53,7 +54,7 @@ def exercise(cli, bridge):
             page.set_viewport_size(dict(width=width,height=740))
             for tab in ("能力總覽","工作履歷","配置與資產","能力關係"):
                 click(tab)
-                for sel in ("dialog",".pf",".rdBody"):
+                for sel in (".page",".panel:not([hidden]) .pf",".panel:not([hidden]) .rdBody"):
                     assert page.locator(sel).evaluate("el=>el.scrollWidth<=el.clientWidth"), (sel,tab)
         page.set_viewport_size(dict(width=1440,height=950))
         panel.locator(".rdRows button").filter(has_text="Rowan").click()

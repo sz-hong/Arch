@@ -158,7 +158,7 @@
 .rel [role="alert"] {
   color: #ea935c;
 }
-@media (max-width: 780px) {
+@container (max-width: 780px) {
   .relGrid {
     display: block;
   }

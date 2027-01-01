@@ -2,13 +2,14 @@
 import os
 from pathlib import Path
 from check_studio import expect, run
+from navigation import visit
 
 
 def exercise(cli, bridge):
     def test(page):
         bridge(page, cli)
         page.set_default_timeout(8500)
-        panel = page.locator(".pf")
+        panel = page.locator(".panel:not([hidden]) .pf")
         lab = panel.locator(".lab")
 
         def click(name):
@@ -21,11 +22,11 @@ def exercise(cli, bridge):
         def layouts():
             for width in (720, 390):
                 page.set_viewport_size(dict(width=width, height=740))
-                for selector in ("dialog", ".rdBody", ".lab"):
+                for selector in (".page", ".panel:not([hidden]) .rdBody", ".lab"):
                     assert page.locator(selector).evaluate("e=>e.scrollWidth<=e.clientWidth"), (width, selector)
             page.set_viewport_size(dict(width=1440, height=950))
 
-        page.locator(".bottom").get_by_text("員工能力與履歷", exact=True).click()
+        visit(page, "員工能力與履歷")
         panel.locator(".rdRows button").filter(has_text="Rowan").click()
         click("研發實驗")
         click("建立實驗")

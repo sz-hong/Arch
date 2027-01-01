@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { ArrowRight, CirclePause, Gauge, Network, RefreshCw, Settings2, Users } from "lucide-react"
 import { bytes, call, money, reason, type Control } from "./client"
+import { useResume } from "./pages"
 import { Management } from "./Management"
 import "./operations.css"
 
@@ -313,7 +314,7 @@ export function Operations({
   const [after, mark] = useState<string>()
   const [plans, markPlans] = useState<string>()
   const [version, replace] = useState(0)
-  async function load(pid?: string, cursor?: string, planCursor?: string, method?: string, params?: object) {
+  async function load(pid?: string, cursor?: string, planCursor?: string, method?: string, params?: object, keep = false) {
     lock(true)
     report("")
     notify("")
@@ -335,10 +336,10 @@ export function Operations({
         : undefined
       setPage(list)
       setDetail(next)
-      toggle(false)
+      if (!keep) toggle(false)
       mark(cursor)
       markPlans(target === pid ? planCursor : undefined)
-      replace((v) => v + 1)
+      if (!keep) replace((v) => v + 1)
       if (method) {
         const messages: Record<string, string> = {
           "operations.set": "已更新專案調度",
@@ -359,6 +360,7 @@ export function Operations({
   useEffect(() => {
     void load(current)
   }, [])
+  useResume(() => void load(d?.project_id ?? current, after, plans, undefined, undefined, true))
   const save = (method: string, params: object) => void load(d?.project_id, after, plans, method, params)
   const warn =
     d &&

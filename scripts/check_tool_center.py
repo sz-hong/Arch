@@ -2,13 +2,14 @@
 import platform
 
 from playwright.sync_api import expect
+from navigation import leave, visit
 
 
 def exercise(page, calls):
     page.locator(".newChat").click()
     expect(page.locator(".children .chosen")).to_have_text("新對話")
     page.locator(".model select").select_option(index=1)
-    panel = page.locator(".tc")
+    panel = page.locator("dialog .tc, .panel:not([hidden]) .tc")
 
     def click(label):
         panel.get_by_role("button", name=label, exact=True).click()
@@ -22,7 +23,7 @@ def exercise(page, calls):
         expect(panel.locator("[role=status]")).to_contain_text(text)
 
     def center():
-        page.locator(".bottom").get_by_text("工具管理中心", exact=True).click()
+        visit(page, "工具管理中心")
 
     center()
     panel.get_by_text("文字快照", exact=True).click()
@@ -82,7 +83,7 @@ def exercise(page, calls):
     expect(panel).to_contain_text("arch-core --mcp-serve")
     click("使用紀錄")
     expect(panel).to_contain_text("登記 MCP")
-    page.keyboard.press("Escape")
+    leave(page)
 
     page.get_by_label("傳送訊息給總經理").fill("ui-quote")
     page.get_by_text("設定多步執行", exact=True).click()
@@ -109,6 +110,7 @@ def exercise(page, calls):
     assert [n for prompt, n in calls if prompt == "ui-quote"] == [1, 2]
 
     center()
+    click("工具授權")
     click("撤權")
     click("確認撤權")
     outcome("已撤銷")
@@ -127,5 +129,5 @@ def exercise(page, calls):
     expect(panel).to_contain_text("模型工具完成")
     page.set_viewport_size({"width": 390, "height": 740})
     panel.locator("summary").first.click()
-    assert page.locator("dialog").evaluate("el=>el.scrollWidth===el.clientWidth")
+    assert page.locator(".page").evaluate("el=>el.scrollWidth===el.clientWidth")
     print("Studio grants, Skill versions, MCP, reviewed agent run, history and revocation OK")

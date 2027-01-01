@@ -103,7 +103,7 @@
 .official button:disabled {
   opacity: 0.5;
 }
-@media (max-width: 740px) {
+@container (max-width: 740px) {
   .offFilters {
     padding: 10px 14px;
   }

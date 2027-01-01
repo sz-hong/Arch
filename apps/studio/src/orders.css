@@ -87,7 +87,7 @@
 .osLaunch {
   margin: 18px 0 10px;
 }
-@media (max-width: 680px) {
+@container (max-width: 680px) {
   .os header,
   .osTools {
     gap: 5px;

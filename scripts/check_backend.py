@@ -12,6 +12,7 @@ from check_orders import setup, api
 from check_web import closed
 from check_deployment import configure
 from check_storage import check
+from navigation import visit
 
 DESIGN = "client name email?\nticket title client_id priority:int done:bool?"
 
@@ -188,7 +189,7 @@ def studio(r, cli, restart):
     def exercise(page):
         connect_studio(page, cli)
         page.set_default_timeout(15000)
-        page.locator(".bottom").get_by_text("開發工作區", exact=True).click()
+        visit(page, "開發工作區")
         panel = page.locator(".cw")
 
         def click(name):

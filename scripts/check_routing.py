@@ -5,6 +5,7 @@ import os
 import sys
 from pathlib import Path
 from check_planning import wait
+from navigation import visit
 
 
 def respond(server, body, received):
@@ -269,7 +270,7 @@ def studio(cli, connect):
 
     def exercise(page):
         connect(page, cli)
-        page.locator(".bottom").get_by_text("任務規劃", exact=True).click()
+        visit(page, "任務規劃")
         panel = page.locator(".planning")
 
         def click(label):

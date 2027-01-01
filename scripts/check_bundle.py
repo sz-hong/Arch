@@ -11,6 +11,7 @@ from check_deployment import configure
 from check_storage import check
 from check_product import setup
 from check_oversight import act
+from navigation import leave, visit
 
 ROOT = Path(__file__).resolve().parents[1] / "examples/quote"
 SAMPLE = {p.relative_to(ROOT).as_posix(): p.read_text() for p in ROOT.rglob("*") if p.is_file()}
@@ -200,7 +201,7 @@ def studio(r, cli, restart):
         connect_studio(page, cli)
         page.set_default_timeout(15000)
         page.set_viewport_size(dict(width=1440, height=950))
-        page.locator(".bottom").get_by_text("開發工作區", exact=True).click()
+        visit(page, "開發工作區")
         panel = page.locator(".cw")
 
         def click(name):
@@ -213,7 +214,7 @@ def studio(r, cli, restart):
         def narrow():
             for width in (720, 390):
                 page.set_viewport_size(dict(width=width, height=800))
-                for selector in ("dialog", ".projectBuild", ".projectBuild section", ".projectBuild aside"):
+                for selector in (".page", ".projectBuild", ".projectBuild section", ".projectBuild aside"):
                     assert page.locator(selector).evaluate_all(
                         "rows=>rows.length>0&&rows.every(el=>el.scrollWidth<=el.clientWidth+1)"
                     ), selector
@@ -246,8 +247,8 @@ def studio(r, cli, restart):
         click("返回建置")
         click("返回工作區")
         expect(panel.get_by_label("程式碼編輯器")).to_have_value("Orbit 報價")
-        page.keyboard.press("Escape")
-        page.locator(".bottom").get_by_text("任務規劃", exact=True).click()
+        leave(page)
+        visit(page, "任務規劃")
         expect(page.locator(".planFoot")).to_contain_text("須重測")
         expect(page.get_by_role("button", name="驗收計畫", exact=True)).to_be_disabled()
 

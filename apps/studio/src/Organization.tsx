@@ -13,6 +13,7 @@ import {
   Users,
 } from "lucide-react"
 import { call, type Profile, type Project } from "./client"
+import { useResume } from "./pages"
 import "./organization.css"
 
 type Employee = { agent_id: string; name: string; title: string; department_id: string }
@@ -93,6 +94,7 @@ function Audit({ data }: { data: Snapshot }) {
   useEffect(() => {
     void load()
   }, [])
+  useResume(() => void load())
   return (
     <>
       <div className="orgBar">
@@ -196,6 +198,7 @@ export function Organization({ projects, current, profiles, sync, choose }: Prop
   useEffect(() => {
     void refresh().catch(() => report("無法讀取組織，請重新連線。"))
   }, [])
+  useResume(() => void refresh().catch(() => report("無法讀取組織，請重新連線。")))
   if (!data) return <p>{error || "讀取組織中…"}</p>
   const dept = data.departments.find((d) => d.id === selected)
   const people = data.employees.filter((x) => !dept || x.department_id === dept.id)

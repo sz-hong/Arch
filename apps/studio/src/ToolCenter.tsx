@@ -12,6 +12,7 @@ import {
 } from "lucide-react"
 import type { Scope } from "@arch/protocol"
 import { bytes, call, demo, money, type AgentPlan, type Profile } from "./client"
+import { useResume } from "./pages"
 import { Skills, type Skill } from "./Skills"
 import {
   date,
@@ -466,6 +467,7 @@ export function ToolCenter(props: Props) {
   const [pending, lock] = useState(false)
   const [feedback, notify] = useState<{ text: string; error?: boolean }>()
   const { scope, project, session, archived, paused } = props
+  useResume(() => reload((n) => n + 1))
   const grants = useListing<Grant>("tool.list", scope, revision)
   const actions: Actions = {
     scope,

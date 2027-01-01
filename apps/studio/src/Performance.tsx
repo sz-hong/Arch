@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { ArrowRight, ChartNoAxesCombined, RefreshCw, Search, ShieldCheck, Users } from "lucide-react"
 import { call, bytes, money, type Project } from "./client"
+import { useResume } from "./pages"
 import { Experiments, type Referral } from "./Experiments"
 import { Learning } from "./Learning"
 import "./performance.css"
@@ -539,6 +540,19 @@ export function Performance({ project, projects }: { project: Project; projects:
   useEffect(() => {
     void perform(() => load(pid))
   }, [])
+  useResume(() => {
+    void perform(async () => {
+      if (!member) return load(pid)
+      roster(await call<Staff>("performance.list", { project_id: pid, after: rosterAfter }))
+      setData(
+        await call<Report>("performance.get", {
+          project_id: member.project_id,
+          session_id: member.session_id,
+          before: cursor,
+        }),
+      )
+    })
+  })
   function save(method: string, params: object) {
     void perform(async () => {
       await call(method, params)

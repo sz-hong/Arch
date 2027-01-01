@@ -25,6 +25,7 @@ import {
   TriangleAlert,
 } from "lucide-react"
 import { bytes, call, type Page } from "./client"
+import { useResume } from "./pages"
 import { date } from "./ToolControls"
 import { MemoryIndex } from "./MemoryIndex"
 import "./memoryCenter.css"
@@ -525,6 +526,7 @@ export function MemoryCenter(props: Props) {
     }
   }
   const blocked = busy || !!draft
+  useResume(() => refresh((v) => v + 1))
   return (
     <div className="mc">
       <div className="mcTop mcRow">

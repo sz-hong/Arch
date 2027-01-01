@@ -15,6 +15,7 @@ import {
   Users,
 } from "lucide-react"
 import { bytes, call, money, type Control, type Page, type Project } from "./client"
+import { useResume } from "./pages"
 import "./collaboration.css"
 
 const kinds = { meeting: "召集會議", direct: "直接通訊", request: "跨部門請求" }
@@ -235,6 +236,12 @@ export function Collaboration({
       await load(false)
     })
   }, [])
+  useResume(() => {
+    void work(async () => {
+      setOrg(await call<Org>("org.snapshot"))
+      await load(cases)
+    })
+  })
   useEffect(() => {
     if (!room || busy || quote || decision || finished || (!inFlight && room.expired)) return
     let alive = true

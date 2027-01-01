@@ -123,7 +123,7 @@
   padding: 12px;
   tab-size: 2;
 }
-@media (max-width: 950px) {
+@container (max-width: 950px) {
   .feGrid {
     grid-template-columns: minmax(0, 1fr);
     height: auto;

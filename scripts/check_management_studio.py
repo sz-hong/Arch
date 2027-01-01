@@ -5,13 +5,14 @@ from pathlib import Path
 
 from check_gateway import connect_studio
 from check_studio import expect, run
+from navigation import visit
 
 
 def exercise(cli):
     def test(page):
         connect_studio(page, cli)
         page.set_default_timeout(15000)
-        panel = page.locator(".ops")
+        panel = page.locator(".panel:not([hidden]) .ops")
 
         def click(name):
             panel.get_by_role("button", name=name, exact=True).click()
@@ -19,7 +20,7 @@ def exercise(cli):
         def check_layout(name):
             for width in (720, 390):
                 page.set_viewport_size(dict(width=width, height=720))
-                for selector in ("dialog", ".ops", ".ops .rdBody", ".gmReport"):
+                for selector in (".page", ".panel:not([hidden]) .ops", ".panel:not([hidden]) .ops .rdBody", ".gmReport"):
                     el = page.locator(selector)
                     assert el.evaluate("e=>e.scrollWidth<=e.clientWidth"), (selector, width)
             page.set_viewport_size(dict(width=1440, height=950))
@@ -28,7 +29,7 @@ def exercise(cli):
             if folder := os.getenv("ARCH_MANAGEMENT_SHOTS"):
                 page.screenshot(path=str(Path(folder) / f"{name}.png"), animations="disabled")
 
-        page.locator(".bottom").get_by_text("公司營運中心", exact=True).click()
+        visit(page, "公司營運中心")
         panel.locator(".rdRows button").filter(has_text="Atlas Research").click()
         expect(panel.locator("h2").first).to_have_text("Atlas Research")
         click("總經理報告")

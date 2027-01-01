@@ -10,6 +10,7 @@ from check_planning import wait
 from check_product import LOGIN, setup
 from check_release import COSTS, INDEX
 from check_storage import check
+from navigation import leave, visit
 
 PAGE = "<!doctype html><html><head><title>Orbit</title></head><body>活動首頁</body></html>"
 
@@ -175,7 +176,7 @@ def order_studio(r, cli, restart):
         connect_studio(page, cli)
         page.set_default_timeout(15000)
         page.set_viewport_size(dict(width=1440, height=960))
-        page.locator(".bottom").get_by_text("任務規劃", exact=True).click()
+        visit(page, "任務規劃")
         panel = page.locator(".planning")
 
         def button(name):
@@ -215,7 +216,7 @@ def studio(r, cli, restart):
             panel.get_by_role("button", name=label, exact=True).click()
 
         def launch(label):
-            page.locator(".bottom").get_by_text(label, exact=True).click()
+            visit(page, label)
 
         launch("任務規劃")
         panel.get_by_label("專案目標").fill("建立活動首頁")
@@ -228,7 +229,7 @@ def studio(r, cli, restart):
         click("驗收計畫")
         click("確認驗收")
         expect(panel.locator(".planDelivery")).to_contain_text("尚未關聯發布")
-        page.keyboard.press("Escape")
+        leave(page)
         launch("開發工作區")
         panel = page.locator(".cw")
         click("發布中心")
@@ -242,7 +243,7 @@ def studio(r, cli, restart):
         for name in ("建立演練快照", "核准快照", "模擬發布", "驗證快照"):
             click(name)
         expect(panel.locator(".rel h3").first).to_contain_text("檢查通過")
-        page.keyboard.press("Escape")
+        leave(page)
         launch("任務規劃")
         panel = page.locator(".planning")
         expect(panel.locator(".planDelivery")).to_contain_text("本機模擬 · healthy")

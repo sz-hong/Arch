@@ -9,6 +9,7 @@ from check_embeddings import fixture
 from check_gateway import connect_studio
 from check_storage import check
 from check_studio import expect, run
+from navigation import leave, visit
 from synthetic import MODEL
 
 
@@ -65,10 +66,10 @@ def scenario(request, cli, restart):
             return panel.get_by_role("button", name=label, exact=True)
 
         def open_center():
-            page.locator(".bottom").get_by_text("知識與記憶", exact=True).click()
+            visit(page, "知識與記憶")
 
         def close():
-            page.get_by_role("button", name="關閉", exact=True).click()
+            leave(page)
 
         def choose(text):
             panel.locator(".mcEntry").filter(has_text=text).click()
@@ -93,7 +94,7 @@ def scenario(request, cli, restart):
         shot("knowledge")
         for width in (720, 390):
             page.set_viewport_size({"width": width, "height": 720})
-            for el in ["dialog", ".mcDetail", ".mcCanvas"]:
+            for el in [".page", ".mcDetail", ".mcCanvas"]:
                 assert page.locator(el).evaluate("el=>el.scrollWidth<=el.clientWidth+1"), el
             shot("knowledge-" + str(width))
         page.set_viewport_size({"width": 1440, "height": 950})
