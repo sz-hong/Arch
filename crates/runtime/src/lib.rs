@@ -1,5 +1,6 @@
 //! Ports are owned by the application, implemented in adapters.
 pub mod agent;
+pub mod agents;
 pub mod backend;
 pub mod bundle;
 pub mod cloud;
@@ -260,6 +261,30 @@ pub enum Operation {
     },
     #[serde(rename = "deployment.confirm")]
     ConfirmDeployment(workspace::Deployment),
+    /// Only `arch-core --agent-serve` sends these. Studio cannot.
+    #[serde(rename = "agent.describe")]
+    AgentDescribe { access_id: String },
+    #[serde(rename = "agent.call")]
+    AgentCall(agents::Call),
+    #[serde(rename = "role.list")]
+    Roles {},
+    #[serde(rename = "role.attach")]
+    RoleAttach { role: String, skill_id: String },
+    #[serde(rename = "role.detach")]
+    RoleDetach { role: String, skill_id: String },
+    #[serde(rename = "local.assign")]
+    LocalAssign(agents::Assign),
+    #[serde(rename = "local.tell")]
+    LocalTell(agents::Message),
+    #[serde(rename = "local.return")]
+    LocalReturn(agents::Message),
+    #[serde(rename = "local.remember")]
+    LocalRemember { project_id: String, note_id: i64 },
+    #[serde(rename = "local.log")]
+    LocalLog {
+        project_id: String,
+        workspace_id: String,
+    },
     #[serde(rename = "local.status")]
     LocalStatus { project_id: String },
     #[serde(rename = "local.link")]
@@ -713,6 +738,13 @@ impl Operation {
             Self::CloudApprove(_) => Some("workspace.deployment_confirmed"),
             Self::CloudRecord(_) => Some("build.cloud_recorded"),
             Self::ConfirmDeployment(_) => Some("workspace.deployment_confirmed"),
+            Self::AgentCall(_) => Some("agent.called"),
+            Self::RoleAttach { .. } => Some("role.attached"),
+            Self::RoleDetach { .. } => Some("role.detached"),
+            Self::LocalAssign(_) => Some("local.assigned"),
+            Self::LocalTell(_) => Some("local.told"),
+            Self::LocalReturn(_) => Some("local.returned"),
+            Self::LocalRemember { .. } => Some("local.remembered"),
             Self::LocalLink { .. } => Some("local.linked"),
             Self::LocalCreate { .. } => Some("local.created"),
             Self::LocalUnlink { .. } => Some("local.unlinked"),

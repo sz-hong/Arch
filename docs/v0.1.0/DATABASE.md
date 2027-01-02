@@ -2,7 +2,7 @@
 
 [文件索引](../README.md) · [執行與模型](../runtime.md) · [本機協議](API.md)
 
-Core 管理自己的 PostgreSQL 16 叢集，保存狀態、預算、事件與記憶。目前為 schema v32。程式碼由 Git 保存，API 金鑰由系統憑證庫保存。
+Core 管理自己的 PostgreSQL 16 叢集，保存狀態、預算、事件與記憶。目前為 schema v33。程式碼由 Git 保存，API 金鑰由系統憑證庫保存。
 
 ## 連線與角色
 
@@ -45,7 +45,7 @@ erDiagram
 | 員工成長 | `performance.sql`、`experiment.sql`、`autonomy.sql`、`learning.sql`、`research.sql`、`training.sql` |
 | 模型治理 | `routing.sql`、`governance.sql` |
 | 記憶 | `memory.sql`、`memory_vector.sql` |
-| 開發與交付 | `workspace.sql`、`local.sql`、`build.sql`、`bundle.sql`、`development.sql`、`delivery.sql`、`acceptance.sql`、`order_checks.sql` |
+| 開發與交付 | `workspace.sql`、`local.sql`、`agents.sql`、`build.sql`、`bundle.sql`、`development.sql`、`delivery.sql`、`acceptance.sql`、`order_checks.sql` |
 | 部署 | `deployment.sql`、`roadmap.sql`、`cloud.sql`、`infra.sql`、`release.sql` |
 
 訂單系統與通用後端使用同一叢集中的獨立資料庫，不與 Arch 的資料混用。

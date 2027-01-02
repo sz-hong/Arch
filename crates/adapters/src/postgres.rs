@@ -7,6 +7,7 @@ use std::{
 };
 mod acceptance;
 mod agent;
+mod agents;
 mod backend;
 mod budget;
 mod bundle;
@@ -84,7 +85,7 @@ async fn connect(cfg: &Config) -> io::Result<Client> {
     Ok(client)
 }
 
-const SCHEMA_VERSION: i32 = 32;
+const SCHEMA_VERSION: i32 = 33;
 
 impl Store {
     pub async fn open(
@@ -306,6 +307,9 @@ impl Store {
         tx.batch_execute(include_str!("local.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("agents.sql"))
+            .await
+            .map_err(io::Error::other)?;
         // Existing project histories must never be replaced by an empty repository.
         if git::Repo::executable().is_some() {
             for row in tx.query("SELECT id FROM project WHERE NOT EXISTS (SELECT FROM ws_repo WHERE project_id=project.id)",&[]).await.map_err(io::Error::other)?{
@@ -414,6 +418,9 @@ impl Store {
         ) {
             return self.preview_service(op).await;
         }
+        if let Operation::AgentCall(call) = op {
+            return self.agent_call(id, call).await;
+        }
         if matches!(
             op,
             Operation::LocalStatus { .. }
@@ -500,6 +507,12 @@ impl Store {
                 Operation::Research(q) => research::list(&tx, q).await?,
                 Operation::Decisions(q) => oversight::feed(&tx, q).await?,
                 Operation::Evidence { seq } => oversight::detail(&tx, seq).await?,
+                Operation::AgentDescribe { access_id } => agents::describe(&tx, &access_id).await?,
+                Operation::Roles {} => agents::roles(&tx).await?,
+                Operation::LocalLog {
+                    project_id,
+                    workspace_id,
+                } => agents::log(&tx, &project_id, &workspace_id).await?,
                 Operation::Workspace { project_id } => {
                     workspace::status(&tx, &self.root, &project_id).await?
                 }
@@ -782,6 +795,19 @@ impl Store {
             Operation::WorkflowSubmit(d) => workflow::submit(&tx, d).await?,
             Operation::WorkflowChange(d) => workflow::change(&tx, d).await?,
             Operation::Compare(d) => research::autonomy::open(&tx, d).await?,
+            Operation::RoleAttach { role, skill_id } => {
+                agents::attach(&tx, &role, &skill_id).await?
+            }
+            Operation::RoleDetach { role, skill_id } => {
+                agents::detach(&tx, &role, &skill_id).await?
+            }
+            Operation::LocalAssign(d) => agents::assign(&tx, d).await?,
+            Operation::LocalTell(d) => agents::tell(&tx, d).await?,
+            Operation::LocalReturn(d) => agents::send_back(&tx, d).await?,
+            Operation::LocalRemember {
+                project_id,
+                note_id,
+            } => agents::remember(&tx, &project_id, note_id).await?,
             Operation::Branch(d) => experiment::create(&tx, d).await?,
             Operation::Trial { target, approval } => {
                 experiment::run(&tx, target, &approval, id, &hash, self.mismatch).await?

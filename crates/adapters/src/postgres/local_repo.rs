@@ -196,7 +196,11 @@ pub(super) async fn interrupt(tx: &Transaction<'_>) -> Result<(), tokio_postgres
     .await
 }
 
-async fn previous(tx: &Transaction<'_>, id: &str, hash: &str) -> Result<Option<Value>, Failure> {
+pub(super) async fn previous(
+    tx: &Transaction<'_>,
+    id: &str,
+    hash: &str,
+) -> Result<Option<Value>, Failure> {
     tx.query_one(
         "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
         &[&id],
@@ -515,8 +519,10 @@ impl Store {
             let workspaces: Vec<Value> = tx
                 .query(
                     "SELECT jsonb_build_object('workspace_id',id,'title',title,'state',state,'error',error,
-                     'branch',branch,'source_branch',source_branch,'base',base_oid,'created_at',created_at)
-                     FROM local_workspace WHERE project_id=$1 AND state<>'closed' ORDER BY created_at DESC",
+                     'branch',branch,'source_branch',source_branch,'base',base_oid,'created_at',created_at,
+                     'job',(SELECT jsonb_build_object('state',j.state,'attempt',j.attempt) FROM local_job j
+                       WHERE j.workspace_id=w.id))
+                     FROM local_workspace w WHERE project_id=$1 AND state<>'closed' ORDER BY created_at DESC",
                     &[&project],
                 )
                 .await?

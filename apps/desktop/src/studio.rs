@@ -358,6 +358,11 @@ fn allowed(method: &str, params: &Value) -> bool {
         | "build.cancel"
         | "build.check"
         | "build.preview"
+        | "local.assign"
+        | "local.tell"
+        | "local.return"
+        | "local.remember"
+        | "local.log"
         | "local.status"
         | "local.link"
         | "local.create"
@@ -551,6 +556,12 @@ fn allowed(method: &str, params: &Value) -> bool {
             .as_str()
             .is_some_and(|s| (1..=65536).contains(&s.len())),
         "skill.catalog" => true,
+        "role.list" => params.as_object().is_some_and(|p| p.is_empty()),
+        "role.attach" | "role.detach" => {
+            params.as_object().is_some_and(|p| p.len() == 2)
+                && uuid(&params["skill_id"])
+                && params["role"].as_str().is_some_and(|s| s.len() <= 32)
+        }
         "skill.disable" | "skill.history" => uuid(&params["skill_id"]),
         "skill.bind" => {
             scope
@@ -1025,7 +1036,22 @@ fn workspace_allowed(method: &str, p: &Value) -> bool {
         "local.link" => count(2) && text(&p["path"], 4096),
         "local.create" => count(3) && text(&p["parent"], 4096) && text(&p["name"], 400),
         "local.open" => count(2) && text(&p["title"], 480),
-        "local.close" => count(2) && uuid(&p["workspace_id"]),
+        "local.close" | "local.log" => count(2) && uuid(&p["workspace_id"]),
+        "local.assign" => {
+            count(7)
+                && uuid(&p["workspace_id"])
+                && uuid(&p["session_id"])
+                && text(&p["goal"], 8192)
+                && text(&p["acceptance"], 8192)
+                && p["needs"]
+                    .as_array()
+                    .is_some_and(|a| a.len() <= 8 && a.iter().all(uuid))
+                && p["reworks"].as_u64().is_some_and(|n| n <= 5)
+        }
+        "local.tell" | "local.return" => {
+            count(3) && uuid(&p["workspace_id"]) && text(&p["text"], 8192)
+        }
+        "local.remember" => count(2) && p["note_id"].is_u64(),
         "workspace.status" => count(1),
         "workspace.read" => count(3) && head && path,
         "workspace.save" => count(4) && path && (head || p["head"] == "") && content,
@@ -1171,6 +1197,11 @@ fn restrict_workspace() {
         "local.close",
         &json!({"project_id":id,"workspace_id":"../.."})
     ));
+    assert!(!allowed(
+        "agent.call",
+        &json!({"access_id":id,"tool":"task_submit","arguments":{}})
+    ));
+    assert!(!allowed("agent.describe", &json!({"access_id":id})));
     edit["shell"] = json!("test");
     assert!(!allowed("workspace.quote", &edit));
     assert!(!allowed("workspace.exec", &edit));

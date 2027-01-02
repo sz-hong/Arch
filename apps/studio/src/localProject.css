@@ -96,3 +96,61 @@
   display: block;
   margin-top: 4px;
 }
+.localJob,
+.localJob form {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+}
+.localProject select,
+.localProject textarea {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  min-width: 0;
+  font: inherit;
+  resize: vertical;
+}
+.localJob fieldset {
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.localJob fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.localJob form > button {
+  justify-self: start;
+}
+.localJob ol {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.localJob li {
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}
+.localJob li[data-kind="question"],
+.localJob li[data-kind="return"] {
+  border-color: var(--violet);
+}
+.localJob li p,
+.localJob dd,
+.localJob details p {
+  margin: 4px 0;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.localJob dt {
+  margin-top: 6px;
+  font-size: 12px;
+}
