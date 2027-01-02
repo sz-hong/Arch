@@ -144,6 +144,9 @@ def studio(r, cli, restart):
         expect(confirm).to_be_disabled()
         fill_goals(panel)
         expect(confirm).to_be_enabled()
+        budget = panel.get_by_role("checkbox", name="設定每月部署預算（USD，手動估算）")
+        box, row = budget.bounding_box(), budget.locator("..").bounding_box()
+        assert box["width"] <= 20 and abs(box["x"] - row["x"]) <= 1, (box, row)
         if folder := os.getenv("ARCH_BACKEND_SHOTS"):
             page.screenshot(path=str(Path(folder) / "deployment.png"))
         page.set_viewport_size(dict(width=390, height=800))

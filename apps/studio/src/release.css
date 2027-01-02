@@ -100,8 +100,7 @@
   cursor: pointer;
   font-family: monospace;
 }
-.relPick input,
-.deploy input[type="checkbox"] {
+.relPick input {
   width: 15px;
   height: 15px;
   accent-color: var(--violet);
