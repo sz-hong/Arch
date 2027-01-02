@@ -29,6 +29,10 @@ def check_environment():
 
 
 def smoke(home):
+    if sys.platform != "linux":
+        # The synthetic model needs a disposable Linux keyring. Elsewhere, check what the installer bundles.
+        trial(home, dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / "data")))
+        return
     missing = [name for name in ("dbus-daemon", "gnome-keyring-daemon", "openssl") if not shutil.which(name)]
     if missing:
         raise SystemExit("自測需要 " + "、".join(missing) + "，請先安裝。開啟 Studio 不受影響。")
@@ -43,7 +47,7 @@ def smoke(home):
         service.close()
 
 
-def trial(home, env, service, synthetic):
+def trial(home, env, service=None, synthetic=None):
 
     def cli(mode, payload=None):
         return subprocess.run([CORE, mode], env=env, input=payload, text=True,
@@ -76,17 +80,25 @@ def trial(home, env, service, synthetic):
             time.sleep(0.1)
         if not connected:
             raise TimeoutError("Core 啟動逾時")
-        model, limits = synthetic.PROFILES[synthetic.MODEL]
-        profile = request("profile.create", kind="chat_completions", endpoint=service.endpoint,
-                          model=model, limits=limits)["profile_id"]
-        synthetic.bind(CORE, profile, env)
-        owner = synthetic.Owner(send, profile)
+        if service:
+            model, limits = synthetic.PROFILES[synthetic.MODEL]
+            profile = request("profile.create", kind="chat_completions", endpoint=service.endpoint,
+                              model=model, limits=limits)["profile_id"]
+            synthetic.bind(CORE, profile, env)
+            owner = synthetic.Owner(send, profile)
         project = request("project.create", name="Arch Trial")["project_id"]
         request("deployment.confirm", project_id=project, head="", previous="",
                 targets=dict(environment="staging", frontend="Cloudflare Pages", mobile="none",
                              backend="Render Web Service", database="Render Postgres", model="none"),
                 roadmap=dict(major=1, priority="訂單管理", acceptance="下單與權限隔離", next_goal="擴充通路"))
         request("session.create", project_id=project)
+        shop = (ROOT / "shop.json").read_text(encoding="utf-8")
+        if not service:
+            head = request("workspace.save", project_id=project, head="", path="shop.json", content=shop)["oid"]
+            if request("workspace.status", project_id=project)["head"] != head:
+                raise RuntimeError("專案版本與儲存結果不符")
+            print("Core、PostgreSQL 與專案 Git 通過。此平台的自測不含模型、金鑰與任務流程。")
+            return
         request("system.resume", reason="合成環境自測")
         request("limits.set", period=request("system.status")["period"], max_active=1, limit_usd_micro=100000)
         goal = dict(project_id=project, goal="建立訂單管理系統", deliverable="orders")
@@ -102,7 +114,7 @@ def trial(home, env, service, synthetic):
                 node["state"] != "verified" for node in team["nodes"]):
             raise RuntimeError("五個團隊節點尚未全部完成")
         head = request("workspace.save", project_id=project, head="", path="shop.json",
-                       content=(ROOT / "shop.json").read_text(encoding="utf-8"))["oid"]
+                       content=shop)["oid"]
         report = request("orders.check", **ref, revision=team["revision"], head=head)
         proof = request("plan.get", **ref)["delivery"]
         if (report["passed"] is not True or len(report["tests"]) != 9 or not proof.get("approval")
