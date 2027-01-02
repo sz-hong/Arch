@@ -117,7 +117,7 @@ async fn grants(
     Ok(checked + std::time::Duration::from_millis(ms as u64))
 }
 
-fn verified(row: &Row) -> Result<Document<'_>, Failure> {
+pub(super) fn verified(row: &Row) -> Result<Document<'_>, Failure> {
     let raw: &str = row.get("markdown");
     let doc = skills::parse(raw).ok_or(Rejected("integrity_error"))?;
     let (names, contracts) = manifest(&doc);

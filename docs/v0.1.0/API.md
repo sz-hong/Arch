@@ -95,6 +95,14 @@ Core 最多同時處理 16 條連線。認證到首次回覆限 3 秒。連線�
 | local.unlink | project_id | 中斷連接，不刪除資料夾。仍有工作區時回傳 local_open |
 | local.open | project_id、title | 回傳 workspace_id。複製在背景進行，狀態由 preparing 變為 open 或 failed |
 | local.close | project_id、workspace_id | 在背景刪除工作區，包含其中的修改 |
+| local.assign | project_id、workspace_id、session_id、goal、acceptance、needs、reworks | 把工作區交給一位員工。needs 為最多 8 個已交付的工作區，reworks 為 0 至 5。每個工作區只能交辦一次 |
+| local.log | project_id、workspace_id | job 與最近 60 筆 notes。不含存取識別碼 |
+| local.tell | project_id、workspace_id、text | 傳訊息給員工，提問中的工作恢復為 assigned。已交付時回傳 local_submitted |
+| local.return | project_id、workspace_id、text | 附理由退回已交付的工作。超過次數回傳 rework_limit |
+| local.remember | project_id、note_id | 把員工建議的發現發布為部門記憶 |
+| role.list | 空物件 | 各職位的 tools 與 skills。skill_id 為 null 表示內建 |
+| role.attach / role.detach | role、skill_id | 為職位加入或移除 Skill，每個職位最多 16 項。同名 Skill 會換成新加入的版本 |
+| agent.describe / agent.call | access_id／加 tool、arguments | 只供 `arch-core --agent-serve` 使用，Studio 會拒絕。專案、對話與職位由 access_id 決定，失效時回傳 agent_denied |
 | session.get | project_id、session_id | 回傳 session_id、project_id、agent_id |
 | session.create / session.list | project_id / project_id 加分頁 | 建立回傳 session_id、project_id、agent_id，預設指定總經理 |
 | profile.create | kind、model、endpoint、limits | 回傳 profile_id。金鑰另行儲存，不放在此命令。範例見下 |

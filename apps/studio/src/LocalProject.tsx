@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core"
 import { useEffect, useState } from "react"
 import { FolderGit2, FolderOpen, FolderPlus, GitBranch, Plus, RefreshCw } from "lucide-react"
+import { AgentJob, AssignJob, jobStates, type JobState, type Worker } from "./AgentJob"
 import { call, type Project } from "./client"
 import { useResume } from "./pages"
 import "./localProject.css"
@@ -25,6 +26,7 @@ type Workspace = {
   base: string | null
   path: string
   missing: boolean
+  job: { state: JobState; attempt: number } | null
 }
 type Status = { available: boolean; repo: Repo | null; workspaces: Workspace[] }
 
@@ -48,6 +50,15 @@ const errors: Record<string, string> = {
   local_busy: "工作區正在處理中。請稍候再試一次。",
   local_limit: "每個專案最多保留 8 個工作區。請先刪除不需要的工作區。",
   local_remove: "無法刪除工作區。請關閉正在使用其中檔案的程式，再試一次。",
+  local_assigned: "這個工作區已經交辦。請重新整理。",
+  local_submitted: "員工已交付成果。需要修改時請填寫退回理由。",
+  local_unsubmitted: "員工尚未交付成果。請重新整理。",
+  rework_limit: "退回次數已用完。",
+  needs_pending: "選擇的成果尚未交付。請重新整理。",
+  assignment_expired: "這位員工的派任已結束。請重新選擇。",
+  memory_denied: "這位員工的派任已結束，無法加入部門記憶。",
+  note_limit: "這項工作的紀錄已達上限。",
+  sensitive_input: "內容疑似包含金鑰或密碼。請移除後再送出。",
   interrupted: "Arch 在處理途中關閉。請刪除這個工作區。",
 }
 const explain = (code: string) => errors[code] ?? "無法完成操作，請重新整理後再試一次。"
@@ -63,8 +74,25 @@ export function LocalProject({ project }: { project: Project }) {
   const [name, setName] = useState(project.name)
   const [title, setTitle] = useState("")
   const [confirm, ask] = useState("")
+  const [opened, open] = useState("")
+  const [workers, setWorkers] = useState<Worker[]>([])
 
-  const load = async () => setStatus(await call<Status>("local.status", { project_id }))
+  async function load() {
+    const [data, org] = await Promise.all([
+      call<Status>("local.status", { project_id }),
+      call<{
+        employees: { agent_id: string; name: string; title: string }[]
+        assignments: { session_id: string; agent_id: string; project_id: string }[]
+      }>("org.snapshot"),
+    ])
+    setStatus(data)
+    setWorkers(
+      org.assignments.flatMap((a) => {
+        const person = org.employees.find((e) => e.agent_id === a.agent_id)
+        return person && a.project_id === project_id ? [{ ...person, session_id: a.session_id }] : []
+      }),
+    )
+  }
   async function work(action: () => Promise<unknown>) {
     if (busy) return
     lock(true)
@@ -246,7 +274,13 @@ export function LocalProject({ project }: { project: Project }) {
             <article key={w.workspace_id} aria-label={w.title}>
               <div className="localBar">
                 <b>{w.title}</b>
-                <small>{w.missing ? "找不到檔案" : states[w.state]}</small>
+                <small>
+                  {w.missing
+                    ? "找不到檔案"
+                    : w.state === "open" && w.job
+                      ? jobStates[w.job.state]
+                      : states[w.state]}
+                </small>
               </div>
               {w.error && <p role="alert">{explain(w.error)}</p>}
               {w.state === "open" && !w.missing && (
@@ -256,6 +290,38 @@ export function LocalProject({ project }: { project: Project }) {
                   <small>{w.path}</small>
                 </p>
               )}
+              {w.state === "open" && w.job && (
+                <AgentJob
+                  scope={{ project_id, workspace_id: w.workspace_id }}
+                  explain={explain}
+                  locked={project.archived}
+                  changed={() => void load().catch(() => {})}
+                />
+              )}
+              {w.state === "open" &&
+                !w.job &&
+                !w.missing &&
+                (opened === w.workspace_id ? (
+                  <AssignJob
+                    scope={{ project_id, workspace_id: w.workspace_id }}
+                    explain={explain}
+                    workers={workers}
+                    results={status.workspaces.filter((x) => x.job?.state === "submitted")}
+                    done={() => {
+                      open("")
+                      refresh()
+                    }}
+                    cancel={() => open("")}
+                  />
+                ) : (
+                  <button
+                    className="primary"
+                    disabled={busy || project.archived}
+                    onClick={() => open(w.workspace_id)}
+                  >
+                    交辦工作
+                  </button>
+                ))}
               {(w.state === "open" || w.state === "failed") &&
                 (confirm === w.workspace_id ? (
                   <div className="localBar">

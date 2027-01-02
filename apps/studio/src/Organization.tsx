@@ -11,9 +11,11 @@ import {
   ShieldCheck,
   UserPlus,
   Users,
+  Wrench,
 } from "lucide-react"
 import { call, type Profile, type Project } from "./client"
 import { useResume } from "./pages"
+import { Roles } from "./Roles"
 import "./organization.css"
 
 type Employee = { agent_id: string; name: string; title: string; department_id: string }
@@ -178,7 +180,7 @@ function Audit({ data }: { data: Snapshot }) {
 export function Organization({ projects, current, profiles, sync, choose }: Props) {
   const [data, setData] = useState<Snapshot>()
   const [selected, select] = useState("")
-  const [view, setView] = useState<"tree" | "audit">("tree")
+  const [view, setView] = useState<"tree" | "audit" | "roles">("tree")
   const [mode, setMode] = useState<Action>()
   const [member, pick] = useState<Employee>()
   const [session, target] = useState("")
@@ -305,6 +307,18 @@ export function Organization({ projects, current, profiles, sync, choose }: Prop
           <ShieldCheck />
           獨立監察<small>唯讀</small>
         </button>
+        <button
+          disabled={busy}
+          aria-pressed={view === "roles"}
+          onClick={() => {
+            setView("roles")
+            report("")
+            setMode(undefined)
+          }}
+        >
+          <Wrench />
+          職位工具與 Skill
+        </button>
         <button disabled={busy} aria-pressed={view === "tree" && !dept} onClick={() => change("")}>
           <Network />
           總經理<small>{data.employees.length}</small>
@@ -326,6 +340,8 @@ export function Organization({ projects, current, profiles, sync, choose }: Prop
         {error && <p role="alert">{error}</p>}
         {view === "audit" ? (
           <Audit data={data} />
+        ) : view === "roles" ? (
+          <Roles />
         ) : mode ? (
           <form onSubmit={apply}>
             <h2>

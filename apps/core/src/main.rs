@@ -169,6 +169,9 @@ async fn run() -> io::Result<()> {
         Some("--mcp-serve") => {
             mcp::serve(std::env::args().nth(2).ok_or(io::ErrorKind::InvalidInput)?).await
         }
+        Some("--agent-serve") => {
+            mcp::agent(std::env::args().nth(2).ok_or(io::ErrorKind::InvalidInput)?).await
+        }
         Some("--serve") => {
             let dir = arch_ipc::directory()?;
             let server = arch_ipc::Server::acquire(&dir)?;

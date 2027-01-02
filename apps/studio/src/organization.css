@@ -231,3 +231,54 @@
     gap: 6px;
   }
 }
+.orgRoles section {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.orgRoles h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--text);
+}
+.orgRoles small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: normal;
+}
+.orgTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.orgTags code {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--tag);
+}
+.orgRoles ul {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+.orgRoles li,
+.orgRoles form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.orgBody .orgRoles form {
+  max-width: none;
+  margin: 0;
+}
+.orgRoles li > :first-child,
+.orgRoles select {
+  flex: 1;
+  min-width: 0;
+}

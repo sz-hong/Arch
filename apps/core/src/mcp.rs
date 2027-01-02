@@ -5,12 +5,12 @@ use arch_runtime::tools::Args;
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Read, Write};
 
-fn line(input: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
+fn line(input: &mut impl BufRead, limit: usize) -> io::Result<Option<Vec<u8>>> {
     let mut data = Vec::new();
-    if input.take(LIMIT as u64 + 1).read_until(b'\n', &mut data)? == 0 {
+    if input.take(limit as u64 + 1).read_until(b'\n', &mut data)? == 0 {
         return Ok(None);
     }
-    if data.len() > LIMIT || !data.ends_with(b"\n") {
+    if data.len() > limit || !data.ends_with(b"\n") {
         return Err(io::ErrorKind::InvalidData.into());
     }
     Ok(Some(data))
@@ -50,7 +50,7 @@ pub fn worker(verify: bool) -> io::Result<()> {
     let invalid = io::ErrorKind::InvalidData;
     for (step, (request, mut reply)) in mcp::exchange(&placeholder).unwrap().into_iter().enumerate()
     {
-        let message = parse_command(&line(&mut input)?.ok_or(invalid)?)?;
+        let message = parse_command(&line(&mut input, LIMIT)?.ok_or(invalid)?)?;
         if step == 3 {
             let args = arguments(&message["params"]).ok_or(invalid)?;
             let (expected, response) = mcp::exchange(&args)
@@ -86,23 +86,34 @@ pub fn worker(verify: bool) -> io::Result<()> {
     Ok(())
 }
 
-async fn ipc(method: &str, params: Value) -> Result<Value, &'static str> {
+/// Returns the result of Core or its error code.
+async fn request(method: &str, params: Value) -> Result<Value, String> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|_| "unavailable")?;
     let id = u128::from_le_bytes(bytes);
     let req = json!({"v":1,"id":format!("mcp-{id:032x}"),"method":method,"params":params});
     let dir = arch_ipc::directory().map_err(|_| "unavailable")?;
-    let reply = arch_ipc::request(&dir, &req)
+    let mut reply = arch_ipc::request(&dir, &req)
         .await
         .map_err(|_| "unavailable")?;
-    if let Some(result) = reply.get("result") {
-        return Ok(result.clone());
+    match reply.get_mut("result") {
+        Some(result) => Ok(result.take()),
+        None => Err(reply["error"]["code"]
+            .as_str()
+            .unwrap_or("unavailable")
+            .to_owned()),
     }
-    Err(match reply["error"]["code"].as_str() {
-        Some("busy") => "busy",
-        Some("paused") => "paused",
-        _ => "mcp_denied",
-    })
+}
+
+async fn ipc(method: &str, params: Value) -> Result<Value, &'static str> {
+    request(method, params)
+        .await
+        .map_err(|code| match code.as_str() {
+            "unavailable" => "unavailable",
+            "busy" => "busy",
+            "paused" => "paused",
+            _ => "mcp_denied",
+        })
 }
 
 async fn scope(binding: &str) -> Result<Value, &'static str> {
@@ -126,6 +137,54 @@ async fn call(info: &Value, args: Args) -> Result<Value, &'static str> {
     ))
 }
 
+/// Who is on the other end of the pipe.
+enum Peer {
+    /// Routing metadata of a registered quote binding.
+    Quote(Value),
+    /// The access ID of one job attempt.
+    Agent(String),
+}
+
+/// Agents read this before their first call.
+const INSTRUCTIONS: &str = "你是 Arch 公司的員工，正在獨立工作區中完成一項任務。\
+    先呼叫 task_get 取得目標、驗收條件與可用的 Skill，再用 skill_read 讀取相關的 Skill。\
+    工作期間以 task_report 回報進度並取得使用者的新指示。需要使用者決定時呼叫 task_ask，然後結束這次工作。\
+    完成並執行測試後呼叫 task_submit。只修改目前的工作區，如實回報沒有完成或沒有驗證的部分。";
+
+fn explain(code: &str) -> String {
+    let text = match code {
+        "agent_denied" => "這項任務已結束、已交付或派任已失效，無法再使用工具。請結束工作。",
+        "paused" => "使用者已暫停公司。請結束工作，等待恢復。",
+        "invalid_request" => "參數不完整、過長或格式不符。請依工具說明修正。",
+        "sensitive_input" => "內容疑似包含金鑰或密碼。請移除後再試。",
+        "skill_denied" => "你的職位沒有這項 Skill。請使用 task_get 列出的名稱。",
+        "note_limit" => "這項任務的紀錄已達上限。請交付目前的成果。",
+        _ => "Arch 暫時無法處理，請稍後再試一次。",
+    };
+    format!("{code}: {text}")
+}
+
+async fn work(access: &str, params: &Value) -> Option<Value> {
+    let known = params
+        .as_object()?
+        .keys()
+        .all(|k| matches!(k.as_str(), "arguments" | "name" | "_meta"));
+    let tool = params["name"].as_str()?;
+    let arguments = match params.get("arguments") {
+        None | Some(Value::Null) => json!({}),
+        Some(value) => value.clone(),
+    };
+    if !known || !arguments.is_object() {
+        return None;
+    }
+    let call = json!({"access_id":access,"tool":tool,"arguments":arguments});
+    let (failed, text) = match request("agent.call", call).await {
+        Ok(result) => (false, result.to_string()),
+        Err(code) => (true, explain(&code)),
+    };
+    Some(json!({"isError":failed,"content":[{"type":"text","text":text}]}))
+}
+
 #[derive(PartialEq)]
 enum State {
     New,
@@ -137,8 +196,7 @@ fn error(id: &Value, code: i32, message: &str) -> Value {
     json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}})
 }
 
-async fn respond(info: &Value, state: &mut State, bytes: &[u8]) -> Option<Value> {
-    let binding = info["mcp_id"].as_str()?;
+async fn respond(peer: &Peer, state: &mut State, bytes: &[u8]) -> Option<Value> {
     let Ok(msg) = parse_command(bytes) else {
         return Some(error(&Value::Null, -32700, "Parse error"));
     };
@@ -175,19 +233,40 @@ async fn respond(info: &Value, state: &mut State, bytes: &[u8]) -> Option<Value>
                 return bad();
             }
             *state = State::Initializing;
-            mcp::initialize()
+            let mut hello = mcp::initialize();
+            if let Peer::Agent(_) = peer {
+                hello["serverInfo"] = json!({"name":"arch","version":env!("CARGO_PKG_VERSION")});
+                hello["instructions"] = json!(INSTRUCTIONS);
+            }
+            hello
         }
         _ if *state != State::Ready => return Some(error(id, -32002, "Not initialized")),
         "tools/list" => {
             if params.get("cursor").is_some() {
                 return bad();
             }
-            match scope(binding).await {
-                Ok(info) => json!({"tools":[info["tool"]]}),
-                Err(_) => json!({"tools":[]}),
-            }
+            let tools = match peer {
+                Peer::Quote(info) => scope(info["mcp_id"].as_str()?)
+                    .await
+                    .map(|info| json!([info["tool"]]))
+                    .ok(),
+                Peer::Agent(id) => request("agent.describe", json!({"access_id":id}))
+                    .await
+                    .map(|mut info| info["tools"].take())
+                    .ok(),
+            };
+            json!({"tools":tools.unwrap_or(json!([]))})
         }
         "tools/call" => {
+            let info = match peer {
+                Peer::Quote(info) => info,
+                Peer::Agent(access) => {
+                    let Some(result) = work(access, params).await else {
+                        return bad();
+                    };
+                    return Some(json!({"jsonrpc":"2.0","id":id,"result":result}));
+                }
+            };
             let Some(args) = arguments(params) else {
                 return bad();
             };
@@ -205,9 +284,26 @@ pub async fn serve(binding: String) -> io::Result<()> {
     // Keep only routing metadata. Core checks live authorization on every
     // invocation, including denied attempts from an already open pipe.
     let info = scope(&binding).await.map_err(io::Error::other)?;
+    listen(Peer::Quote(info), LIMIT).await
+}
+
+/// Serves the tools of one job attempt. Core decides the scope and the role on every call.
+pub async fn agent(access: String) -> io::Result<()> {
+    request("agent.describe", json!({"access_id":access}))
+        .await
+        .map_err(io::Error::other)?;
+    // Three text fields, with room for escaped characters.
+    listen(
+        Peer::Agent(access),
+        arch_runtime::agents::MAX_TEXT * 3 * 2 + LIMIT,
+    )
+    .await
+}
+
+async fn listen(peer: Peer, limit: usize) -> io::Result<()> {
     let mut state = State::New;
-    while let Some(data) = line(&mut io::stdin().lock())? {
-        if let Some(reply) = respond(&info, &mut state, &data).await {
+    while let Some(data) = line(&mut io::stdin().lock(), limit)? {
+        if let Some(reply) = respond(&peer, &mut state, &data).await {
             let mut output = io::stdout().lock();
             writeln!(output, "{reply}")?;
             output.flush()?;
@@ -222,7 +318,7 @@ mod tests {
 
     #[tokio::test]
     async fn only_a_complete_handshake_enables_requests() {
-        let info = json!({"mcp_id":"test"});
+        let info = Peer::Quote(json!({"mcp_id":"test"}));
         let mut state = State::New;
         let initialized = br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;
         assert!(respond(&info, &mut state, initialized).await.is_none());
@@ -258,10 +354,10 @@ mod tests {
 
     #[test]
     fn reject_truncated_or_oversized_lines() {
-        assert!(line(&mut &b"{}"[..]).is_err());
+        assert!(line(&mut &b"{}"[..], LIMIT).is_err());
         let mut data = vec![b' '; LIMIT];
         data.push(b'\n');
-        assert!(line(&mut data.as_slice()).is_err());
-        assert!(line(&mut &data[1..]).unwrap().is_some());
+        assert!(line(&mut data.as_slice(), LIMIT).is_err());
+        assert!(line(&mut &data[1..], LIMIT).unwrap().is_some());
     }
 }
