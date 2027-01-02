@@ -8,13 +8,15 @@ from check_gateway import connect_studio
 from check_oversight import setup, feed
 from check_storage import check
 from check_studio import expect, run
+from synthetic import METERED, MODEL
 
 
 def scenario(request, cli, restart):
     scope, team = setup(request)
     data = dict(max_output_tokens=64, prompt="PRIVATE_INPUT")
-    request("cost", "run.start", "budget_exceeded", **scope, profile_id="mock-metered", **data)
-    request("job", "run.start", project_id=scope["project_id"], session_id=team["session_id"], profile_id="mock", **data)
+    request("small", "limits.set", period=request("s", "system.status")["period"], limit_usd_micro=100, max_active=0)
+    request("cost", "run.start", "budget_exceeded", **scope, profile_id=METERED, **data)
+    request("job", "run.start", project_id=scope["project_id"], session_id=team["session_id"], profile_id=MODEL, **data)
     request("grant", "tool.grant", **scope, capability="workspace.read", version="1.0.0",
             ttl_seconds=300, snapshot="PRIVATE_TOOL")
     request("bad", "tool.invoke", "tool_denied", **scope, capability="workspace.read",

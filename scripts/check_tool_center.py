@@ -1,4 +1,4 @@
-"""Stage 14 desktop UI via the isolated Core + mock HTTPS bridge in check_gateway."""
+"""Stage 14 desktop UI via the isolated Core + local HTTPS bridge in check_gateway."""
 import platform
 
 from playwright.sync_api import expect
@@ -7,7 +7,7 @@ from playwright.sync_api import expect
 def exercise(page, calls):
     page.locator(".newChat").click()
     expect(page.locator(".children .chosen")).to_have_text("新對話")
-    page.locator(".model select").select_option(index=2)
+    page.locator(".model select").select_option(index=1)
     panel = page.locator(".tc")
 
     def click(label):

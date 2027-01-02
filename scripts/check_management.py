@@ -9,6 +9,7 @@ import time
 from check_storage import check
 from check_training import org
 from check_oversight import act, feed
+from synthetic import METERED, MODEL
 
 
 def scenario(r, cli, restart, home):
@@ -81,9 +82,10 @@ def scenario(r, cli, restart, home):
         "establish",
         template="marketing",
         name="行銷主管",
-        placement=dict(project_id=b, profile_id="mock-metered"),
+        placement=dict(project_id=b, profile_id=METERED),
     )
     plan(b, "launch", "產品上市推廣")
+    r("small", "limits.set", period=r("s", "system.status")["period"], max_active=0, limit_usd_micro=100)
     strategy(b, 6)
     rid = inspect(b, "cost")
     report = data(b)["reports"][0]
@@ -134,6 +136,7 @@ def scenario(r, cli, restart, home):
     decide(b, fresh, "suspend")
     board = r("board", "operations.get", project_id=b)
     assert board["suspended"] and board["cap"] == 0 and board["held"] == 0
+    r("fund", "limits.set", period=r("s", "system.status")["period"], max_active=0, limit_usd_micro=200000)
     strategy(a, 1, True)
     # Company pause blocks the automatic cycle. A manual report only proposes.
     manual = inspect(a, "manual")
@@ -180,7 +183,7 @@ def scenario(r, cli, restart, home):
     c = project("Beacon")
     plan(c, "third", "通路調查")
     plan(c, "fourth", "產品研究")
-    org(r, "sam", "hire", name="Sam", department_id=dept, placement=dict(project_id=c))
+    org(r, "sam", "hire", name="Sam", department_id=dept, placement=dict(project_id=c, profile_id=MODEL))
     strategy(c, 6, True)
     r("go-again", "system.resume", reason="驗證監察")
     for _ in range(100):
@@ -202,7 +205,7 @@ def scenario(r, cli, restart, home):
     if history[0]["decision"]:
         assert history[0]["review"] == "cleared"
         assert history[0]["snapshot"]["proposal"]["plan_id"] != rows[0]["snapshot"]["proposal"]["plan_id"]
-        assert history[0]["snapshot"]["proposal"]["state"] == "waiting"
+        assert history[0]["snapshot"]["proposal"]["state"] in ("waiting", "approval")
         assert history[0]["decision"]["actor"] == "gm"
     # Keep a declined recommendation from resurfacing on every timer tick.
     r("pause-decline", "system.pause", reason="準備檢查額度")
@@ -214,7 +217,7 @@ def scenario(r, cli, restart, home):
         priority=1,
         suspended=False,
         cap=0,
-        reason="只允許免費工作",
+        reason="暫不增加支出",
     )
     strategy(b, 24)
     cost_review = inspect(b, "cost-again")

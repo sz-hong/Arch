@@ -7,15 +7,16 @@ import time
 
 from check_storage import check
 from check_oversight import act, wait
+from synthetic import METERED, MODEL
 
 
-def team(r, pid, template, name, model="mock"):
+def team(r, pid, template, name, model=MODEL):
     return r("hire-"+template, "org.change", revision=r("org", "org.snapshot")["revision"],
              plan=dict(action="establish", template=template, name=name,
                        placement=dict(project_id=pid, profile_id=model)))
 
 
-def setup(r, model="mock-metered", staffed=True):
+def setup(r, model=METERED, staffed=True):
     pid = r("p", "project.create", name="Orbit Pricing")["project_id"]
     r("s", "session.create", project_id=pid)
     staff = team(r, pid, "market", "Mira", model)
@@ -28,7 +29,7 @@ def setup(r, model="mock-metered", staffed=True):
     return dict(project_id=pid, session_id=staff["session_id"]), staff["agent_id"]
 
 
-def job(r, scope, key, text, model="mock-metered", fail=False):
+def job(r, scope, key, text, model=METERED, fail=False):
     params = dict(**scope, profile_id=model, max_output_tokens=1 if fail else 32,
                   prompt=text, context=dict(history_turns=0))
     estimate = r("estimate", "run.estimate", **params)

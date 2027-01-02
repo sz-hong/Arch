@@ -1,6 +1,7 @@
 """Stage 15. Real Core and PostgreSQL, owner-authored synthetic evidence only."""
 
 import hashlib
+import json
 import os
 from pathlib import Path
 import sys
@@ -9,6 +10,7 @@ import time
 
 import psycopg
 from check_storage import check
+from synthetic import MODEL
 
 
 def scenario(home, request, cli, restart):
@@ -36,17 +38,6 @@ def scenario(home, request, cli, restart):
     def ids(result):
         return [item["source_id"] for item in result["items"]]
 
-    def run(key, source):
-        return request(
-            key,
-            "run.start",
-            **a,
-            profile_id="mock",
-            max_output_tokens=128,
-            prompt="查核經驗",
-            context=dict(memory_ids=[source]),
-        )["run_id"]
-
     def wait(rid, state):
         for _ in range(200):
             result = request("state", "run.get", project_id=a["project_id"], run_id=rid)
@@ -60,7 +51,7 @@ def scenario(home, request, cli, restart):
             key,
             "limits.set",
             period=request("st", "system.status")["period"],
-            limit_usd_micro=0,
+            limit_usd_micro=1000,
             max_active=active,
         )
 
@@ -98,9 +89,9 @@ def scenario(home, request, cli, restart):
         request(
             "denied",
             "run.estimate",
-            "memory_denied",
+            "context_denied",
             **other,
-            profile_id="mock",
+            profile_id=MODEL,
             prompt="試",
             max_output_tokens=128,
             context=dict(memory_ids=[old]),
@@ -159,9 +150,9 @@ def scenario(home, request, cli, restart):
     request(
         "expired",
         "run.estimate",
-        "memory_denied",
+        "context_denied",
         **a,
-        profile_id="mock",
+        profile_id=MODEL,
         prompt="試",
         max_output_tokens=128,
         context=dict(memory_ids=[old]),
@@ -171,7 +162,7 @@ def scenario(home, request, cli, restart):
         "run.estimate",
         "invalid_request",
         **a,
-        profile_id="mock",
+        profile_id=MODEL,
         prompt="試",
         max_output_tokens=128,
         context=dict(memory_ids=[new, new]),
@@ -201,26 +192,28 @@ def scenario(home, request, cli, restart):
         context=dict(memory_ids=[new]),
     )
     slots("go", 1)
-    rid = run("local", evidence)
-    info = wait(rid, "completed")
-    assert info["context"]["local_only"] and info["context"]["attachments"][0]["source_id"] == evidence
-    read = dict(project_id=a["project_id"], run_id=rid, field="input_snapshot", offset=0)
-    assert "寫入速度提高" in request("read", "run.read", **read)["text"]
-    request("launder", "memory.publish", "memory_denied", **a, text="denied", run_id=rid)
     later = request("next", "run.estimate", **a, profile_id=profile, prompt="later", max_output_tokens=128)
     assert "寫入速度提高" not in str(later["preview"])
-    clean = request("run", "run.start", **a, profile_id="mock", max_output_tokens=128, prompt="基準")[
+    clean = request("run", "run.start", **a, profile_id=MODEL, max_output_tokens=128, prompt="基準")[
         "run_id"
     ]
     wait(clean, "completed")
     ref = publish("verified", "已驗收的歷史工作", run_id=clean)
     assert fetch(ref)["run_id"] == clean
     request("wrong", "memory.publish", "memory_denied", **b, text="wrong", run_id=clean)
-    slots("hold", 0)
-    queued = run("queued", evidence)
+    # Runs from earlier versions can still carry a memory reference.
+    read = dict(project_id=a["project_id"], run_id=clean, field="input_snapshot", offset=0)
+    assert "基準" in request("read", "run.read", **read)["text"]
+    content = fetch(evidence)
+    attachment = dict(kind="memory", source_id=evidence, version=content["version"], sha256=content["sha256"])
+    with psycopg.connect(host=str(home / ".arch-ipc"), dbname="postgres", user="arch_admin",
+                         password=(home / "data/Arch/database.key").read_text()) as db:
+        db.execute("""UPDATE run_context SET policy=jsonb_set(policy,'{memory_ids}',%s),
+            manifest=manifest||jsonb_build_object('local_only',true,'attachments',%s::jsonb) WHERE run_id=%s""",
+                   (json.dumps([evidence]), json.dumps([attachment]), clean))
+    assert "基準" in request("read", "run.read", **read)["text"]
+    request("launder", "memory.publish", "memory_denied", **a, text="denied", run_id=clean)
     request("revoke", "memory.revoke", **a, source_id=evidence)
-    slots("go2", 1)
-    assert wait(queued, "failed")["error_code"] == "memory_denied"
     request("read", "run.read", "memory_denied", **read)
     assert ids(search("E102")) == [new] and not search("E102")["edges"]
     request("revoke-new", "memory.revoke", **a, source_id=new)

@@ -115,7 +115,7 @@ def remote(request, cli, restart, endpoint, bind, received, connect):
         "wrong", "routing.get", "not_found", project_id=scope["session_id"], session_id=scope["session_id"]
     )
     change("dupes", "quality", [alt, alt], 0, "invalid_request")
-    change("local", "locked", ["mock"], 0, "invalid_request")
+    change("local", "locked", ["missing"], 0, "invalid_request")
     v = change("lock", "locked", [alt], 0)["revision"]
     old = quote()
     assert old["profile_id"] == alt and old["reserved"] == 8256
@@ -133,7 +133,7 @@ def remote(request, cli, restart, endpoint, bind, received, connect):
     request("suspended", "plan.quote", "agent_suspended", **ref, node="market")
     act(request, "restore", agent_id=gm)
     board = request("board", "operations.get", project_id=p)
-    assert board["forecast"] == 16448
+    assert board["forecast"] == 16448 + 3  # Three later steps use the synthetic model.
 
     def cap(key, revision, amount):
         return request(
@@ -283,7 +283,7 @@ def studio(cli, connect):
         click("模型路由")
         editor = panel.locator(".routeEditor")
         expect(editor.get_by_label("選擇策略")).to_have_value("economy")
-        expect(editor.locator(":scope > article")).to_have_count(3)
+        expect(editor.locator(":scope > article")).to_have_count(3 + 2)  # Includes the synthetic models.
         shot("policy", ".routeEditor")
         editor.get_by_label("變更理由").fill("核對成本上限與候選模型")
         click("儲存路由")

@@ -1,4 +1,5 @@
 """Isolated Linux A08 test. Real TLS, OS vault and IPC, synthetic local model only."""
+from concurrent.futures import ThreadPoolExecutor
 import http.server
 import json
 import os
@@ -123,6 +124,8 @@ def bind(profile):
 
 
 def connect_studio(page, cli):
+    streams = ThreadPoolExecutor()
+
     def bridge(command, args):
         if command == "core_hello":
             return json.loads(cli("--connect", check=True).stdout)
@@ -131,7 +134,14 @@ def connect_studio(page, cli):
         watch = command == "studio_watch"
         method = "events.subscribe" if watch else args["method"]
         data = dict(id=args["id"], v=1, method=method, params=args["params"])
-        reply = cli("--watch" if watch else "--request", input=json.dumps(data), check=True)
+        if watch:
+            # A stream lasts as long as its run. The page must stay usable meanwhile.
+            reply = streams.submit(cli, "--watch", input=json.dumps(data), check=True)
+            while not reply.done():
+                page.wait_for_timeout(30)
+            reply = reply.result()
+        else:
+            reply = cli("--request", input=json.dumps(data), check=True)
         assert KEY not in reply.stdout
         return [json.loads(line) for line in reply.stdout.splitlines()] if watch else json.loads(reply.stdout)
 
@@ -223,7 +233,7 @@ def studio(request, cli, restart):
         page.get_by_text("確認停用", exact=True).click()
         expect(page.locator(".models section")).to_contain_text("此設定已停用")
         page.keyboard.press("Escape")
-        expect(page.locator(".model select")).to_have_value("mock")
+        expect(page.locator(".model select")).to_have_value("")
         subprocess.run([CORE, "--forget-key", profile], check=True)
 
     run(exercise_ui)
@@ -241,7 +251,7 @@ def scenario(request, cli, restart):
     request("key", "profile.create", "invalid_request", endpoint=endpoint, secret_ref="other", **settings)
     profile = request("p", "profile.create", endpoint=endpoint, **settings)["profile_id"]
     listed = request("ls", "profile.list")
-    assert len(listed["items"]) == 3 and "secret_ref" not in str(listed)
+    assert len(listed["items"]) == 1 and "secret_ref" not in str(listed)
     assert not request("check", "profile.check", profile_id=profile)["available"]
     base = dict(project_id=project, session_id=sid, profile_id=profile, max_output_tokens=32)
     request("on", "system.resume", reason="test")
@@ -430,9 +440,9 @@ def exercise():
             elif "--agent" in sys.argv:
                 from functools import partial
                 check(home, partial(check_agent.scenario, home, endpoint, bind,
-                                    connect_studio if "--studio" in sys.argv else None))
+                                    connect_studio if "--studio" in sys.argv else None), model=False)
             else:
-                check(home, studio if "--studio" in sys.argv else scenario)
+                check(home, studio if "--studio" in sys.argv else scenario, model=False)
         finally:
             server.shutdown()
 

@@ -61,9 +61,9 @@ def exercise(base, bind=None):
             assert r("key", "profile.check", profile_id=profile)["available"]
         return p, s["session_id"], mem["source_id"], head, order, profile
 
-    p, sid, source, head, order, profile = check(src, seed)
+    p, sid, source, head, order, profile = check(src, seed, model=False)
     run("preview", reject="pause the company")
-    check(src, lambda r, *_: r("halt", "system.pause", reason="backup"))
+    check(src, lambda r, *_: r("halt", "system.pause", reason="backup"), model=False)
     root = src / "data/Arch"
     marker = root / "managed-v1"
     marker.rename(base / "missing")
@@ -120,9 +120,9 @@ def exercise(base, bind=None):
         assert (restored["id"], restored["total"]) == (order["id"], order["total"])
         r("stop-after", "orders.stop", project_id=p, session_id=service["session_id"])
 
-    check(dst, read)
+    check(dst, read, model=False)
     if bind:
-        assert check(src, lambda r, *_: r("key", "profile.check", profile_id=profile))["available"]
+        assert check(src, lambda r, *_: r("key", "profile.check", profile_id=profile), model=False)["available"]
         print("Restored keyring scope isolated across restart, rebind and deletion OK")
     print("Encrypted company export, integrity, no overwrite, paused restore, receipts, memory, Git and orders OK")
 

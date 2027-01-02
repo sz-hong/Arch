@@ -10,22 +10,35 @@ import time
 
 import psycopg
 
+import synthetic
+
 BUILD = os.environ.get("ARCH_TEST_BUILD", "debug")
 if BUILD not in ("debug", "release"):
     raise SystemExit("ARCH_TEST_BUILD must be debug or release")
 CORE = Path(__file__).resolve().parents[1] / "target" / BUILD / "arch-core"
 
 
-def check(home, scenario=None, *, started=None):
+def check(home, scenario=None, *, started=None, model=True):
+    """Run a scenario against a disposable Core. `model` adds the local synthetic models."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
     env.update(HOME=str(home), XDG_DATA_HOME=str(home / "data"))
     root = home / "data/Arch"
     data = root / "postgres"
     binary = Path(env.get("ARCH_PG_BIN", ""))
 
-    def cli(option, *args, **kwargs):
+    service = synthetic.Service(home, env) if scenario and model else None
+
+    def run(option, *args, **kwargs):
         return subprocess.run([CORE, option, *args], env=env, capture_output=True,
                               text=True, timeout=25, **kwargs)
+
+    owner = synthetic.Owner(
+        lambda raw: json.loads(run("--request", input=raw, check=True).stdout)) if service else None
+
+    def cli(option, *args, **kwargs):
+        if owner and option == "--request" and (reply := owner.handle(kwargs["input"])):
+            return subprocess.CompletedProcess([CORE, option], 0, json.dumps(reply, ensure_ascii=False), "")
+        return run(option, *args, **kwargs)
 
     def start():
         child = subprocess.Popen([CORE, "--serve"], env=env)
@@ -51,6 +64,8 @@ def check(home, scenario=None, *, started=None):
     child = None
     try:
         child = start()
+        if service:
+            service.seed(CORE)
         if started:
             started(child.pid, int((data / "postmaster.pid").read_text().splitlines()[0]))
         if scenario:
@@ -106,7 +121,7 @@ def check(home, scenario=None, *, started=None):
             assert db.execute("SHOW listen_addresses").fetchone()[0] == ""
             assert db.execute("SELECT count(*) FROM event").fetchone()[0] == 4
             assert db.execute("SELECT count(*) FROM agent WHERE role='gm'").fetchone()[0] == 1
-            assert db.execute("SELECT id,kind FROM profile ORDER BY id").fetchall() == [("mock","mock"), ("mock-metered","mock")]
+            assert db.execute("SELECT id,kind FROM profile ORDER BY id").fetchall() == []
             assert db.execute("SELECT limit_usd_micro,held FROM budget").fetchall() == [(0, 0)]
             db.execute("REVOKE EXECUTE ON FUNCTION append_event(text,jsonb) FROM arch_app")
             request("rollback", "project.create", "storage_error", name="回滾")
@@ -115,9 +130,13 @@ def check(home, scenario=None, *, started=None):
             assert db.execute("SELECT count(*) FROM receipt").fetchone()[0] == 4
             uuid = db.execute("SELECT company_uuid FROM company").fetchone()[0]
             db.execute("UPDATE budget SET limit_usd_micro=100,held=7")
+            db.execute("""INSERT INTO profile(id,kind,model,endpoint,secret_ref,limits_json)
+                VALUES('fixture','chat_completions','sample','https://example.invalid/v1/chat/completions','fixture',
+                '{"context_tokens":8192,"max_output_tokens":32,"input_micro_per_million":1,
+                  "output_micro_per_million":1,"price_version":"test"}')""")
             db.execute("""INSERT INTO run(id,request_id,request_hash,project_id,session_id,
                 profile_id,period,state,max_output_tokens,prompt,created_at)
-                SELECT 'r','rid','hash',%s,%s,'mock',period,'interrupted',10,'測試',now() FROM budget""",
+                SELECT 'r','rid','hash',%s,%s,'fixture',period,'interrupted',10,'測試',now() FROM budget""",
                        (first, sid))
             db.execute("INSERT INTO usage(run_id,reserved,status) VALUES ('r',7,'pending')")
             pg = dict(env, PGUSER=args["user"], PGHOST=args["host"], PGPORT="5432", PGPASSWORD=password)
@@ -160,7 +179,7 @@ def check(home, scenario=None, *, started=None):
         child = start()
         assert request("mismatch", "system.status")["ledger_mismatch"]
         request("blocked", "run.start", "reconciliation_required", project_id=first, session_id=sid,
-                profile_id="mock-metered", max_output_tokens=1, prompt="test")
+                profile_id="fixture", max_output_tokens=1, prompt="test")
         with psycopg.connect(**args) as db:
             db.execute("INSERT INTO schema_migration VALUES (99)")
         cli("--stop", check=True)
@@ -175,6 +194,8 @@ def check(home, scenario=None, *, started=None):
             child.wait(timeout=25)
         if (data / "postmaster.pid").exists():
             subprocess.run([binary / "pg_ctl", "-D", data, "-m", "fast", "-w", "stop"], env=env, check=True)
+        if service:
+            service.close()
 
 
 if __name__ == "__main__":

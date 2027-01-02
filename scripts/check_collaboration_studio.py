@@ -28,6 +28,12 @@ def scenario(request, cli, restart):
         def member(name):
             panel.locator(".coPeople button").filter(has_text=name).click()
 
+        def send(name, label="預覽派送"):
+            turn = panel.locator(".coTurn").filter(has_text=name)
+            turn.get_by_role("button", name=label, exact=True).click()
+            expect(turn.locator(".coCheck")).to_contain_text("預留 $0.000001")
+            turn.get_by_role("button", name="核准並派送", exact=True).click()
+
         def launch():
             page.locator(".bottom").get_by_text("協作與會議", exact=True).click()
 
@@ -45,7 +51,8 @@ def scenario(request, cli, restart):
                 assert page.locator(selector).evaluate("el=>el.scrollWidth<=el.clientWidth"), selector
         page.set_viewport_size(dict(width=1440, height=950))
         click("建立會議")
-        click("派送免費模擬")
+        for name in ("Alex", "Mira", "Evan"):
+            send(name)
         expect(panel.locator(".coMetrics")).to_contain_text("3 / 3",timeout=15000)
         click("記錄決議")
         panel.get_by_label("處理方式").select_option("revise")
@@ -68,7 +75,7 @@ def scenario(request, cli, restart):
         member("Mira")
         panel.get_by_label("協作主題").fill("請核對退款測試涵蓋率")
         click("建立協作")
-        click("派送免費模擬")
+        send("Alex")
         click("核對轉交")
         expect(panel.locator(".coCheck")).to_contain_text("同事訊息")
         click("核准並派送")

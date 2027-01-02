@@ -27,7 +27,7 @@ def remote(r, cli, restart, endpoint, bind, calls, bridge):
     r("foreign","learning.get","learning_denied",session_id=scope["session_id"],project_id=other)
     r("forged","learning.get","invalid_request",**scope,score=5)
 
-    # Skill receipts are independent of provider calls and mock runs.
+    # Skill receipts are independent of provider calls.
     grant = r("grant","tool.grant",**scope,capability="cost.quote",version="1.0.0",ttl_seconds=600)["grant_id"]
     sid = r("install","skill.install",markdown=EXAMPLE.read_text())["skill_id"]
     binding = r("bind","skill.bind",**scope,skill_id=sid,grant_ids=[grant],ttl_seconds=600)["binding_id"]

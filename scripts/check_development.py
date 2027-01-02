@@ -91,9 +91,19 @@ def scenario(r, cli, restart):
     accept("development_active")
     r("abandon", "build.cancel", **scope, batch_id=batch)
     slots("hold", 0)
-    batch = launch("develop", propose(current))
+    batch = launch("lost", propose(current))
     restart(clean=True)
     slots("resume", 1)
+    # Queued paid work needs a new review after a restart.
+    status, lost = wait_batch(r, p, "failed")
+    assert status["head"] == current and {j["reason"] for j in lost["jobs"]} == {"interrupted"}
+    r("drop-lost", "build.cancel", **scope, batch_id=batch)
+    batch = launch("develop", propose(current))
+    status, failed = wait_batch(r, p, "failed")
+    assert status["head"] == current and [j["report"]["passed"] for j in failed["jobs"]] == [False, True]
+    fix = propose(current)
+    assert fix["retry"] == batch and [j["recipe"] for j in fix["jobs"]] == ["login"]
+    assert launch("repair", fix) == batch
     status, done = wait_batch(r, p, "integrated")
     assert done["id"] == batch and done["final_oid"] == status["head"]
     jobs = done["jobs"]
@@ -117,10 +127,10 @@ def scenario(r, cli, restart):
             "demo", "build.preview", **scope, head=status["head"], report_id=report["report_id"], input=data
         )["value"]
     audit = r("feed", "oversight.list", scope="build", **scope)["items"]
-    assert {"build.tested", "build.repair", "build.integrated"} <= {e["kind"] for e in audit}
+    assert {"build.tested", "build.failed", "build.integrated"} <= {e["kind"] for e in audit}
     assert "guest@example" not in str(audit)
     assert len(accept()["checks"]) == 2
-    assert r("budget", "system.status")["budget"]["spent"] == 0
+    assert r("budget", "system.status")["budget"]["held"] == 0
     print(
         "Stage 35 batch approval, cancellation, stale head, isolation, QA repair, restart and acceptance OK"
     )
@@ -164,6 +174,11 @@ def studio(r, cli, restart):
         expect(panel.locator(".devTask").first).to_contain_text("return True")
         shot("dispatch")
         narrow()
+        click("核准派送與自動整合")
+        expect(panel.locator(".devDecision")).to_contain_text("測試未通過", timeout=45000)
+        click("預覽修復分工")
+        expect(panel.locator(".devTask")).to_have_count(1)
+        expect(panel.locator(".devDecision")).to_contain_text("付費修復須重新核准")
         click("核准派送與自動整合")
         expect(panel.locator(".devDecision")).to_contain_text("已整合", timeout=45000)
         expect(panel.locator(".devTask")).to_have_count(3)
@@ -266,7 +281,7 @@ def remote(r, cli, restart, endpoint, bind, received):
     z = limit("low", 0, total)
     r("low-denied", "build.launch", "project_budget", **params)
     board = r("budget", "operations.get", **scope)
-    assert board["held"] == 0 and board["spent"] == 21 and len(received) == 1
+    assert board["held"] == 0 and board["spent"] == 21 + 4 and len(received) == 1
     limit("raise", z, 100000)
     batch = r("launch", "build.launch", **params)
     status, failed = wait_batch(r, p, "failed")
@@ -291,6 +306,6 @@ def remote(r, cli, restart, endpoint, bind, received):
         and done["jobs"][-1]["proposal"] == failed["jobs"][-1]["proposal"]
     )
     assert all(x["passed"] and x["oid"] == status["head"] for x in status["products"]["reports"])
-    assert r("board", "operations.get", **scope)["spent"] == 84
+    assert r("board", "operations.get", **scope)["spent"] == 84 + 4
     assert r("dept", "governance.get", **scope, session_id=plan["nodes"][3]["session_id"])["spent"] == 84
     print("Stage 35 TLS engineering, atomic budget, quarantine and scoped paid repair OK")

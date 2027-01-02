@@ -1,4 +1,4 @@
-"""Linux integration tests for the native mock workflow. No external services."""
+"""Linux integration tests for run dispatch and streaming. The model is a local synthetic endpoint."""
 from datetime import datetime, timezone
 import json
 import os
@@ -8,6 +8,7 @@ import tempfile
 import time
 
 from check_storage import check
+from synthetic import MODEL, PREFIX
 
 
 def scenario(request, cli, restart):
@@ -16,7 +17,7 @@ def scenario(request, cli, restart):
     sid = request("s", "session.create", project_id=p)["session_id"]
     second = request("s2", "session.create", project_id=p)["session_id"]
     prompt = "🍵繁體中文" * 50
-    args = dict(project_id=p, session_id=sid, profile_id="mock", prompt=prompt, max_output_tokens=4096)
+    args = dict(project_id=p, session_id=sid, profile_id=MODEL, prompt=prompt, max_output_tokens=4096)
 
     def start(key, **changes):
         return request(key, "run.start", **{**args, **changes})["run_id"]
@@ -46,18 +47,20 @@ def scenario(request, cli, restart):
             time.sleep(0.01)
         raise AssertionError(state)
 
-    initial = request("status", "mock.status")
-    assert initial["paused"] and initial["max_active"] == 0
+    initial = request("status", "system.status")
+    assert initial["paused"] and initial["limits"]["max_active"] == 0
     request("paused", "run.start", "paused", **args)
     request("on", "system.resume", reason="測試")
+    period = datetime.now(timezone.utc).strftime("%Y-%m")
+    request("no-budget", "run.start", "budget_exceeded", **args)
+    request("fund", "limits.set", period=period, limit_usd_micro=1000, max_active=0)
     assert not json.loads(cli("--connect").stdout)["paused"]
     q = start("queued")
     assert get(q)["state"] == "queued"
     assert cancel("cancel-q", q) == "cancelled"
     assert get(q)["usage"]["status"] == "released"
     assert [e["event"] for e in watch(q)] == ["run.queued", "run.cancelled"]
-    period = datetime.now(timezone.utc).strftime("%Y-%m")
-    request("limit", "limits.set", period=period, limit_usd_micro=0, max_active=1)
+    request("limit", "limits.set", period=period, limit_usd_micro=1000, max_active=1)
     rid = start("job")
     assert start("job") == start("job") == rid
     request("job", "run.start", "id_conflict", **{**args, "prompt": "其他"})
@@ -73,22 +76,23 @@ def scenario(request, cli, restart):
     assert not watch(rid, events[-1]["seq"])
     state = get(rid)
     assert state["prompt"] == prompt and state["max_output_tokens"] == 4096
-    assert state["profile_id"] == "mock"
+    assert state["profile_id"] == MODEL
     sessions = request("titles", "session.list", project_id=p)["items"]
     assert next(s for s in sessions if s["session_id"] == sid)["title"] == prompt[:40]
     assert request("titles", "session.list", project_id=other)["items"] == []
-    assert state["usage"]["actual"] == 0 and state["usage"]["status"] == "settled"
+    assert state["usage"]["actual"] == 1 and state["usage"]["status"] == "settled"
     output = read(rid)
-    assert output == "Mock · " + prompt
+    assert output == PREFIX + prompt
     data = output.encode()
     offset = 0
-    for frame in events[2:-1]:
+    assert events[-2]["event"] == "run.provider" and events[-2]["data"]["reported_model"] == "synthetic"
+    for frame in events[2:-2]:
         assert frame["event"] == "run.delta" and frame["data"]["offset"] == offset
         end = frame["data"]["end_offset"]
         assert data[offset:end].decode()
         offset = end
     assert offset == len(data) == state["output_bytes"]
-    request("bad", "run.read", "invalid_request", project_id=p, run_id=rid, field="output", offset=9)
+    request("bad", "run.read", "invalid_request", project_id=p, run_id=rid, field="output", offset=8)
     assert cancel("late", rid) == "completed"
     assert start("job") == rid
     partial = start("first", prompt="首字取消" * 500)
@@ -99,18 +103,21 @@ def scenario(request, cli, restart):
     assert saved == read(partial) and get(partial)["usage"]["status"] == "pending"
     assert prompt in read(partial, "input_snapshot")
     near = start("near", prompt="結束前")
-    wait_output(near, len("Mock · 結束前".encode()))
+    wait_output(near, len((PREFIX + "結束前").encode()))
     assert cancel("c2", near) == "cancelling"
     assert watch(near)[-1]["event"] == "run.cancelled"
     limited = start("short", max_output_tokens=8)
     assert watch(limited)[-1]["event"] == "run.failed"
-    assert get(limited)["error_code"] == "output_limit" and read(limited) == "Mock · 🍵"
+    assert get(limited)["error_code"] == "output_limit" and read(limited) == PREFIX + "🍵繁體"
     assert "首字取消" not in read(limited, "input_snapshot")
     long_run = start("long", prompt="中斷" * 3000, max_output_tokens=8000)
     wait_output(long_run, 1)
     waiting = start("next", session_id=second)
     assert get(waiting)["state"] == "queued"
     restart()
+    # Queued paid work needs a new review after a restart.
+    assert get(waiting)["error_code"] == "interrupted" and get(waiting)["usage"]["status"] == "released"
+    waiting = start("again", session_id=second)
     assert get(long_run)["state"] == "interrupted" and read(long_run)
     assert [e["event"] for e in watch(long_run)].count("run.running") == 1
     assert watch(waiting)[-1]["event"] == "run.completed"
@@ -119,10 +126,7 @@ def scenario(request, cli, restart):
     assert page["items"][0]["run_id"] == long_run
     more = request("next-page", "run.list", project_id=p, session_id=sid, cursor=page["next_cursor"])
     assert len(more["items"]) == 5
-    context = start("oversized", max_output_tokens=65536)
-    assert watch(context)[-1]["event"] == "run.failed"
-    assert get(context)["error_code"] == "context_limit"
-    assert get(context)["usage"]["status"] == "released"
+    request("oversized", "run.start", "context_limit", **{**args, "max_output_tokens": 65536})
     # More than 32 events crosses a replay page and exceeds the 3 s handshake deadline.
     steady = start("steady", prompt="🌱" * 2600)
     request("detach", "events.subscribe", project_id=p, run_id=steady, after_seq=0)
@@ -148,4 +152,4 @@ if __name__ == "__main__":
         raise SystemExit("Use a non-root Linux account")
     with tempfile.TemporaryDirectory(prefix="arch-03-") as directory:
         check(Path(directory), scenario)
-    print("Mock runtime, replay, UTF-8, scope, cancellation, pause and crash recovery OK")
+    print("Runtime, replay, UTF-8, scope, cancellation, pause and crash recovery OK")

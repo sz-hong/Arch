@@ -9,6 +9,7 @@ import tempfile
 import time
 
 from check_storage import BUILD, CORE, check
+from synthetic import MODEL, PREFIX
 
 
 def pss(pid):
@@ -59,7 +60,7 @@ def trial(home):
                 if rid:
                     info = request("state", "run.get", project_id=project, run_id=rid)
                     if info["state"] == "completed":
-                        assert info["output_bytes"] == len(("Mock · " + prompt).encode())
+                        assert info["output_bytes"] == len((PREFIX + prompt).encode())
                         break
                     assert info["state"] in ("running", "queued"), info["state"]
                 elif len(rows) == 10:
@@ -76,11 +77,11 @@ def trial(home):
         period = request("read", "system.status")["period"]
 
         def slots(key, n):
-            request(key, "limits.set", period=period, max_active=n, limit_usd_micro=0)
+            request(key, "limits.set", period=period, max_active=n, limit_usd_micro=1000)
 
         def begin(key, session, text):
             return request(key, "run.start", project_id=project, session_id=session,
-                           profile_id="mock", prompt=text, max_output_tokens=4096)["run_id"]
+                           profile_id=MODEL, prompt=text, max_output_tokens=4096)["run_id"]
 
         slots("open", 1)
         request("enable", "system.resume", reason="baseline")

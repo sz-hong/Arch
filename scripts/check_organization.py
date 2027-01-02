@@ -7,6 +7,7 @@ import time
 
 from check_skills import EXAMPLE
 from check_storage import check
+from synthetic import METERED, MODEL
 
 
 def scenario(request, cli, restart):
@@ -30,20 +31,23 @@ def scenario(request, cli, restart):
     change("bad", "establish", "organization_denied", template="oversight", name="A", placement=pa)
     change("bad", "establish", "invalid_request", template="qa", name="A", actor="owner", placement=pa)
     plan = dict(action="establish", name="Aria", template="research", placement=pa)
+    request("no-model", "org.change", "profile_required", revision=0, plan=plan)
+    plan["placement"] = dict(**pa, profile_id=MODEL)
     lead = request("first", "org.change", revision=0, plan=plan)
     assert request("first", "org.change", revision=0, plan=plan) == lead
     request("stale", "org.change", "organization_stale", revision=0, plan=plan)
     dept = lead["department_id"]
     staff = change("join", "hire", department_id=dept, name="Kai", placement=pa)
-    other = change("qa", "establish", parent_id=dept, template="qa", name="Yuna", placement=dict(**pa,profile_id="mock-metered"))
+    other = change("qa", "establish", parent_id=dept, template="qa", name="Yuna", placement=dict(**pa,profile_id=METERED))
     agent = staff["agent_id"]
-    second = change("assign", "assign", agent_id=agent, placement=pb)
+    second = change("assign", "assign", agent_id=agent, placement=dict(**pb, profile_id=MODEL))
     change("dup", "assign", "organization_denied", agent_id=agent, placement=pa)
     assert len(snapshot()["assignments"]) == 4
     for office in [initial["gm"], initial["oversight"]]:
         change("protected", "archive", "organization_denied", agent_id=office,
                handover="無待辦", confirm_revoke=True)
-        change("protected", "assign", "organization_denied", agent_id=office, placement=pa)
+        change("protected", "assign", "organization_denied", agent_id=office,
+               placement=dict(**pa, profile_id=MODEL))
     request("go", "system.resume", reason="test")
     old = scope(staff)
     def publish(key, owner, visibility):
@@ -70,15 +74,18 @@ def scenario(request, cli, restart):
     request("load", "skill.load", **old, **read)
     request("cross", "skill.load", "skill_denied", **scope(lead), **read)
     assert not request("tools", "tool.list", **scope(lead))["items"]
-    run = dict(**old, profile_id="mock", prompt="內部實驗", max_output_tokens=128,
-               context=dict(memory_ids=[private]))
+    run = dict(**old, profile_id=MODEL, prompt="內部實驗", max_output_tokens=128,
+               context=dict(history_turns=0))
     for method in ("run.estimate", "run.start"):
-        request("wrong", method, "not_found", **{**run, "profile_id": "mock-metered"})
+        request("wrong", method, "not_found", **{**run, "profile_id": METERED})
+    request("attached", "run.estimate", "context_denied", **{**run, "context": dict(memory_ids=[private])})
+    request("limit", "limits.set", period=request("s", "system.status")["period"],
+            limit_usd_micro=1000, max_active=0)
     rid = request("run", "run.start", **run)["run_id"]
     move = dict(agent_id=agent, department_id=other["department_id"], placement=pa, confirm_revoke=True)
     change("busy", "transfer", "busy", **move)
-    request("limit", "limits.set", period=request("s", "system.status")["period"],
-            limit_usd_micro=0, max_active=1)
+    request("open", "limits.set", period=request("s", "system.status")["period"],
+            limit_usd_micro=1000, max_active=1)
     for _ in range(100):
         if request("r", "run.get", **pa, run_id=rid)["state"] == "completed":
             break
@@ -88,10 +95,10 @@ def scenario(request, cli, restart):
     change("failed", "transfer", "organization_denied", **{**move, "placement":dict(**pa, profile_id="bad")})
     request("load", "skill.load", **old, **read)
     moved = change("move", "transfer", **move)
-    assert moved["model_source"] == "project_lead" and moved["profile_id"] == "mock-metered"
+    assert moved["model_source"] == "project_lead" and moved["profile_id"] == METERED
     assert moved["withdrawn"] == 2 and moved["session_id"] != old["session_id"]
     restart(clean=True)
-    request("read", "run.read", "memory_denied", **snapshot_read)
+    assert "內部實驗" in request("read", "run.read", **snapshot_read)["text"]
     request("denied", "run.start", "not_found", **run)
     request("grant2", "tool.grant", "not_found", **old, **grant)
     request("load", "skill.load", "skill_denied", **old, **read)
@@ -102,8 +109,8 @@ def scenario(request, cli, restart):
     change("release", "release", session_id=moved["session_id"])
     new = change("back", "assign", agent_id=agent, placement=pa)
     assert new["session_id"] != moved["session_id"]
-    assert new["profile_id"] == "mock-metered"
-    request("budget", "run.estimate", **scope(new), profile_id="mock-metered", prompt="test", max_output_tokens=32)
+    assert new["profile_id"] == METERED
+    request("budget", "run.estimate", **scope(new), profile_id=METERED, prompt="test", max_output_tokens=32)
     change("archive", "archive", agent_id=agent, handover="無未結事項", confirm_revoke=True)
     change("restore", "assign", "organization_denied", agent_id=agent, placement=pa)
     assert agent not in [x["agent_id"] for x in snapshot()["employees"]]
@@ -133,8 +140,7 @@ def scenario(request, cli, restart):
     request("consent", "run.start", "approval_required", **args)
     request("disable", "profile.disable", profile_id=profile)
     request("deny-disabled", "run.estimate", "not_found", **args)
-    local = change("fallback", "hire", department_id=remote["department_id"], name="Robin", placement=pa)
-    assert local["profile_id"] == "mock" and local["model_source"] == "fallback"
+    change("fallback", "hire", "profile_required", department_id=remote["department_id"], name="Robin", placement=pa)
     request("archive-p", "project.archive", **pa)
     assert not snapshot()["assignments"]
 

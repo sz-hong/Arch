@@ -9,6 +9,7 @@ from check_embeddings import fixture
 from check_gateway import connect_studio
 from check_storage import check
 from check_studio import expect, run
+from synthetic import MODEL
 
 
 def scenario(request, cli, restart):
@@ -115,34 +116,17 @@ def scenario(request, cli, restart):
         button("查看舊版").click()
         expect(panel.locator(".mcText")).to_have_text(fact)
         button("回到現行版本").click()
-        button("引用到對話").click()
-        close()
-        expect(page.locator(".memoryChips button")).to_have_count(1)
-        page.locator(".model select").select_option(remote)
-        expect(page.locator(".memoryChips")).to_have_count(0)
-        open_center()
-        choose(changed)
-        expect(button("引用到對話")).to_be_disabled()
-        close()
-        page.locator(".model select").select_option("mock")
-        open_center()
-        choose(changed)
-        button("引用到對話").click()
-        close()
-        page.locator(".composer textarea").fill("依照現行經驗排查")
-        page.get_by_title("送出訊息").click()
-        expect(page.locator(".status.completed")).to_be_visible()
-        expect(page.locator(".memoryChips")).to_have_count(0)
-        page.get_by_text("輸入快照", exact=True).first.click()
-        expect(page.locator(".snap")).to_contain_text(changed)
-        open_center()
-        choose(changed)
+        # Memory never leaves this computer, so no API model can use it as an attachment.
+        for profile in (MODEL, remote):
+            close()
+            page.locator(".model select").select_option(profile)
+            open_center()
+            choose(changed)
+            expect(button("引用到對話")).to_be_disabled()
         button("撤銷").click()
         button("確認撤銷").click()
         expect(panel.locator(".mcEntry").filter(has_text=changed)).to_have_count(0)
         close()
-        expect(page.locator(".snap")).to_contain_text("快照無法讀取")
-        expect(page.locator(".snap")).not_to_contain_text(changed)
         page.get_by_title("淺色主題").click()
         open_center()
         button("新增記憶").click()

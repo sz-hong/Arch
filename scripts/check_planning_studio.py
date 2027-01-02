@@ -14,7 +14,7 @@ def scenario(request, cli, restart):
     request("session", "session.create", project_id=pid)
     request("go", "system.resume", reason="test")
     request("limit", "limits.set", period=request("s", "system.status")["period"],
-            limit_usd_micro=0, max_active=1)
+            limit_usd_micro=1000, max_active=1)
 
     def exercise(page):
         connect_studio(page, cli)

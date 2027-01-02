@@ -7,9 +7,10 @@ import time
 
 import psycopg
 from check_storage import check
+from synthetic import MODEL
 
 
-def setup(request, profile="mock"):
+def setup(request, profile=MODEL):
     first = request("p", "project.create", name="Orbit Commerce")["project_id"]
     other = request("q", "project.create", name="Brand Lab")["project_id"]
     request("chat", "session.create", project_id=first)
@@ -22,8 +23,8 @@ def setup(request, profile="mock"):
                        plan=dict(action="establish", name=name, template=template,
                                  placement=dict(project_id=project, profile_id=model)))["session_id"]
 
-    return (first, other, hire("Alex", "engineering", first, profile), hire("Mira", "qa", first, "mock"),
-            hire("Evan", "marketing", other, "mock"), hire("Jo", "product", first, "mock"))
+    return (first, other, hire("Alex", "engineering", first, profile), hire("Mira", "qa", first, MODEL),
+            hire("Evan", "marketing", other, MODEL), hire("Jo", "product", first, MODEL))
 
 
 def wait(request, ref, count):
@@ -33,6 +34,21 @@ def wait(request, ref, count):
             return room
         time.sleep(.06)
     raise AssertionError(room)
+
+
+def collect(request, ref):
+    """Review and send every opinion that can start independently."""
+    room = request("collect", "collab.get", **ref)
+    runs = []
+    for i, member in enumerate(room["members"]):
+        if member["run_id"] or member["profile_id"] != MODEL or (room["kind"] != "meeting" and i):
+            continue
+        turn = dict(**ref, session_id=member["session_id"])
+        quote = request("collect-quote", "collab.quote", **turn)
+        assert quote["origin"].startswith("https://127.0.0.1:") and quote["reserved"] == 1
+        runs.append(request("collect-" + quote["approval"], "collab.send", request=turn,
+                            approval=quote["approval"])["run_id"])
+    return runs
 
 
 def scenario(request, cli, restart, home):
@@ -63,9 +79,9 @@ def scenario(request, cli, restart, home):
     assert request("first", "collab.send", **send) == request("first", "collab.send", **send)
     wait(request, ref, 1)
     assert request("guest", "collab.quote", **ref, session_id=guest) == brief
-    assert len(request("others", "collab.collect", **ref)["runs"]) == 2
+    assert len(collect(request, ref)) == 2
     room = wait(request, ref, 3)
-    assert all(m["view"]=="mock" for m in room["members"])
+    assert all(m["view"]=="unclassified" for m in room["members"])
     assert not request("history", "run.list", project_id=p, session_id=a)["items"]
     assert all(not s["title"] for s in request("titles", "session.list", project_id=p)["items"])
     request("stale", "collab.decide", "collab_stale", **decision)
@@ -82,7 +98,7 @@ def scenario(request, cli, restart, home):
         request("cross", "collab.open", "collab_denied", **{**params, "members":[a,guest]})
         ref["room_id"] = request(kind, "collab.open", **params)["room_id"]
         request("missing", "collab.quote", "awaiting_message", **ref, session_id=b)
-        request(kind+"-a", "collab.collect", **ref)
+        assert len(collect(request, ref)) == 1
         msg = wait(request, ref, 1)["members"][0]["output"]
         turn = dict(**ref, session_id=b)
         quote = request("quote", "collab.quote", **turn)
@@ -101,7 +117,7 @@ def scenario(request, cli, restart, home):
     cancelled = request("cancel-room","collab.open",project_id=p,kind="meeting",agenda="取消範例",
                         members=[a,b],minutes=15)
     cancel_ref = dict(project_id=p,room_id=cancelled["room_id"])
-    request("batch","collab.collect",**cancel_ref)
+    assert len(collect(request, cancel_ref)) == 2
     room=request("pending","collab.get",**cancel_ref)
     request("stop-room","collab.decide",**cancel_ref,snapshot=room["snapshot"],outcome="cancel",reason="取消排隊")
     assert all(m["state"]=="cancelled" for m in request("off","collab.get",**cancel_ref)["members"])
@@ -144,11 +160,11 @@ def remote(request, cli, restart, endpoint, bind):
         opened = request(goal, "collab.open", project_id=p, kind=kind, agenda=goal, members=[a,b], minutes=10)
         ref = dict(project_id=p, room_id=opened["room_id"])
         if kind == "meeting":
-            assert len(request(goal+"free", "collab.collect", **ref)["runs"]) == 1
+            assert len(collect(request, ref)) == 1
             wait(request, ref, 1)
         turn = dict(**ref, session_id=a)
         quote = request("quote", "collab.quote", **turn)
-        assert quote["reserved"] == 8256 and len(quote["messages"]) == 2 and "Mock ·" not in str(quote)
+        assert quote["reserved"] == 8256 and len(quote["messages"]) == 2 and "合成 ·" not in str(quote)
         request(goal+"send", "collab.send", request=turn, approval=quote["approval"])
         room = wait(request, ref, 2 if kind == "meeting" else 1)
         if kind == "direct":
@@ -170,7 +186,7 @@ def remote(request, cli, restart, endpoint, bind):
     plain = request("plain", "run.estimate", project_id=p, session_id=a, profile_id=profile,
                     prompt="hello", max_output_tokens=32)
     assert len(plain["preview"]) == 2
-    assert request("status", "system.status")["budget"]["spent"] == 84
+    assert request("status", "system.status")["budget"]["spent"] == 84 + 3  # Three opinions from the synthetic model.
     print("Independent TLS opinions, approval, failed checks, billing and private escalation OK")
 
 

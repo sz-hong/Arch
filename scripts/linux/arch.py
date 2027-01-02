@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,18 +29,37 @@ def check_environment():
 
 
 def smoke(home):
-    env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / "data"))
-    env.pop("XDG_RUNTIME_DIR", None)
+    missing = [name for name in ("dbus-daemon", "gnome-keyring-daemon", "openssl") if not shutil.which(name)]
+    if missing:
+        raise SystemExit("自測需要 " + "、".join(missing) + "，請先安裝。開啟 Studio 不受影響。")
+    import synthetic
+
+    env = {k: v for k, v in os.environ.items() if k not in ("XDG_RUNTIME_DIR", "ARCH_TEST_HOME")}
+    env.update(HOME=str(home), XDG_DATA_HOME=str(home / "data"))
+    service = synthetic.Service(home, env)
+    try:
+        trial(home, env, service, synthetic)
+    finally:
+        service.close()
+
+
+def trial(home, env, service, synthetic):
 
     def cli(mode, payload=None):
         return subprocess.run([CORE, mode], env=env, input=payload, text=True,
                               capture_output=True, timeout=15)
 
+    def send(raw):
+        result = cli("--request", raw)
+        result.check_returncode()
+        return json.loads(result.stdout)
+
+    owner = None
+
     def request(method, **params):
         key = str(time.monotonic_ns())
-        result = cli("--request", json.dumps(dict(v=1, id=key, method=method, params=params)))
-        result.check_returncode()
-        reply = json.loads(result.stdout)
+        raw = json.dumps(dict(v=1, id=key, method=method, params=params))
+        reply = (owner and owner.handle(raw)) or send(raw)
         if reply.get("id") != key or "result" not in reply:
             raise RuntimeError(method + " " + reply.get("error", {}).get("code", "invalid_reply"))
         return reply["result"]
@@ -56,6 +76,11 @@ def smoke(home):
             time.sleep(0.1)
         if not connected:
             raise TimeoutError("Core 啟動逾時")
+        model, limits = synthetic.PROFILES[synthetic.MODEL]
+        profile = request("profile.create", kind="chat_completions", endpoint=service.endpoint,
+                          model=model, limits=limits)["profile_id"]
+        synthetic.bind(CORE, profile, env)
+        owner = synthetic.Owner(send, profile)
         project = request("project.create", name="Arch Trial")["project_id"]
         request("deployment.confirm", project_id=project, head="", previous="",
                 targets=dict(environment="staging", frontend="Cloudflare Pages", mobile="none",
@@ -83,8 +108,8 @@ def smoke(home):
         if (report["passed"] is not True or len(report["tests"]) != 9 or not proof.get("approval")
                 or proof["head"] != head or proof["checks"][0]["report_id"] != report["report_id"]):
             raise RuntimeError("訂單驗收證據不完整")
-        print("Core、Git、PostgreSQL、五個 Mock 節點及九項訂單測試通過。")
-        print("僅限本機合成資料，未代替 Owner 驗收或執行雲端部署。")
+        print("Core、Git、PostgreSQL、五個合成模型節點及九項訂單測試通過。")
+        print("僅限本機合成端點與資料，未呼叫付費 API、未代替 Owner 驗收或執行雲端部署。")
     finally:
         if connected and child.poll() is None:
             cli("--stop").check_returncode()
