@@ -13,6 +13,8 @@
 
 Core 停止後，複製整個 Arch 資料目錄。Linux 預設在 `~/.local/share/Arch`。目錄中的 `postgres/`、`studio/`、`database.key` 與 `managed-v1` 必須一起保留，只備份資料庫不足以還原。
 
+「專案資料夾」連接的資料夾與 `Arch-workspaces/` 內的工作區不包含在備份中，請自行保存。還原後找不到的工作區會標示「找不到檔案」，可以直接刪除。
+
 副本未加密，內含完整對話與資料庫密碼，請妥善保管。
 
 ## 加密備份（Linux）

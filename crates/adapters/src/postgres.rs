@@ -23,6 +23,7 @@ mod governance;
 mod infra;
 mod learning;
 mod local_app;
+mod local_repo;
 mod management;
 mod mcp;
 mod memory;
@@ -83,7 +84,7 @@ async fn connect(cfg: &Config) -> io::Result<Client> {
     Ok(client)
 }
 
-const SCHEMA_VERSION: i32 = 31;
+const SCHEMA_VERSION: i32 = 32;
 
 impl Store {
     pub async fn open(
@@ -302,6 +303,9 @@ impl Store {
         tx.batch_execute(include_str!("order_checks.sql"))
             .await
             .map_err(io::Error::other)?;
+        tx.batch_execute(include_str!("local.sql"))
+            .await
+            .map_err(io::Error::other)?;
         // Existing project histories must never be replaced by an empty repository.
         if git::Repo::executable().is_some() {
             for row in tx.query("SELECT id FROM project WHERE NOT EXISTS (SELECT FROM ws_repo WHERE project_id=project.id)",&[]).await.map_err(io::Error::other)?{
@@ -409,6 +413,17 @@ impl Store {
             Operation::StartWeb { .. } | Operation::StopWeb { .. } | Operation::WebStatus { .. }
         ) {
             return self.preview_service(op).await;
+        }
+        if matches!(
+            op,
+            Operation::LocalStatus { .. }
+                | Operation::LocalLink { .. }
+                | Operation::LocalCreate { .. }
+                | Operation::LocalUnlink { .. }
+                | Operation::LocalOpen { .. }
+                | Operation::LocalClose { .. }
+        ) {
+            return self.local_project(id, op).await;
         }
         if matches!(
             op,

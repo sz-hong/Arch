@@ -100,13 +100,8 @@ impl Repo {
         Ok(repo)
     }
 
-    async fn run(
-        &self,
-        args: &[&str],
-        input: Option<&str>,
-        index: Option<&Path>,
-        merge: bool,
-    ) -> Result<(String, bool), Failure> {
+    /// Ignores the caller's environment, hooks, and system and global Git settings.
+    pub(super) fn command() -> Result<Command, Failure> {
         let executable = Self::executable().ok_or(Rejected("git_unavailable"))?;
         let mut cmd = Command::new(&executable);
         cmd.env_clear();
@@ -131,9 +126,7 @@ impl Repo {
                 cmd.env("GIT_EXEC_PATH", bin);
             }
         }
-        cmd.current_dir(&self.dir)
-            .kill_on_drop(true)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
+        cmd.env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_ATTR_NOSYSTEM", "1")
             .env("GIT_TERMINAL_PROMPT", "0")
@@ -157,6 +150,18 @@ impl Repo {
                 "-c",
                 "user.email=studio@arch.invalid",
             ]);
+        Ok(cmd)
+    }
+
+    async fn run(
+        &self,
+        args: &[&str],
+        input: Option<&str>,
+        index: Option<&Path>,
+        merge: bool,
+    ) -> Result<(String, bool), Failure> {
+        let mut cmd = Self::command()?;
+        cmd.current_dir(&self.dir).kill_on_drop(true);
         if args[0] != "init" {
             cmd.arg("--git-dir=repo.git");
         }

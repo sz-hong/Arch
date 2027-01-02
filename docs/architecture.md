@@ -53,6 +53,7 @@ flowchart LR
 | --- | --- |
 | 公司、任務、費用、事件、記憶 | Arch 管理的 PostgreSQL 16 叢集 |
 | 專案程式碼與部署決策 | 每個專案各自的 Git 裸版本庫 |
+| 電腦上既有專案的獨立工作區 | 資料目錄旁的 `Arch-workspaces/`，不納入備份 |
 | API 金鑰與權杖 | Windows Credential Manager、macOS Keychain 或 Linux Secret Service |
 
 Linux 的資料目錄預設是 `~/.local/share/Arch`。整個目錄要一起備份，做法見[備份與還原](backup.md)。

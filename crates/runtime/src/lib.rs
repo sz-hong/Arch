@@ -260,6 +260,25 @@ pub enum Operation {
     },
     #[serde(rename = "deployment.confirm")]
     ConfirmDeployment(workspace::Deployment),
+    #[serde(rename = "local.status")]
+    LocalStatus { project_id: String },
+    #[serde(rename = "local.link")]
+    LocalLink { project_id: String, path: String },
+    #[serde(rename = "local.create")]
+    LocalCreate {
+        project_id: String,
+        parent: String,
+        name: String,
+    },
+    #[serde(rename = "local.unlink")]
+    LocalUnlink { project_id: String },
+    #[serde(rename = "local.open")]
+    LocalOpen { project_id: String, title: String },
+    #[serde(rename = "local.close")]
+    LocalClose {
+        project_id: String,
+        workspace_id: String,
+    },
     #[serde(rename = "workspace.status")]
     Workspace { project_id: String },
     #[serde(rename = "workspace.read")]
@@ -694,6 +713,11 @@ impl Operation {
             Self::CloudApprove(_) => Some("workspace.deployment_confirmed"),
             Self::CloudRecord(_) => Some("build.cloud_recorded"),
             Self::ConfirmDeployment(_) => Some("workspace.deployment_confirmed"),
+            Self::LocalLink { .. } => Some("local.linked"),
+            Self::LocalCreate { .. } => Some("local.created"),
+            Self::LocalUnlink { .. } => Some("local.unlinked"),
+            Self::LocalOpen { .. } => Some("local.opened"),
+            Self::LocalClose { .. } => Some("local.closed"),
             Self::SaveFile(_) => Some("workspace.saved"),
             Self::StartEdit { .. } => Some("workspace.started"),
             Self::StageEdit(_) => Some("workspace.staged"),

@@ -1,0 +1,98 @@
+.localProject {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--sub);
+}
+.localProject h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 15px;
+  color: var(--text);
+}
+.localProject svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.localProject h2 svg,
+.localProject p svg {
+  color: var(--violet);
+}
+.localProject p svg {
+  vertical-align: -3px;
+  margin-right: 4px;
+}
+.localProject b,
+.localProject code {
+  color: var(--text);
+}
+.localBar,
+.localPick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.localBar > :first-child {
+  margin-right: auto;
+}
+.localCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.localCards form {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.localProject label {
+  display: grid;
+  gap: 6px;
+}
+.localProject input,
+.localProject button {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  min-width: 0;
+}
+.localPick input {
+  flex: 1 1 160px;
+}
+.localProject button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.localProject button:hover:not(:disabled) {
+  border-color: var(--violet);
+}
+.localProject .primary {
+  background: var(--button);
+  color: white;
+}
+.localProject section {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.localProject article {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.localProject article p small {
+  display: block;
+  margin-top: 4px;
+}
