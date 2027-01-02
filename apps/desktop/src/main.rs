@@ -4,6 +4,7 @@ mod studio;
 mod updates;
 use std::{
     io::{self, Write},
+    path::PathBuf,
     process::{Command, Stdio},
     sync::{
         Arc,
@@ -160,6 +161,61 @@ fn key_mode(kind: &str, target: &[String], save: bool) -> Option<&'static str> {
     .then_some(if save { bind } else { forget })
 }
 
+/// Shows the system folder dialog. It has to start on the main thread.
+#[cfg(target_os = "linux")]
+async fn pick_folder(window: tauri::WebviewWindow) -> Result<Option<PathBuf>, &'static str> {
+    use gtk::prelude::*;
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let parent = window.clone();
+    window
+        .run_on_main_thread(move || {
+            gtk::glib::MainContext::default().spawn_local(async move {
+                let dialog = gtk::FileChooserNative::new(
+                    Some("選擇資料夾"),
+                    parent.gtk_window().ok().as_ref(),
+                    gtk::FileChooserAction::SelectFolder,
+                    Some("選擇"),
+                    Some("取消"),
+                );
+                if let Some(home) = std::env::home_dir() {
+                    dialog.set_current_folder(home);
+                }
+                let accepted = dialog.run_future().await == gtk::ResponseType::Accept;
+                let _ = send.send(accepted.then(|| dialog.filename()).flatten());
+            });
+        })
+        .map_err(|_| "dialog_failed")?;
+    receive.await.map_err(|_| "dialog_failed")
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn pick_folder(window: tauri::WebviewWindow) -> Result<Option<PathBuf>, &'static str> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let parent = window.clone();
+    window
+        .run_on_main_thread(move || {
+            let dialog = rfd::AsyncFileDialog::new().set_parent(&parent);
+            let _ = send.send(dialog.pick_folder());
+        })
+        .map_err(|_| "dialog_failed")?;
+    let folder = receive.await.map_err(|_| "dialog_failed")?.await;
+    Ok(folder.map(|f| f.path().to_path_buf()))
+}
+
+/// Returns only the folder the Owner picked in the system dialog.
+#[tauri::command]
+async fn choose_folder(window: tauri::WebviewWindow) -> Result<Option<String>, &'static str> {
+    if window.label() != "main" {
+        return Err("invalid_request");
+    }
+    static LOCK: Mutex<()> = Mutex::const_new(());
+    let _guard = LOCK.try_lock().map_err(|_| "busy")?;
+    pick_folder(window)
+        .await?
+        .map(|path| path.into_os_string().into_string().map_err(|_| "repo_path"))
+        .transpose()
+}
+
 /// Stops Core and its database, then closes Studio. Updates may replace files afterwards.
 #[tauri::command]
 async fn quit(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<(), &'static str> {
@@ -208,6 +264,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             core_hello,
             manage_key,
+            choose_folder,
             quit,
             updates::check_updates,
             studio::studio_call,

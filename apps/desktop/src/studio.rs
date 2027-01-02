@@ -358,6 +358,12 @@ fn allowed(method: &str, params: &Value) -> bool {
         | "build.cancel"
         | "build.check"
         | "build.preview"
+        | "local.status"
+        | "local.link"
+        | "local.create"
+        | "local.unlink"
+        | "local.open"
+        | "local.close"
         | "workspace.status"
         | "workspace.read"
         | "workspace.save"
@@ -888,6 +894,7 @@ fn workspace_allowed(method: &str, p: &Value) -> bool {
     let path = valid_path(&p["path"]);
     let head = digest(&p["head"], 40);
     let content = p["content"].as_str().is_some_and(|s| s.len() <= 32768);
+    let text = |v: &Value, max| v.as_str().is_some_and(|s| (1..=max).contains(&s.len()));
     match method {
         "backend.plan" => count(2) && head,
         "backend.start" => count(3) && head && digest(&p["approval"], 64),
@@ -1013,6 +1020,12 @@ fn workspace_allowed(method: &str, p: &Value) -> bool {
                     _ => false,
                 }
         }
+        // Core resolves the folder and decides whether it can be used.
+        "local.status" | "local.unlink" => count(1),
+        "local.link" => count(2) && text(&p["path"], 4096),
+        "local.create" => count(3) && text(&p["parent"], 4096) && text(&p["name"], 400),
+        "local.open" => count(2) && text(&p["title"], 480),
+        "local.close" => count(2) && uuid(&p["workspace_id"]),
         "workspace.status" => count(1),
         "workspace.read" => count(3) && head && path,
         "workspace.save" => count(4) && path && (head || p["head"] == "") && content,
@@ -1145,6 +1158,18 @@ fn restrict_workspace() {
     assert!(allowed(
         "workspace.start",
         &json!({"request":edit,"approval":"a".repeat(64)})
+    ));
+    assert!(allowed(
+        "local.link",
+        &json!({"project_id":id,"path":"/home/a/shop"})
+    ));
+    assert!(!allowed(
+        "local.link",
+        &json!({"project_id":id,"path":"/a","force":true})
+    ));
+    assert!(!allowed(
+        "local.close",
+        &json!({"project_id":id,"workspace_id":"../.."})
     ));
     edit["shell"] = json!("test");
     assert!(!allowed("workspace.quote", &edit));

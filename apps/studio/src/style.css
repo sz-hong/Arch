@@ -475,6 +475,7 @@ dialog {
 .panel-resources,
 .panel-memory,
 .panel-tools,
+.panel-folder,
 .panel-employeeFlow {
   padding: 20px 24px;
 }
@@ -487,6 +488,7 @@ dialog {
 .panel > .models,
 .panel > .resources,
 .panel > .tc,
+.panel > .localProject,
 .panel > .employeeFlow {
   max-width: 820px;
 }

@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useRef } from "react"
 // "session" pages are rendered by Workspace because they share its draft attachments.
 export const pages = {
   planning: { title: "任務規劃", scope: "project" },
+  folder: { title: "專案資料夾", scope: "project" },
   code: { title: "開發工作區", scope: "project" },
   collab: { title: "協作與會議", scope: "project" },
   employeeFlow: { title: "員工工作流程", scope: "project" },
@@ -21,7 +22,7 @@ export const pages = {
 export type PageName = keyof typeof pages
 
 export const sections = [
-  { title: "專案工作", pages: ["planning", "code", "collab", "employeeFlow"] },
+  { title: "專案工作", pages: ["planning", "folder", "code", "collab", "employeeFlow"] },
   { title: "公司管理", pages: ["operations", "organization", "oversight", "resources", "performance"] },
   { title: "研發", pages: ["research", "autonomy"] },
   { title: "知識與工具", pages: ["memory", "tools"] },

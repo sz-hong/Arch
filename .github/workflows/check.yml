@@ -74,6 +74,8 @@ jobs:
           python -B scripts/check_workspace.py
           python -B scripts/check_gateway.py --workspace
           python -B scripts/check_workspace_studio.py
+          python -B scripts/check_local.py
+          python -B scripts/check_local.py --studio
           python -B scripts/check_bge_m3.py
           sudo apt-get install -y postgresql-16-pgvector libseccomp2
           export ARCH_NODE_BIN="$(command -v node)"

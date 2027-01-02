@@ -47,6 +47,7 @@ import { Logo, Modal, Workspace } from "./Workspace"
 import { CodeWorkspace, type Draft } from "./CodeWorkspace"
 import { Collaboration } from "./Collaboration"
 import { EmployeeFlow } from "./EmployeeFlow"
+import { LocalProject } from "./LocalProject"
 import { Planning } from "./Planning"
 import { Performance } from "./Performance"
 import { Autonomy } from "./Autonomy"
@@ -774,6 +775,7 @@ function App() {
                   </Suspense>
                 )}
                 {name === "employeeFlow" && owner && control && <EmployeeFlow profiles={profiles} project={owner} control={control} />}
+                {name === "folder" && owner && <LocalProject project={owner} />}
                 {name === "planning" && owner && control && (
                   <Planning
                     profiles={profiles}

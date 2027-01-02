@@ -17,6 +17,7 @@ Studio 與命令列透過本機 IPC 呼叫 Core，協議版本為 v1。目前沒
 | `performance`、`experiment`、`autonomy`、`learning`、`research`、`training` | 履歷、實驗、研究與培訓 |
 | `tool`、`skill`、`mcp`、`official` | 工具、Skill、MCP 與官方技術庫 |
 | `memory` | 發布、檢索與索引 |
+| `local` | 連接電腦上的 Git 專案與管理獨立工作區 |
 | `workspace`、`build`、`web`、`frontend`、`backend`、`orders` | 編輯、測試與本機預覽 |
 | `deployment`、`cloud`、`infra`、`release` | 部署決策、雲端操作與發布 |
 
@@ -88,6 +89,12 @@ Core 最多同時處理 16 條連線。認證到首次回覆限 3 秒。連線�
 | limits.set | period、limit_usd_micro、max_active、cpu_percent?、ram_mib?、gpu_percent? | 回傳生效 limits 與各項 enforcement。max_active 為 0 至 2，百分比 0–100，費用非負，低於已承諾費用時拒絕降額 |
 | project.create / project.list | name / 分頁 | 建立回傳 project_id、name。列表僅回傳可見專案，附 archived 布林值 |
 | project.archive | project_id | 封存後回傳 project_id、archived=true |
+| local.status | project_id | available、repo、workspaces。repo 為 null 或含 path、branch、head、subject、changes、notes、error。檢查未提交變更逾時時 changes 為 null |
+| local.link | project_id、path | 連接 Git 專案的最上層資料夾。須為絕對路徑、位於分支上且至少有一次提交 |
+| local.create | project_id、parent、name | 建立新資料夾與第一次提交，並連接 |
+| local.unlink | project_id | 中斷連接，不刪除資料夾。仍有工作區時回傳 local_open |
+| local.open | project_id、title | 回傳 workspace_id。複製在背景進行，狀態由 preparing 變為 open 或 failed |
+| local.close | project_id、workspace_id | 在背景刪除工作區，包含其中的修改 |
 | session.get | project_id、session_id | 回傳 session_id、project_id、agent_id |
 | session.create / session.list | project_id / project_id 加分頁 | 建立回傳 session_id、project_id、agent_id，預設指定總經理 |
 | profile.create | kind、model、endpoint、limits | 回傳 profile_id。金鑰另行儲存，不放在此命令。範例見下 |

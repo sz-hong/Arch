@@ -20,6 +20,7 @@ impl Store {
             record["error"] = json!("worker_interrupted");
             super::tools::save(&tx, row.get(0), &record, "tool.interrupted").await?;
         }
+        super::local_repo::interrupt(&tx).await?;
         let rows = tx
             .query(
                 "SELECT id,state FROM run WHERE state IN ('running','cancelling')

@@ -63,7 +63,7 @@ def pg_control(root, info):
 def validate(header):
     require(header["format"] == VERSION and header["machine"] == platform.machine(), "incompatible snapshot")
     info = header["inventory"]
-    require(info["schema"] in (29, 30, 31) and uuid.UUID(info["company"]), "unsupported Arch schema")
+    require(info["schema"] in (29, 30, 31, 32) and uuid.UUID(info["company"]), "unsupported Arch schema")
     paths = set()
     dirs = {""}
     for name, size, checksum in header["entries"]:
