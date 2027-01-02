@@ -20,6 +20,10 @@ use tokio::{
     time::timeout,
 };
 
+/// Exit codes of `arch-core --serve` that Studio turns into setup instructions.
+pub const EXIT_POSTGRES_MISSING: i32 = 3;
+pub const EXIT_DATABASE_FAILED: i32 = 4;
+
 const DEADLINE: Duration = Duration::from_secs(3);
 const MAX_CLIENTS: usize = 16;
 type Secret = [u8; 32];

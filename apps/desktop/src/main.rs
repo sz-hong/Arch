@@ -5,11 +5,16 @@ mod updates;
 use std::{
     io,
     process::{Command, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicI32, Ordering},
+    },
     time::Duration,
 };
 use tokio::sync::Mutex;
 
-fn launch() -> io::Result<()> {
+/// Returns where the exit code appears if the service stops early.
+fn launch() -> io::Result<Arc<AtomicI32>> {
     let binary = std::env::current_exe()?
         .with_file_name(format!("arch-core{}", std::env::consts::EXE_SUFFIX));
     let mut command = Command::new(binary);
@@ -24,17 +29,21 @@ fn launch() -> io::Result<()> {
         .stderr(Stdio::null())
         .spawn()?;
     // Reap an exited child without tying the service lifetime to the window.
+    let exit = Arc::new(AtomicI32::new(0));
+    let code = exit.clone();
     std::thread::spawn(move || {
-        let _ = child.wait();
+        if let Ok(status) = child.wait() {
+            code.store(status.code().unwrap_or_default(), Ordering::Relaxed);
+        }
     });
-    Ok(())
+    Ok(exit)
 }
 
 async fn connect(
     dir: &std::path::Path,
-    launch_core: impl Fn() -> io::Result<()>,
+    launch_core: impl Fn() -> io::Result<Arc<AtomicI32>>,
 ) -> io::Result<arch_ipc::Hello> {
-    let mut launched = false;
+    let mut service: Option<Arc<AtomicI32>> = None;
     for _ in 0..350 {
         match arch_ipc::handshake(dir, &[arch_protocol::VERSION]).await {
             Err(e)
@@ -43,9 +52,16 @@ async fn connect(
                     io::ErrorKind::ConnectionRefused | io::ErrorKind::NotFound
                 ) =>
             {
-                if !launched {
-                    launch_core()?;
-                    launched = true;
+                match service.as_ref().map(|exit| exit.load(Ordering::Relaxed)) {
+                    None => service = Some(launch_core()?),
+                    Some(arch_ipc::EXIT_POSTGRES_MISSING) => {
+                        return Err(io::Error::other("missing_postgres"));
+                    }
+                    Some(arch_ipc::EXIT_DATABASE_FAILED) => {
+                        return Err(io::Error::other("database_failed"));
+                    }
+                    // Another window may have started the service first.
+                    Some(_) => {}
                 }
             }
             #[cfg(windows)]
@@ -67,8 +83,22 @@ async fn core_hello() -> Result<arch_ipc::Hello, &'static str> {
         io::ErrorKind::PermissionDenied => "authentication_failed",
         io::ErrorKind::TimedOut => "timeout",
         io::ErrorKind::NotFound => "missing_core",
-        _ => "connection_failed",
+        _ => match err.to_string().as_str() {
+            "missing_postgres" => "missing_postgres",
+            "database_failed" => "database_failed",
+            _ => "connection_failed",
+        },
     })
+}
+
+/// The installed Core path, so the key command works from any directory.
+#[tauri::command]
+fn core_path() -> Result<String, &'static str> {
+    std::env::current_exe()
+        .ok()
+        .map(|exe| exe.with_file_name(format!("arch-core{}", std::env::consts::EXE_SUFFIX)))
+        .and_then(|path| path.to_str().map(str::to_owned))
+        .ok_or("missing_core")
 }
 
 #[tauri::command]
@@ -110,6 +140,7 @@ fn main() {
         .manage(studio::Streams::default())
         .invoke_handler(tauri::generate_handler![
             core_hello,
+            core_path,
             bind_model_key,
             updates::check_updates,
             studio::studio_call,
@@ -137,7 +168,7 @@ mod tests {
             let path = dir.clone();
             slot.borrow_mut()
                 .spawn(async move { arch_ipc::serve(&path, "test", true).await });
-            Ok(())
+            Ok(Arc::default())
         };
         assert!(connect(&dir, start).await.unwrap().paused);
         assert_eq!(connect(&dir, start).await.unwrap().core_version, "test");
@@ -152,6 +183,13 @@ mod tests {
         assert_eq!(services.len(), 1);
         arch_ipc::shutdown(&dir).await.unwrap();
         services.join_next().await.unwrap().unwrap().unwrap();
+        for (code, reason) in [
+            (arch_ipc::EXIT_POSTGRES_MISSING, "missing_postgres"),
+            (arch_ipc::EXIT_DATABASE_FAILED, "database_failed"),
+        ] {
+            let failed = || Ok(Arc::new(AtomicI32::new(code)));
+            assert_eq!(connect(&dir, failed).await.unwrap_err().to_string(), reason);
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -15,7 +15,7 @@
 
 Windows 請在 PowerShell 執行 `& "$env:ProgramFiles\Arch Studio\arch-core.exe" --stop`，使用相同類型的新版安裝程式升級，或在「已安裝的應用程式」移除。macOS 執行 `"/Applications/Arch Studio.app/Contents/MacOS/arch-core" --stop`，再以 Finder 替換或移除應用程式。移除程式不刪除公司資料、資料庫或系統金鑰圈的內容。
 
-首次使用請先設定模型端點、API 金鑰與預算，再建立專案並交付任務。模型端點須使用 HTTPS，並相容 OpenAI Chat Completions 或 Responses。
+首次開啟後，依「首次設定」畫面完成模型、API 金鑰、預算與專案，再送出第一個任務。模型端點須使用 HTTPS，並相容 OpenAI Chat Completions 或 Responses。
 
 ## Linux x86_64
 

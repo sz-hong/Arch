@@ -35,8 +35,8 @@
 
 支援 HTTPS 的 OpenAI 相容端點，路徑須以 `/chat/completions` 或 `/responses` 結尾。不支援純 HTTP 端點與供應商專屬的原生 API。
 
-1. 在「模型設定」填入網址、模型、上下文容量、最大輸出與費率。
-2. 保持 Core 執行，在 `arch-core` 所在目錄綁定金鑰：
+1. 在「模型設定」填入網址、模型、上下文容量、最大輸出與單價（美元／百萬 tokens）。
+2. 保持 Core 執行，在終端機綁定金鑰。「模型設定」會顯示可直接複製的完整指令，也可在 `arch-core` 所在目錄執行：
 
    ```sh
    ./arch-core --bind-key PROFILE_ID

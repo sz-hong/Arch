@@ -231,7 +231,24 @@ async fn run() -> io::Result<()> {
         Some("--serve") => {
             let dir = arch_ipc::directory()?;
             let server = arch_ipc::Server::acquire(&dir)?;
-            let (cluster, store) = cluster::Cluster::open(&dir).await?;
+            // Studio explains these exit codes, so keep the two causes apart.
+            let opened = match cluster::postgres_bin() {
+                Ok(bin) => cluster::Cluster::open(bin, &dir)
+                    .await
+                    .map_err(|error| (arch_ipc::EXIT_DATABASE_FAILED, error)),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    Err((arch_ipc::EXIT_POSTGRES_MISSING, error))
+                }
+                Err(error) => Err((arch_ipc::EXIT_DATABASE_FAILED, error)),
+            };
+            let (cluster, store) = match opened {
+                Ok(opened) => opened,
+                Err((code, error)) => {
+                    eprintln!("Cannot open the Arch database: {error}");
+                    drop(server); // Release the account lease.
+                    std::process::exit(code);
+                }
+            };
             store.interrupt_active().await.map_err(io::Error::other)?;
             let store = Arc::new(store);
             store.start_embeddings();

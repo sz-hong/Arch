@@ -8,7 +8,7 @@ from navigation import leave, visit
 def exercise(page, calls):
     page.locator(".newChat").click()
     expect(page.locator(".children .chosen")).to_have_text("新對話")
-    page.locator(".model select").select_option(index=1)
+    expect(page.locator(".model select")).not_to_have_value("")  # The only model is preselected.
     panel = page.locator("dialog .tc, .panel:not([hidden]) .tc")
 
     def click(label):
