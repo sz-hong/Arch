@@ -281,6 +281,16 @@ def studio(r, cli, restart):
         panel.get_by_label("送審位置").select_option("github")
         panel.get_by_placeholder("owner/repo").fill("demo/orbit")
         panel.get_by_placeholder("prj_…　留空只送審").fill("prj_demo")
+        # The repository and the site keep separate keys.
+        panel.get_by_label("版本庫金鑰").fill("synthetic-release-token")
+        btn("儲存金鑰").first.click()
+        expect(panel.get_by_text("已儲存。")).to_have_count(1)
+        if folder := os.getenv("ARCH_RELEASE_SHOTS"):
+            page.screenshot(path=str(Path(folder) / "release-keys.png"))
+        for button, text in [(btn("移除金鑰").last, "沒有已儲存的金鑰"), (btn("移除金鑰").first, "已移除這台電腦上的金鑰")]:
+            button.click()
+            btn("確認移除金鑰").click()
+            expect(panel.get_by_text(text)).to_have_count(1)
         btn("預覽送審內容").click()
         expect(btn("確認上傳並送審")).to_be_visible()
         btn("修改").click()

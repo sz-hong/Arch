@@ -7,6 +7,7 @@ use std::{
 };
 mod cluster;
 mod events;
+mod keys;
 mod mcp;
 
 async fn dispatch(store: Arc<arch_adapters::Store>, value: Value) -> arch_ipc::Response {
@@ -136,76 +137,16 @@ async fn run() -> io::Result<()> {
     let version = env!("CARGO_PKG_VERSION");
     match std::env::args().nth(1).as_deref() {
         Some(
-            mode @ ("--bind-release-key"
+            mode @ ("--bind-key"
+            | "--bind-key-stdin"
+            | "--forget-key"
+            | "--bind-release-key"
+            | "--bind-release-key-stdin"
             | "--forget-release-key"
             | "--bind-cloud-key"
+            | "--bind-cloud-key-stdin"
             | "--forget-cloud-key"),
-        ) => {
-            let args = std::env::args().skip(2).collect::<Vec<_>>();
-            let [project, environment, provider, target] = args.as_slice() else {
-                return Err(io::Error::other("expected PROJECT ENV PROVIDER TARGET"));
-            };
-            cluster::configure_vault()?;
-            let binding = if mode.ends_with("-cloud-key") {
-                arch_adapters::vault::cloud_binding
-            } else {
-                arch_adapters::vault::release_binding
-            };
-            let account =
-                binding(project, environment, provider, target).map_err(io::Error::other)?;
-            if mode.starts_with("--bind-") {
-                eprintln!("{project} · {environment} · {provider} · {target}");
-                let key = zeroize::Zeroizing::new(rpassword::prompt_password("Token (hidden): ")?);
-                arch_adapters::vault::store(&account, &key).map_err(io::Error::other)?;
-                println!("Credential saved")
-            } else {
-                arch_adapters::vault::remove(&account).map_err(io::Error::other)?;
-                println!("Credential removed")
-            }
-            Ok(())
-        }
-        Some(mode @ ("--bind-key" | "--bind-key-dialog" | "--forget-key")) => {
-            let id = std::env::args().nth(2).ok_or(io::ErrorKind::InvalidInput)?;
-            let req = json!({"v":1,"id":"vault","method":"profile.get","params":{"profile_id":id}});
-            let data = arch_ipc::request(&arch_ipc::directory()?, &req).await?;
-            let info = &data["result"];
-            let Some(model) = info["model"].as_str() else {
-                return Err(io::Error::other("profile not found"));
-            };
-            let endpoint = info["endpoint"]
-                .as_str()
-                .ok_or(io::ErrorKind::InvalidInput)?;
-            cluster::configure_vault()?;
-            if info["vault_scope"].as_str() != arch_adapters::vault::scope().as_deref() {
-                return Err(io::Error::other(
-                    "Core and CLI use different credential scopes",
-                ));
-            }
-            let account = arch_adapters::vault::binding(&id, endpoint, model);
-            if mode != "--forget-key" {
-                if info["disabled"] == true {
-                    return Err(io::Error::other("profile disabled"));
-                }
-                eprintln!("Model {model} · {endpoint}");
-                let key = if mode == "--bind-key-dialog" {
-                    #[cfg(not(target_os = "macos"))]
-                    return Err(io::ErrorKind::Unsupported.into());
-                    #[cfg(target_os = "macos")]
-                    match prompt_key(model, endpoint)? {
-                        Some(key) => key,
-                        None => return Ok(()),
-                    }
-                } else {
-                    zeroize::Zeroizing::new(rpassword::prompt_password("API key (hidden): ")?)
-                };
-                arch_adapters::vault::store(&account, &key).map_err(io::Error::other)?;
-                println!("Credential saved")
-            } else {
-                arch_adapters::vault::remove(&account).map_err(io::Error::other)?;
-                println!("Credential removed")
-            }
-            Ok(())
-        }
+        ) => keys::run(mode, &std::env::args().skip(2).collect::<Vec<_>>()).await,
         Some("--install-skill") => {
             let id = std::env::args().nth(2).ok_or(io::ErrorKind::InvalidInput)?;
             let mut markdown = String::new();
@@ -314,28 +255,5 @@ async fn run() -> io::Result<()> {
             io::ErrorKind::InvalidInput,
             "use --mcp-serve ID, --bind-key ID, --forget-key ID, --serve, --request, --watch, --serve-probe, --connect, --stop, --probe or --stdio-once",
         )),
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn prompt_key(model: &str, endpoint: &str) -> io::Result<Option<zeroize::Zeroizing<String>>> {
-    use std::ffi::{CString, c_char};
-    unsafe extern "C" {
-        fn arch_prompt_key(destination: *const c_char, buffer: *mut c_char, capacity: usize)
-        -> i32;
-    }
-    let label = CString::new(format!("{model}\n{endpoint}"))?;
-    let mut bytes = zeroize::Zeroizing::new([0u8; 1025]);
-    // SAFETY: the synchronous AppKit call on the main thread borrows both buffers
-    // only for this call and writes at most the passed capacity.
-    let len = unsafe { arch_prompt_key(label.as_ptr(), bytes.as_mut_ptr().cast(), bytes.len()) };
-    match len {
-        0 => Ok(None),
-        1..=1024 => {
-            let value = std::str::from_utf8(&bytes[..len as usize])
-                .map_err(|_| io::ErrorKind::InvalidData)?;
-            Ok(Some(zeroize::Zeroizing::new(value.to_owned())))
-        }
-        _ => Err(io::ErrorKind::InvalidInput.into()),
     }
 }

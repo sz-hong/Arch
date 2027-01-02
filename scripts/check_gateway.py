@@ -124,16 +124,25 @@ def bind(profile):
     assert "Credential saved" in child.before and KEY not in child.before, child.before
 
 
+def manage_key(cli, kind, target, key, **_):
+    """What the desktop shell does: one key in through a pipe, only the outcome back."""
+    name = {"model": "key", "release": "release-key", "cloud": "cloud-key"}[kind]
+    done = cli(*([f"--forget-{name}"] if key is None else [f"--bind-{name}-stdin"]), *target, input=key or "")
+    assert not key or key.strip() not in done.stdout + done.stderr, "the key leaked"
+    reasons = [r for r in ("invalid_credential", "credential_missing", "vault_unavailable") if r in done.stderr]
+    return dict(keyError=(reasons or ["key_failed"])[0]) if done.returncode else None
+
+
 def connect_studio(page, cli):
     streams = ThreadPoolExecutor()
 
     def bridge(command, args):
         if command == "core_hello":
             return json.loads(cli("--connect", check=True).stdout)
-        if command == "core_path":
-            return str(CORE)
         if command == "studio_detach":
             return
+        if command == "manage_key":
+            return manage_key(cli, **args)
         watch = command == "studio_watch"
         method = "events.subscribe" if watch else args["method"]
         data = dict(id=args["id"], v=1, method=method, params=args["params"])
@@ -157,6 +166,7 @@ def connect_studio(page, cli):
       async invoke(command,args={}){
         const cb=channels[args.events?.id]
         const result=await testIPC(command,{...args,events:null})
+        if(result?.keyError)throw result.keyError
         if(!cb)return result
         result.forEach((message,index)=>cb({index,message}))
         cb({index:result.length,end:true})
@@ -182,14 +192,11 @@ def studio(request, cli, restart):
         leave(page)
         visit(page, "模型設定")
         for name, value in dict(endpoint=endpoint, model="sample", version="test-1", context="8192",
-                                max="32", input="1", output="2").items():
+                                max="32", input="1", output="2", key=KEY).items():
             page.locator(f"[name={name}]").fill(value)
-        page.get_by_text("建立模型設定", exact=True).click()
-        page.get_by_title("複製綁定指令").wait_for()
-        profile = page.locator(".models button code").inner_text().split()[-1]
-        bind(profile)
-        page.get_by_text("檢查本機憑證").click()
-        expect(page.locator(".models [role=status]")).to_contain_text("已綁定")
+        page.get_by_text("儲存模型與金鑰", exact=True).click()
+        expect(page.locator(".models")).to_contain_text("API 金鑰：已設定")
+        profile, = [p["profile_id"] for p in request("bound", "profile.list")["items"]]
         leave(page)
         # The only usable model is already selected.
         expect(page.locator(".model select")).to_have_value(profile)

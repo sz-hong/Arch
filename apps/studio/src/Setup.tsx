@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { ArrowRight, Check, RefreshCw } from "lucide-react"
 import { call, money, type Control, type Profile, type Project } from "./client"
-import { ModelForm, ModelKey } from "./Models"
+import { ModelForm, ModelKey, type ApplyModel } from "./Models"
 
 const windows = navigator.platform.startsWith("Win")
 const mac = navigator.platform.startsWith("Mac")
@@ -32,7 +32,7 @@ export function ConnectHelp({ code }: { code: string }) {
       "資料庫無法啟動。請確認磁碟空間足夠，並以一般使用者帳號開啟 Arch，不要使用系統管理員或 root。若曾還原或搬移資料，請先完成還原。請勿刪除公司資料。",
     missing_core: "安裝不完整。請重新解壓或安裝，並讓 Arch Studio 與 arch-core 留在同一個資料夾。",
     timeout: "Core 沒有在時間內回應。首次啟動需要建立資料庫，可能較久，請稍候再試一次。",
-    unsupported_version: "背景執行的 Core 是其他版本。請先停止舊版 Core，再重新開啟 Arch Studio。",
+    unsupported_version: "背景執行的是其他版本的 Arch。請重新啟動電腦，再開啟 Arch Studio。",
     authentication_failed: "無法讀取本機連線憑證。請使用當初安裝 Arch 的帳號開啟，並確認家目錄可以寫入。",
   }
   return <p className="setupHelp">{help[code] ?? "請重新連線。若持續發生，請重新開啟 Arch Studio。"}</p>
@@ -43,12 +43,12 @@ interface Props {
   projects: Project[]
   control: Control
   disabled: boolean
-  apply: (method: string, params: object, done: (id: string) => void) => void
+  apply: ApplyModel
   enable: (limit: number) => void
   finish: (name: string, profile: string) => void
   skip: () => void
 }
-const steps = ["設定模型", "綁定 API 金鑰", "設定每月預算", "建立第一個專案"]
+const steps = ["設定模型與金鑰", "設定每月預算", "建立第一個專案"]
 
 /** Progress comes from Core, so closing Studio midway resumes at the right step. */
 export function Setup({ profiles, projects, control, disabled, apply, enable, finish, skip }: Props) {
@@ -58,6 +58,7 @@ export function Setup({ profiles, projects, control, disabled, apply, enable, fi
   const [bound, setBound] = useState<string>()
   const [budget, setBudget] = useState("")
   const [name, setName] = useState("")
+  const [failure, report] = useState("")
   const model = usable.find((p) => p.profile_id === (picked || bound)) ?? usable.at(-1)
   useEffect(() => {
     let live = true
@@ -86,8 +87,8 @@ export function Setup({ profiles, projects, control, disabled, apply, enable, fi
   const needed = price ? Math.ceil((price.input + price.output) / 1e6) : 0
   const funded = !control.paused && !!control.max_active && control.budget.available >= needed
   const ready = !!model && bound === model.profile_id
-  const done = [!!model, ready, ready && funded, projects.some((p) => !p.archived)]
-  const step = done.slice(0, 3).indexOf(false) === -1 ? 3 : done.indexOf(false)
+  const done = [ready, ready && funded, projects.some((p) => !p.archived)]
+  const step = done.slice(0, 2).indexOf(false) === -1 ? 2 : done.indexOf(false)
   const limit = Math.round(Number(budget) * 1e6)
   const spent = control.budget.spent + control.budget.held
 
@@ -95,7 +96,7 @@ export function Setup({ profiles, projects, control, disabled, apply, enable, fi
     <div className="setup">
       <header>
         <h2>首次設定</h2>
-        <p>完成四個步驟後，就能把第一個任務交給總經理。進度會自動保存。</p>
+        <p>完成三個步驟後，就能把第一個任務交給總經理。進度會自動保存。</p>
       </header>
       <ol className="setupSteps">
         {steps.map((title, i) => (
@@ -106,20 +107,33 @@ export function Setup({ profiles, projects, control, disabled, apply, enable, fi
         ))}
       </ol>
       <section aria-label={steps[step]}>
-        {step === 0 && (
+        {step === 0 && !model && (
           <div className="models">
             <p>
-              Arch 不附模型，需要你自己的 API。請準備供應商的 HTTPS 端點、模型名稱與單價，端點須相容 OpenAI 的
+              Arch 不附模型，需要你自己的 API。請準備供應商的 HTTPS 端點、API 金鑰、模型名稱與單價，端點須相容 OpenAI 的
               Chat Completions 或 Responses。
             </p>
-            <ModelForm disabled={disabled} apply={apply} done={pick} />
+            <ModelForm
+              disabled={disabled}
+              apply={apply}
+              done={(id, failure) => {
+                pick(id)
+                report(failure)
+                if (!failure) setBound(id)
+              }}
+            />
           </div>
         )}
-        {step === 1 && model && (
+        {step === 0 && model && (
           <div className="models">
             <p>
               {model.model} · {model.origin}
             </p>
+            {failure && (
+              <p className="error" role="alert">
+                模型已建立，但金鑰沒有儲存。{failure}
+              </p>
+            )}
             <ModelKey
               key={model.profile_id}
               id={model.profile_id}
@@ -128,7 +142,7 @@ export function Setup({ profiles, projects, control, disabled, apply, enable, fi
             />
           </div>
         )}
-        {step === 2 && model && (
+        {step === 1 && model && (
           <form
             onSubmit={(e) => {
               e.preventDefault()
@@ -161,14 +175,14 @@ export function Setup({ profiles, projects, control, disabled, apply, enable, fi
             </button>
           </form>
         )}
-        {step === 3 && model && (
+        {step === 2 && model && (
           <form
             onSubmit={(e) => {
               e.preventDefault()
               finish(name.trim(), model.profile_id)
             }}
           >
-            {done[3] ? (
+            {done[2] ? (
               <p>設定已完成，可以開始交付任務。</p>
             ) : (
               <label>
@@ -183,15 +197,15 @@ export function Setup({ profiles, projects, control, disabled, apply, enable, fi
                 />
               </label>
             )}
-            <button className="primary" disabled={disabled || (!done[3] && !name.trim())}>
-              {done[3] ? "開始第一個任務" : "建立專案並開始第一個任務"}
+            <button className="primary" disabled={disabled || (!done[2] && !name.trim())}>
+              {done[2] ? "開始第一個任務" : "建立專案並開始第一個任務"}
               <ArrowRight />
             </button>
           </form>
         )}
       </section>
       <button className="link" onClick={skip}>
-        {step === 3 && done[3] ? "關閉" : "稍後再設定"}
+        {step === 2 && done[2] ? "關閉" : "稍後再設定"}
       </button>
     </div>
   )

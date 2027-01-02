@@ -1,20 +1,29 @@
-import { invoke } from "@tauri-apps/api/core"
 import { useEffect, useState } from "react"
-import { Check, Copy, Cpu, KeyRound, Plus, ShieldCheck } from "lucide-react"
+import { Cpu, Plus, ShieldCheck } from "lucide-react"
 import { call, demo, money, type Profile } from "./client"
+import { KeyInput, Keys } from "./Keys"
 
 interface Props {
   profiles: Profile[]
   disabled: boolean
-  apply: (method: string, params: object, done: (id: string) => void) => void
+  apply: ApplyModel
 }
+/** `key` is stored right after the model is created. `failure` explains why it was not. */
+export type ApplyModel = (
+  method: string,
+  params: object,
+  done: (id: string, failure: string) => void,
+  key?: string,
+) => void
 export function Models({ profiles, disabled, apply }: Props) {
   const [adding, create] = useState(!profiles.length)
   const [selected, pick] = useState("")
   const [confirm, ask] = useState(false)
+  const [failure, report] = useState("")
   const selectedProfile = profiles.find((x) => x.profile_id === selected) ?? profiles[0]
-  const change = (id: string) => {
+  const change = (id: string, failure = "") => {
     pick(id)
+    report(failure)
     create(false)
     ask(false)
   }
@@ -27,7 +36,7 @@ export function Models({ profiles, disabled, apply }: Props) {
         </strong>
         <small>HTTPS · SSE · 文字串流</small>
       </div>
-      {demo && <p>離線示範只預覽設定欄位。請在桌面版新增端點及綁定憑證。</p>}
+      {demo && <p>離線示範只預覽設定欄位。請在桌面版新增端點及輸入金鑰。</p>}
       {profiles.length > 0 && (
         <div className="modelList">
           {profiles.map((x) => (
@@ -57,15 +66,12 @@ export function Models({ profiles, disabled, apply }: Props) {
             每百萬 tokens 單價　輸入 {money(p.limits.input_micro_per_million)} · 輸出{" "}
             {money(p.limits.output_micro_per_million)}
           </p>
-          {p.disabled ? (
-            <p>此設定已停用。可在終端機刪除憑證。</p>
-          ) : (
-            <ModelKey id={p.profile_id} disabled={disabled} />
+          {failure && (
+            <p className="error" role="alert">
+              模型已建立，但金鑰沒有儲存。{failure}
+            </p>
           )}
-          <details>
-            <summary>移除憑證</summary>
-            <code>./arch-core --forget-key {p.profile_id}</code>
-          </details>
+          <ModelKey id={p.profile_id} disabled={disabled} removeOnly={p.disabled} />
           {!p.disabled &&
             (confirm ? (
               <>
@@ -104,7 +110,7 @@ export function ModelForm({
   disabled,
   apply,
   done,
-}: Pick<Props, "disabled" | "apply"> & { done: (id: string) => void }) {
+}: Pick<Props, "disabled" | "apply"> & { done: (id: string, failure: string) => void }) {
   const [kind, choose] = useState("chat_completions")
   const [endpoint, locate] = useState("")
   const fix = (next = kind) => locate((value) => complete(value, next === "responses"))
@@ -112,7 +118,8 @@ export function ModelForm({
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        const data = new FormData(e.currentTarget)
+        const form = e.currentTarget
+        const data = new FormData(form)
         const number = (key: string) => Number(data.get(key))
         const text = (key: string) => String(data.get(key)).trim()
         apply(
@@ -129,7 +136,11 @@ export function ModelForm({
               price_version: text("version"),
             },
           },
-          done,
+          (id, failure) => {
+            form.reset() // The page does not keep the key.
+            done(id, failure)
+          },
+          String(data.get("key")),
         )
       }}
     >
@@ -160,6 +171,7 @@ export function ModelForm({
           onBlur={() => fix()}
         />
       </label>
+      <KeyInput label="API 金鑰" />
       <div className="modelGrid">
         <label>
           模型 ID
@@ -192,102 +204,59 @@ export function ModelForm({
       </p>
       <p className="vaultHint">
         <ShieldCheck />
-        API 金鑰在下一步綁定，請勿填在這裡。
+        API 金鑰只存放在這台電腦的系統憑證庫，只會送到上方的端點。
       </p>
       <button disabled={disabled || demo} className="primary">
         <Plus />
-        建立模型設定
+        儲存模型與金鑰
       </button>
     </form>
   )
 }
 
-const nativeKey = !demo && navigator.platform.startsWith("Mac")
-const windows = navigator.platform.startsWith("Win")
-/** Quotes the installed Core path for PowerShell or a POSIX shell. */
-function shell(path: string) {
-  if (windows) return "& '" + path.replaceAll("'", "''") + "'"
-  return /^[\w./@+-]+$/.test(path) ? path : "'" + path.replaceAll("'", "'\\''") + "'"
-}
-
-export function ModelKey({ id, disabled, ready }: { id: string; disabled: boolean; ready?: () => void }) {
-  const [core, locate] = useState(windows ? ".\\arch-core.exe" : "./arch-core")
-  const [binding, bind] = useState(false)
-  const [status, report] = useState("")
-  const [copied, copy] = useState(false)
-  const command = shell(core) + " --bind-key " + id
+export function ModelKey({
+  id,
+  disabled,
+  removeOnly,
+  ready,
+}: {
+  id: string
+  disabled: boolean
+  removeOnly?: boolean
+  ready?: () => void
+}) {
+  const [saved, show] = useState<boolean>()
   useEffect(() => {
-    invoke<string>("core_path")
-      .then(locate)
+    let live = true
+    call<{ available: boolean }>("profile.check", { profile_id: id })
+      .then((r) => live && show(r.available))
       .catch(() => {})
-  }, [])
+    return () => {
+      live = false
+    }
+  }, [id])
   return (
     <>
       <strong>
-        <KeyRound />
-        系統憑證庫
+        <ShieldCheck />
+        API 金鑰{saved !== undefined && (saved ? "：已設定" : "：尚未設定")}
       </strong>
-      {nativeKey && (
-        <button
-          className="primary"
-          disabled={disabled || binding}
-          onClick={async () => {
-            bind(true)
-            report("")
-            try {
-              const saved = await invoke<boolean>("bind_model_key", { profileId: id })
-              report(saved ? "已儲存至鑰匙圈，尚未驗證供應商" : "已取消")
-              if (saved) ready?.()
-            } catch {
-              report("無法儲存，請檢查金鑰格式、Core 版本及鑰匙圈權限")
-            } finally {
-              bind(false)
-            }
-          }}
-        >
-          {binding ? "等待系統視窗…" : "綁定或更新 API Key"}
-        </button>
-      )}
-      <p>請核對完整網址後再輸入金鑰。金鑰存放在作業系統的憑證庫，不會回傳給 Studio。</p>
-      <details open={!nativeKey}>
-        <summary>使用終端機綁定</summary>
-        <ol>
-          <li>{windows ? "從開始功能表開啟 PowerShell。" : "開啟「終端機」。"}</li>
-          <li>貼上下方指令並執行，核對畫面顯示的模型與網址。</li>
-          <li>貼上 API 金鑰後按 Enter。輸入時不會顯示任何字元。</li>
-          <li>看到 Credential saved 後回到這裡檢查。</li>
-        </ol>
-        <button
-          className="vaultHint"
-          title="複製綁定指令"
-          onClick={async () => {
-            await navigator.clipboard.writeText(command)
-            copy(true)
-          }}
-        >
-          <code>{command}</code>
-          {copied ? <Check /> : <Copy />}
-        </button>
-      </details>
-      <div className="resourceLine">
-        <button
-          className="primary"
-          disabled={disabled}
-          onClick={async () => {
-            report("檢查中…")
-            try {
-              const { available } = await call<{ available: boolean }>("profile.check", { profile_id: id })
-              report(available ? "已綁定 · 未連線至供應商" : "找不到憑證或憑證庫不可用")
-              if (available) ready?.()
-            } catch {
-              report("檢查失敗，請確認 Core 連線")
-            }
-          }}
-        >
-          檢查本機憑證
-        </button>
-        <span role="status">{status}</span>
-      </div>
+      <p>
+        {removeOnly
+          ? "此設定已停用。不再使用時，可以移除這台電腦上的金鑰。"
+          : "金鑰只存放在這台電腦的系統憑證庫，儲存後無法從 Arch 讀回。要更換時直接輸入新的金鑰。"}
+      </p>
+      <Keys
+        kind="model"
+        label="API 金鑰"
+        target={[id]}
+        disabled={disabled}
+        removeOnly={removeOnly}
+        changed={(saved) => {
+          show(saved)
+          if (saved) ready?.()
+        }}
+      />
     </>
   )
 }

@@ -1,7 +1,6 @@
 """First run on an empty account: reach the first task by following only what Studio shows."""
 import os
 from pathlib import Path
-import shlex
 import subprocess
 import sys
 import tempfile
@@ -32,19 +31,21 @@ def startup_codes(env, home):
         assert (data / "managed-v1").exists()
 
 
-def scenario(service, env):
+def scenario(service):
     def run_ui(request, cli, restart):
         from check_gateway import connect_studio
         from check_studio import expect, run
 
         def exercise(page):
             fault = ["missing_postgres"]
+
             page.expose_function("testFault", lambda: fault[0])
             connect_studio(page, cli)
             page.add_init_script("""const invoke=window.__TAURI_INTERNALS__.invoke
             window.__TAURI_INTERNALS__.invoke=async(command,args)=>{
               const code=command==='core_hello'&&await testFault()
               if(code)throw code
+              if(command==='quit')return testQuit()
               return invoke(command,args)
             }""")
             page.reload()
@@ -61,27 +62,30 @@ def scenario(service, env):
 
             guide = page.get_by_role("region", name="首次設定")
             current = guide.locator("[aria-current=step]")
-            expect(current).to_contain_text("設定模型")
+            expect(current).to_contain_text("設定模型與金鑰")
             base = service.endpoint.removesuffix("/chat/completions")
             fields = dict(endpoint=base, model=MODEL, context="8192", max="1000", input=INPUT, output=OUTPUT)
             for name, value in fields.items():
                 guide.locator(f"[name={name}]").fill(value)
             expect(guide.locator("[name=endpoint]")).to_have_value(service.endpoint)
             shot(page, "model")
-            guide.get_by_text("建立模型設定", exact=True).click()
+            expect(guide).not_to_contain_text("終端機")
 
-            # The displayed command works as shown, from any directory.
-            expect(current).to_contain_text("綁定 API 金鑰")
-            guide.get_by_text("檢查本機憑證", exact=True).click()
-            expect(guide.get_by_role("status")).to_contain_text("找不到憑證")
+            # A rejected key keeps the new model, explains why, and asks for the key again.
+            save = guide.get_by_role("button", name="儲存模型與金鑰")
+            guide.locator("[name=key]").fill("short")
+            save.click()
+            expect(guide).to_contain_text("模型已建立，但金鑰沒有儲存。金鑰格式不符")
+            expect(guide).to_contain_text("API 金鑰：尚未設定")
+            field = guide.locator("[name=key]")
+            expect(field).to_have_value("")
+            expect(field).to_have_attribute("type", "password")
             shot(page, "key")
             page.reload()  # Closing Studio midway resumes at the same step.
-            expect(current).to_contain_text("綁定 API 金鑰")
-            expect(guide.locator("code")).to_contain_text(str(CORE))
-            command = shlex.split(guide.locator("code").inner_text())
-            assert command[:2] == [str(CORE), "--bind-key"] and len(command) == 3, command
-            synthetic.bind(command[0], command[2], env)
-            guide.get_by_text("檢查本機憑證", exact=True).click()
+            expect(current).to_contain_text("設定模型與金鑰")
+            assert len(request("once", "profile.list")["items"]) == 1
+            field.fill(f" {synthetic.KEY} ")  # Pasted keys often carry a space.
+            field.press("Enter")
 
             expect(current).to_contain_text("設定每月預算")
             save = guide.get_by_text("儲存並啟用任務派送", exact=True)
@@ -123,6 +127,44 @@ def scenario(service, env):
             guide.get_by_text("關閉", exact=True).click()
             expect(guide).to_have_count(0)
 
+            # A saved key can be replaced but never read back.
+            visit(page, "模型設定")
+            models = page.locator(".models").last
+            expect(models).to_contain_text("API 金鑰：已設定")
+            expect(models.locator("[name=key]")).to_have_value("")
+            models.locator("[name=key]").fill(synthetic.KEY)
+            shot(page, "models")
+            models.get_by_role("button", name="儲存金鑰").click()
+            expect(models).to_contain_text("已儲存")
+            expect(models.locator("[name=key]")).to_have_value("")
+            assert synthetic.KEY not in page.content()
+            assert synthetic.KEY not in page.evaluate("JSON.stringify([{...localStorage},{...sessionStorage}])")
+
+            # A model that is no longer used leaves no key behind.
+            page.get_by_role("button", name="移除金鑰", exact=True).click()
+            page.get_by_role("button", name="確認移除金鑰").click()
+            expect(page.locator(".models")).to_contain_text("已移除這台電腦上的金鑰")
+            profile = request("profiles", "profile.list")["items"][0]["profile_id"]
+            assert not request("gone", "profile.check", profile_id=profile)["available"]
+            page.get_by_role("button", name="移除金鑰", exact=True).click()
+            page.get_by_role("button", name="確認移除金鑰").click()
+            expect(page.locator(".models")).to_contain_text("沒有已儲存的金鑰")
+            expect(models).to_contain_text("API 金鑰：尚未設定")
+
+            # Ending Arch asks first, then waits for Core to stop.
+            quits = []
+            page.expose_function("testQuit", lambda: quits.append(1))
+            visit(page, "工作區設定")
+            page.get_by_role("button", name="結束 Arch").click()
+            expect(page.get_by_text("目前沒有進行中的任務")).to_be_visible()
+            shot(page, "quit")
+            assert not quits
+            page.get_by_role("button", name="取消", exact=True).click()
+            page.get_by_role("button", name="結束 Arch").click()
+            page.get_by_role("button", name="確認結束").click()
+            expect(page.get_by_text("正在停止並關閉資料庫")).to_be_visible()
+            assert quits == [1]
+
         run(exercise)
     return run_ui
 
@@ -143,7 +185,7 @@ if __name__ == "__main__":
         try:
             startup_codes(dict(os.environ), home)
             # model=False: no profile, key, budget or project exists yet.
-            check(home, scenario(service, os.environ), model=False)
+            check(home, scenario(service), model=False)
         finally:
             service.close()
     print("Fresh install to first task OK")

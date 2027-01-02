@@ -109,7 +109,7 @@ const errors: Record<string, string> = {
   mcp_denied: "MCP 的授權已失效。",
   auth_failed: "供應商拒絕驗證，請檢查憑證與權限。",
   rate_limited: "已達供應商速率限制，請稍後再試。",
-  credential_missing: "尚未綁定金鑰，請至模型設定查看指令。",
+  credential_missing: "尚未設定金鑰，請到「模型設定」輸入。",
   vault_unavailable: "系統憑證庫無法使用，請確認已解鎖。",
   timeout: "端點回覆逾時，請核對費用。",
   invalid_stream: "串流不完整或格式不符，請核對費用。",

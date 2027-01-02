@@ -12,6 +12,7 @@ arch-protocol.workspace = true
 serde_json.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls"] }
 semver = "1"
+zeroize = "1"
 tauri = { version = "2", features = [] }
 
 [build-dependencies]

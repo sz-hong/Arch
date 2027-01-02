@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react"
 import { Database, Server, Globe, RefreshCw, ShieldCheck, History } from "lucide-react"
 import { call } from "./client"
+import { Keys } from "./Keys"
 import { dollars } from "./Deployment"
 import "./infra.css"
 
@@ -151,7 +152,7 @@ const failures: Record<string, string> = {
   infra_no_charges: "沒有可歸屬的費用",
   infra_access: "帳戶權限不足",
   infra_rate: "請求過於頻繁",
-  credential_missing: "尚未綁定憑證",
+  credential_missing: "尚未設定金鑰",
   vault_unavailable: "無法讀取系統鑰匙圈",
   infra_network: "連線失敗",
   infra_interrupted: "作業中斷",
@@ -299,15 +300,6 @@ function Operation({
     image: needsImage ? image : "",
   }
   const bill = state.bill
-  const cmd =
-    "arch-core --bind-cloud-key " +
-    project_id +
-    " " +
-    data.environment +
-    " " +
-    item.provider +
-    " " +
-    (/^[a-zA-Z0-9_-]+$/.test(account) ? account : "ACCOUNT_ID")
   function reset() {
     show(undefined)
     type("")
@@ -340,13 +332,14 @@ function Operation({
               }}
             />
           </label>
-          <details>
-            <summary>在本機鑰匙圈管理憑證</summary>
-            <p>在終端機執行，依提示輸入 Token。僅限本專案、環境、平台與帳戶。</p>
-            <code>{cmd}</code>
-            <p>移除本機憑證</p>
-            <code>{cmd.replace("--bind-", "--forget-")}</code>
-          </details>
+          <p>金鑰存放在這台電腦的系統憑證庫，儲存後無法讀回，僅限本專案、環境、平台與帳戶使用。</p>
+          <Keys
+            key={item.provider + account}
+            kind="cloud"
+            label="平台金鑰"
+            target={[project_id, data.environment, item.provider, account]}
+            disabled={!account}
+          />
         </>
       )}
       {bill && (

@@ -63,11 +63,6 @@ Node.js 專案需要 Node.js 24，可用 `ARCH_NODE_BIN` 指定路徑。執行�
 > [!NOTE]
 > 遠端操作只以模擬回應測試過，尚未用真實帳戶驗收。首次使用請選擇測試帳戶，並先確認平台費用。
 
-金鑰依專案、環境與平台分開綁定，存放在系統憑證庫：
+金鑰依專案、環境與目標分開綁定，存放在系統憑證庫。送審與發布的金鑰在「發布中心」輸入。雲端平台的金鑰在「雲端規劃 → 基礎設施」切換至「連線模式」並填入帳戶 ID 後輸入。兩者儲存後都無法讀回，只能更換或移除。
 
-```sh
-./arch-core --bind-cloud-key PROJECT ENV PROVIDER ACCOUNT_ID
-./arch-core --bind-release-key PROJECT ENV PROVIDER TARGET
-```
-
-Studio 會顯示填好參數的指令。逾時或中斷後，請先到平台核對結果，Core 不會自動重送。
+逾時或中斷後，請先到平台核對結果，Core 不會自動重送。

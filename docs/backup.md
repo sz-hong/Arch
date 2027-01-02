@@ -7,12 +7,7 @@
 ## 停止服務
 
 1. 在 Studio 暫停公司，確認沒有待對帳或進行中的外部操作。
-2. 關閉 Studio。
-3. 停止 Core：
-
-   ```sh
-   ./arch-core --stop
-   ```
+2. 在「設定 → 工作區設定」按「結束 Arch」，等視窗自動關閉。
 
 ## 手動備份
 
@@ -54,7 +49,7 @@ python3 -B scripts/arch_backup.py restore "$HOME/company.arch" "$HOME/arch-rehea
 
 把 `XDG_DATA_HOME` 設為 `$HOME/arch-rehearsal` 後啟動 Core。還原的公司會維持暫停。確認專案、費用與 Git 紀錄無誤後再恢復，並避免兩份副本同時工作。
 
-API 金鑰不包含在備份內，還原後需要重新綁定。
+API 金鑰不包含在備份內，還原後需要重新輸入。
 
 ## 限制
 

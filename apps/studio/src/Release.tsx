@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { ArrowLeft, GitPullRequest, History, ShieldCheck, Cloud, Files } from "lucide-react"
 import { call } from "./client"
+import { Keys } from "./Keys"
 import type { Status } from "./CodeWorkspace"
 import { Monthly, blankBudget, dollars, within, type Budget } from "./Deployment"
 import "./release.css"
@@ -85,7 +86,7 @@ const issues: Record<string, string> = {
   release_reviews: "未能核對主管及總經理的 GitHub 審查順序、帳號與最新提交。",
   release_ci: "此提交尚無成功的 CI 紀錄，請核對遠端檢查結果。",
   release_unmerged: "請確認已合併到 main，並核對來源分支與提交。",
-  credential_missing: "尚未綁定此目標的憑證。",
+  credential_missing: "這個目標尚未設定金鑰。",
   vault_unavailable: "無法存取系統鑰匙圈。",
   release_health: "網站尚未就緒，或首頁內容與快照不同。",
 }
@@ -309,7 +310,23 @@ export default function Release({ project_id, status, busy, work, back }: Props)
                         />
                       </label>
                     )}
-                    <p>請透過 Core 綁定憑證。此處只填目標名稱，勿輸入金鑰。</p>
+                    <p>金鑰存放在這台電腦的系統憑證庫，儲存後無法讀回，僅限本專案、環境與目標使用。</p>
+                    <Keys
+                      key={provider + repository}
+                      kind="release"
+                      label="版本庫金鑰"
+                      target={[project_id, env.targets.environment, provider, repository]}
+                      disabled={!/^[^/\s]+\/[^/\s]+$/.test(repository)}
+                    />
+                    {plan.vercel && (
+                      <Keys
+                        key={vercel}
+                        kind="release"
+                        label="Vercel 金鑰"
+                        target={[project_id, env.targets.environment, "vercel", vercel]}
+                        disabled={!vercel.startsWith("prj_")}
+                      />
+                    )}
                   </>
                 )}
                 <h3>

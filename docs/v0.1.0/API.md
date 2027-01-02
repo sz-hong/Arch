@@ -54,7 +54,7 @@ Core 最多同時處理 16 條連線。認證到首次回覆限 3 秒。連線�
 | `--request` | 從標準輸入送出一筆命令 |
 | `--watch` | 送出 `events.subscribe` 並逐行輸出事件 |
 
-`system.shutdown` 只供 `--stop` 使用。桌面殼層的 `studio_call` 只轉送白名單內的命令，Core 仍會重新檢查權限與專案範圍。
+`system.shutdown` 只供 `--stop` 與桌面殼層的 `quit` 使用。桌面殼層的 `studio_call` 只轉送白名單內的命令，Core 仍會重新檢查權限與專案範圍。
 
 ### 執行與費用
 
@@ -70,7 +70,7 @@ Core 最多同時處理 16 條連線。認證到首次回覆限 3 秒。連線�
 - 端點必須是 HTTPS，不可夾帶帳密、查詢參數或片段，最多 1,024 bytes。
 - 上下文容量為 1 至一億，最大輸出不得超過上下文容量或 65,536。費率須為正整數。
 - `chat_completions` 端點須支援 `stream_options.include_usage=true`。
-- 金鑰只能由原生命令綁定，協議不接受金鑰或憑證引用。
+- 金鑰不經過本機協議，協議也不接受憑證引用。桌面殼層的 `manage_key` 接受用途、目標與金鑰，經標準輸入交給 Core 輔助程序（`--bind-key-stdin` 等）寫入憑證庫，只回傳成功或錯誤代碼。沒有讀回金鑰的命令。
 
 ### 事件訂閱
 
@@ -90,7 +90,7 @@ Core 最多同時處理 16 條連線。認證到首次回覆限 3 秒。連線�
 | project.archive | project_id | 封存後回傳 project_id、archived=true |
 | session.get | project_id、session_id | 回傳 session_id、project_id、agent_id |
 | session.create / session.list | project_id / project_id 加分頁 | 建立回傳 session_id、project_id、agent_id，預設指定總經理 |
-| profile.create | kind、model、endpoint、limits | 回傳 profile_id。金鑰另以原生命令綁定。範例見下 |
+| profile.create | kind、model、endpoint、limits | 回傳 profile_id。金鑰另行儲存，不放在此命令。範例見下 |
 | profile.list / profile.disable | 分頁 / profile_id | 列表含 ID、類型、模型、origin、limits 及停用狀態。停用回傳 disabled，阻止後續派送 |
 | profile.get / profile.check | profile_id | 原生端取得 id、模型、完整端點及停用狀態 / 回傳 available 布林值 |
 | run.estimate | 同 run.start，省略 approval | input_tokens、max_output_tokens、reserved_usd_micro |

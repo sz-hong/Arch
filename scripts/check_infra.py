@@ -214,9 +214,18 @@ def studio(r, cli, restart):
         expect(panel.locator(".infraBill")).to_have_count(0)
         panel.locator(".cloudOption").first.click()
         panel.get_by_label("帳戶 ID").fill("tea-example")
+        panel.get_by_label("平台金鑰").fill("synthetic-cloud-token")
+        btn("儲存金鑰").click()
+        expect(panel).to_contain_text("已儲存。")
+        for text in ["已移除這台電腦上的金鑰", "沒有已儲存的金鑰"]:
+            btn("移除金鑰").click()
+            btn("確認移除金鑰").click()
+            expect(panel).to_contain_text(text)
         btn("預覽請求").click()
         expect(btn("送出至雲端")).to_be_disabled()
         expect(panel.locator(".infraPlan")).to_contain_text("CREATE staging")
+        if folder := os.getenv("ARCH_INFRA_SHOTS"):
+            page.screenshot(path=str(Path(folder) / "infra-live.png"))
         assert panel.locator(".cloudPanel").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
 
     run(exercise)
