@@ -130,6 +130,8 @@ def connect_studio(page, cli):
     def bridge(command, args):
         if command == "core_hello":
             return json.loads(cli("--connect", check=True).stdout)
+        if command == "core_path":
+            return str(CORE)
         if command == "studio_detach":
             return
         watch = command == "studio_watch"
@@ -180,7 +182,7 @@ def studio(request, cli, restart):
         leave(page)
         visit(page, "模型設定")
         for name, value in dict(endpoint=endpoint, model="sample", version="test-1", context="8192",
-                                max="32", input="1000000", output="2000000").items():
+                                max="32", input="1", output="2").items():
             page.locator(f"[name={name}]").fill(value)
         page.get_by_text("建立模型設定", exact=True).click()
         page.get_by_title("複製綁定指令").wait_for()
@@ -189,7 +191,8 @@ def studio(request, cli, restart):
         page.get_by_text("檢查本機憑證").click()
         expect(page.locator(".models [role=status]")).to_contain_text("已綁定")
         leave(page)
-        page.locator(".model select").select_option(profile)
+        # The only usable model is already selected.
+        expect(page.locator(".model select")).to_have_value(profile)
         page.locator(".composer textarea").fill("API_KEY=synthetic")
         expect(page.locator(".quote[role=status]")).to_contain_text("可能含憑證")
         page.locator(".composer textarea").fill("ok")

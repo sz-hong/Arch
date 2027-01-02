@@ -604,6 +604,8 @@ type Props = {
   scope: Scope
   project: string
   sessionTitle: string
+  preferred: string
+  setup: () => void
   page?: "tools" | "memory"
   host: HTMLElement | null
   agentOpen: boolean
@@ -760,8 +762,19 @@ export function Workspace(props: Props) {
     return () => cleanups.forEach((fn) => fn())
   }, [selected?.run_id, latest?.run_id, refresh, offline])
   const [memory, setMemory] = useState<string[]>([])
-  const [profile, setProfile] = useState(props.employee?.profile_id ?? "")
+  const [profile, setProfile] = useState(props.employee?.profile_id ?? props.preferred)
   const remote = props.profiles.find((p) => p.profile_id === profile && !p.disabled)
+  const usable = props.profiles.filter((p) => !p.disabled)
+  const only = usable.length === 1 ? usable[0].profile_id : ""
+  useEffect(() => {
+    // With one model there is nothing to choose. Every send still asks for consent.
+    if (!profile && only) setProfile(only)
+  }, [profile, only])
+  const ceiling = remote?.limits.max_output_tokens
+  useEffect(() => {
+    // A model can also be chosen without the menu, so keep the output limit within its range.
+    if (ceiling) setLimit((n) => Math.min(n, ceiling))
+  }, [ceiling])
   const external = true
   const [review, setReview] = useState("")
   const [agent, setAgent] = useState<AgentPlan>()
@@ -1011,8 +1024,13 @@ export function Workspace(props: Props) {
                 <h2>{loading ? "讀取中…" : "想先討論什麼？"}</h2>
                 <p>
                   {project} · {speaker} ·{" "}
-                  {remote?.model ?? "請設定模型"}
+                  {remote?.model ?? (usable.length ? "請選擇模型" : "尚未設定模型")}
                 </p>
+                {!offline && !props.archived && !usable.length && (
+                  <button className="primary" onClick={props.setup}>
+                    完成首次設定
+                  </button>
+                )}
               </div>
             ) : (
               runs.map((r, i) => {

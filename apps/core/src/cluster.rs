@@ -46,7 +46,15 @@ pub fn configure_vault() -> io::Result<()> {
     arch_adapters::vault::configure(&marker)
 }
 
-fn postgres_bin() -> io::Result<PathBuf> {
+fn has_tools(dir: &Path) -> bool {
+    ["postgres", "pg_ctl", "initdb"].iter().all(|name| {
+        dir.join(format!("{name}{}", env::consts::EXE_SUFFIX))
+            .is_file()
+    })
+}
+
+/// Fails with `NotFound` only when the PostgreSQL tools are not installed.
+pub fn postgres_bin() -> io::Result<PathBuf> {
     if let Some(root) = arch_adapters::bundled_runtime() {
         let bin = root.join("postgres/bin");
         let version = command(&bin, "postgres")
@@ -60,31 +68,32 @@ fn postgres_bin() -> io::Result<PathBuf> {
     }
     if let Some(path) = env::var_os("ARCH_PG_BIN") {
         let bin = PathBuf::from(path);
-        return bin
-            .is_absolute()
+        return (bin.is_absolute() && has_tools(&bin))
             .then_some(bin)
-            .ok_or(io::ErrorKind::InvalidInput.into());
+            .ok_or(io::ErrorKind::NotFound.into());
     }
     #[cfg(windows)]
-    let candidates = [r"C:\Program Files\PostgreSQL\16\bin"];
+    let candidates = [PathBuf::from(r"C:\Program Files\PostgreSQL\16\bin")];
     #[cfg(target_os = "macos")]
     let candidates = [
         "/opt/homebrew/opt/postgresql@16/bin",
         "/usr/local/opt/postgresql@16/bin",
         "/Library/PostgreSQL/16/bin",
-    ];
+    ]
+    .map(PathBuf::from);
     #[cfg(not(any(windows, target_os = "macos")))]
-    return Ok(PathBuf::new());
-    #[cfg(any(windows, target_os = "macos"))]
+    let candidates = {
+        let path = env::var_os("PATH").unwrap_or_default();
+        let mut dirs: Vec<_> = env::split_paths(&path)
+            .filter(|dir| dir.is_absolute())
+            .collect();
+        // Debian and Ubuntu keep the server tools outside PATH.
+        dirs.push("/usr/lib/postgresql/16/bin".into());
+        dirs
+    };
     candidates
         .into_iter()
-        .map(PathBuf::from)
-        .find(|dir| {
-            ["postgres", "pg_ctl", "initdb"].iter().all(|name| {
-                dir.join(format!("{name}{}", env::consts::EXE_SUFFIX))
-                    .is_file()
-            })
-        })
+        .find(|dir| has_tools(dir))
         .ok_or(io::ErrorKind::NotFound.into())
 }
 
@@ -97,8 +106,7 @@ impl Cluster {
         file.sync_all()
     }
 
-    pub async fn open(socket: &Path) -> io::Result<(Self, arch_adapters::Store)> {
-        let bin = postgres_bin()?;
+    pub async fn open(bin: PathBuf, socket: &Path) -> io::Result<(Self, arch_adapters::Store)> {
         let base = dirs::data_local_dir().ok_or(io::ErrorKind::NotFound)?;
         fs::create_dir_all(&base)?;
         let root = base.join("Arch");

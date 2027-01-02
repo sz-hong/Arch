@@ -54,6 +54,7 @@ import { Oversight } from "./Oversight"
 import { Organization } from "./Organization"
 import { Resources } from "./Resources"
 import { Models } from "./Models"
+import { Connecting, Setup } from "./Setup"
 import { pages as catalog, sectionOf, sections, Visible, type PageName, type SectionTitle } from "./pages"
 import "./style.css"
 
@@ -71,7 +72,9 @@ const errors: Record<string, string> = {
   authentication_failed: "身分驗證失敗，請檢查帳號與目錄權限。",
   unsupported_version: "Core 與 Studio 協議不相容。",
   missing_core: "找不到 Core 執行檔。",
-  timeout: "連線逾時，請檢查 PostgreSQL 與 Core。",
+  missing_postgres: "找不到 PostgreSQL 16。",
+  database_failed: "本機資料庫無法啟動。",
+  timeout: "連線逾時，請重新連線。",
   connection_failed: "與 Core 的連線中斷，草稿已保留。",
   invalid_request: "無法執行，請檢查輸入內容。",
   agent_suspended: "此 Agent 已凍結，請至監察與決策查看。",
@@ -83,6 +86,7 @@ const errors: Record<string, string> = {
   not_found: "找不到項目，請重新整理。",
   budget_exceeded: "預算不足。上限須涵蓋已用與預留金額。",
 }
+const firstTask = "請簡短說明你能怎麼協助這個專案，並列出開始前需要我回答的三個問題。"
 function defaultSession(sessions: Session[] = []) {
   return (
     (sessions.find((s) => !s.employee) ?? sessions.find((s) => !s.employee?.ended) ?? sessions[0])
@@ -164,6 +168,10 @@ function App() {
   const [version, connected] = useState("")
   const [sync, lastSync] = useState("")
   const [error, report] = useState("")
+  const [fault, blame] = useState("")
+  // Undefined follows the company state: a company without projects starts here.
+  const [guide, showGuide] = useState<boolean>()
+  const [preferred, prefer] = useState("")
   const [offline, disconnect] = useState(true)
   const [working, lock] = useState(false)
   const [revision, refresh] = useState(0)
@@ -209,8 +217,10 @@ function App() {
         "price_unknown",
         "not_found",
       ].includes(code)
-    )
+    ) {
+      blame(code)
       disconnect(true)
+    }
   }
   async function perform(fn: () => Promise<void>) {
     if (working) return
@@ -231,6 +241,7 @@ function App() {
     if (innerWidth <= 800) toggleSide(false)
     if (innerWidth <= 1100) toggleInspect(false)
     show(undefined)
+    showGuide(false)
     leave()
     report("")
   }
@@ -420,6 +431,30 @@ function App() {
   }
   const enabled = !!control && !control.paused
   const settings = () => go("settings")
+  const guiding = !offline && !!control && !page && (guide ?? !projects.length)
+  const saveModel = (method: string, params: object, done: (id: string) => void) =>
+    void perform(async () => {
+      const result = await call<{ profile_id: string }>(method, params)
+      await loadProfiles()
+      refresh((n) => n + 1)
+      done(result.profile_id)
+    })
+  const finishSetup = (name: string, profile: string) =>
+    void perform(async () => {
+      const kept = project && !project.archived ? project : projects.find((p) => !p.archived)
+      let id = kept?.project_id
+      if (!id) {
+        const next = await call<Project>("project.create", { name })
+        setProjects((old) => [...old, { ...next, archived: false }])
+        id = next.project_id
+      }
+      const session = await call<Session>("session.create", { project_id: id })
+      setSessions((old) => ({ ...old, [id]: [session, ...(old[id] ?? [])] }))
+      prefer(profile)
+      save((old) => ({ ...old, [scopeKey({ project_id: id, session_id: session.session_id })]: firstTask }))
+      showGuide(false)
+      choose(id, session.session_id)
+    })
   const section = page && sectionOf(page)
   const alerts: Partial<Record<PageName, string>> = {
     ...(control?.oversight_open ? { oversight: control.oversight_open + " 待處理" } : {}),
@@ -437,7 +472,7 @@ function App() {
         (light ? " light" : "") +
         (side ? " withSide" : "") +
         (inspect && session ? " withInspect" : "") +
-        (page ? " paged" : "")
+        (page || guiding ? " paged" : "")
       }
     >
       {side && (
@@ -551,7 +586,7 @@ function App() {
           <span>{page && catalog[page].scope === "company" ? "公司" : projectName}</span>
         </button>
         <ChevronRight />
-        <strong>{page ? catalog[page].title : session ? sessionLabel(session) : "新對話"}</strong>
+        <strong>{page ? catalog[page].title : guiding ? "首次設定" : session ? sessionLabel(session) : "新對話"}</strong>
         <button className="mode" onClick={settings}>
           {demo ? <FlaskConical /> : <Terminal />}
           {demo ? "離線示範" : enabled ? "派送啟用" : "派送暫停"}
@@ -566,7 +601,7 @@ function App() {
         >
           {light ? <Moon /> : <Sun />}
         </button>
-        {!page && (!inspect || !session) && (
+        {!page && !guiding && (!inspect || !session) && (
           <button className="icon" title="顯示執行檢視" onClick={openInspector} disabled={!session}>
             <PanelRight />
           </button>
@@ -593,6 +628,8 @@ function App() {
           close={() => toggleInspect(false)}
           open={openInspector}
           profiles={profiles}
+          preferred={preferred}
+          setup={() => showGuide(true)}
           settings={settings}
           control={control}
           offline={offline}
@@ -605,12 +642,12 @@ function App() {
       ) : (
         <main className="empty">
           <Logo />
-          <h2>{offline ? "連線至 Arch Core" : !project ? "建立第一個專案" : project.name}</h2>
           {offline ? (
-            <button disabled={working} onClick={connect}>
-              {working ? "連線中…" : "重新連線"}
-            </button>
+            <Connecting working={working} code={fault} retry={connect} />
           ) : (
+            <h2>{!project ? "建立第一個專案" : project.name}</h2>
+          )}
+          {!offline && (
             <button className="primary" onClick={newSession}>
               <Plus />
               {!project || project.archived ? "新增專案" : "新對話"}
@@ -630,7 +667,7 @@ function App() {
           {"本機 Core"}
         </button>
       </footer>
-      {error && !modal && (
+      {error && !modal && !(offline && !session) && (
         <div className="toast" role="alert">
           {error}
           <button onClick={connect}>重新連線</button>
@@ -638,6 +675,32 @@ function App() {
             <X />
           </button>
         </div>
+      )}
+      {guiding && (
+        <section className="page guide" aria-label="首次設定">
+          <Setup
+            profiles={profiles}
+            projects={projects}
+            control={control}
+            disabled={working}
+            apply={saveModel}
+            enable={(limit_usd_micro) =>
+              void perform(async () => {
+                await call("limits.set", {
+                  ...control.limits,
+                  period: control.period,
+                  max_active: control.max_active || 1,
+                  limit_usd_micro,
+                })
+                if (control.paused) await call("system.resume", { reason: "Owner · Studio" })
+                setControl(await call("system.status"))
+                refresh((n) => n + 1)
+              })
+            }
+            finish={finishSetup}
+            skip={() => showGuide(false)}
+          />
+        </section>
       )}
       {/* Always mounted: hidden pages keep their drafts and selections. */}
       <section className="page" aria-label={section?.title} hidden={!page}>
@@ -740,14 +803,7 @@ function App() {
                   <Models
                     profiles={profiles}
                     disabled={working || offline}
-                    apply={(method, params, done) =>
-                      void perform(async () => {
-                        const result = await call<{ profile_id: string }>(method, params)
-                        await loadProfiles()
-                        refresh((n) => n + 1)
-                        done(result.profile_id)
-                      })
-                    }
+                    apply={saveModel}
                   />
                 )}
                 {name === "resources" && control && (
@@ -800,6 +856,16 @@ function App() {
                       {enabled ? "暫停並取消公司任務" : "啟用任務派送"}
                     </button>
                     <div className="results">
+                      <button
+                        disabled={offline}
+                        onClick={() => {
+                          leave()
+                          showGuide(true)
+                        }}
+                      >
+                        <Check />
+                        開啟首次設定
+                      </button>
                       <button
                         onClick={() => void connect()}
                       >
