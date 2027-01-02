@@ -1082,9 +1082,17 @@ dialog p,
 :where(.page) p {
   color: var(--sub);
 }
-dialog input,
+/* No specificity, so components can still size their own checkboxes. */
+:where(input[type="checkbox"]) {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--violet);
+}
+dialog input:not(:where([type="checkbox"])),
 dialog textarea,
-:where(.page) input,
+:where(.page) input:not(:where([type="checkbox"])),
 :where(.page) textarea {
   display: block;
   border-radius: 9px;
