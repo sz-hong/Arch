@@ -197,8 +197,7 @@ footer,
 .tools > small,
 .dialogBody > header button,
 .quick button > *:last-child,
-.bottom small,
-.account > svg {
+.bottom small {
   margin-left: auto;
 }
 .quick,
@@ -251,7 +250,9 @@ kbd svg {
   font-weight: 550;
   color: var(--muted);
   font-size: 12px;
-  justify-content: space-between;
+}
+.group span {
+  margin-right: auto;
 }
 nav,
 .inspectScroll,
@@ -262,9 +263,10 @@ dialog {
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
 }
-nav {
+.sidebar nav {
   padding: 0 12px;
-  flex: 1 0 auto;
+  flex: 1 1 0;
+  min-height: 76px;
 }
 .tree {
   margin-bottom: 4px;
@@ -331,7 +333,8 @@ nav {
   color: var(--text);
 }
 .children button.chosen,
-.bottom button[aria-pressed="true"] {
+.group button[aria-pressed="true"],
+.bottom button[aria-current] {
   background: var(--tag);
   color: var(--violet);
 }
@@ -345,23 +348,17 @@ nav {
   border-radius: 2px;
 }
 .bottom {
-  padding-bottom: 14px;
-  gap: 1px;
-}
-.account {
+  padding-block: 10px;
   border-top: 1px solid var(--line);
-  border-radius: 0;
-  justify-content: flex-start;
-  text-align: left;
-  padding: 15px 21px;
-  gap: 11px;
+  gap: 2px;
 }
-.account small {
-  display: block;
-  margin-top: 1px;
+.bottom button {
+  min-width: 0;
 }
-.account > svg {
-  color: var(--muted);
+.bottom small {
+  color: var(--warm);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .avatar,
 .gm {
@@ -405,6 +402,93 @@ nav {
 .mode svg {
   width: 13px;
   color: var(--violet);
+}
+.app.paged > main,
+.app.paged > .inspector {
+  visibility: hidden;
+}
+.app.paged > .top {
+  grid-column: 2/4;
+}
+.paged .children button.chosen {
+  background: none;
+}
+.page {
+  --head: 46px;
+  --room: calc(100dvh - 88px - var(--head));
+  grid-area: 2/2/3/4;
+  z-index: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  color: var(--body);
+}
+.page > header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: var(--head);
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.page > header nav {
+  display: flex;
+  align-self: stretch;
+  gap: 2px;
+  min-width: 0;
+}
+.page > header nav button {
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  padding: 2px 11px 0;
+  color: var(--sub);
+}
+.page > header nav button[aria-current] {
+  color: var(--violet);
+  border-color: var(--violet);
+}
+.page > header nav small {
+  color: var(--warm);
+}
+.pageHost {
+  display: contents;
+}
+.panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  container-type: inline-size;
+}
+.page[hidden],
+.pageHost[hidden],
+.panel[hidden] {
+  display: none;
+}
+.panel:not(.panel-settings) > p,
+.panel-settings,
+.panel-models,
+.panel-resources,
+.panel-memory,
+.panel-tools,
+.panel-employeeFlow {
+  padding: 20px 24px;
+}
+.resources > .resourceTitle:first-child {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+.panel-settings > *,
+.panel > .models,
+.panel > .resources,
+.panel > .tc,
+.panel > .employeeFlow {
+  max-width: 820px;
 }
 main {
   grid-area: 2/2/3/3;
@@ -973,6 +1057,7 @@ dialog::backdrop {
   backdrop-filter: blur(4px);
 }
 .dialogBody {
+  container-type: inline-size;
   padding: 22px;
 }
 .dialogBody > header {
@@ -993,11 +1078,14 @@ dialog .lines {
 dialog .nodes > div {
   padding: 25px 0;
 }
-dialog p {
+dialog p,
+:where(.page) p {
   color: var(--sub);
 }
 dialog input,
-dialog textarea {
+dialog textarea,
+:where(.page) input,
+:where(.page) textarea {
   display: block;
   border-radius: 9px;
   background: var(--bg);
@@ -1218,9 +1306,6 @@ dialog textarea {
   font-size: 12px;
   color: var(--sub);
 }
-dialog:has(.resources) {
-  width: min(710px, 94vw);
-}
 .resources {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -1367,9 +1452,6 @@ dialog:has(.resources) {
   .tools .model > svg:first-child {
     display: none;
   }
-}
-dialog:has(.models) {
-  width: min(620px, 94vw);
 }
 .models {
   font-size: 13px;

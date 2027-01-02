@@ -9,6 +9,7 @@ import sys
 from check_planning import wait
 from check_oversight import act, feed
 from check_training import org
+from navigation import visit
 
 
 def delivery(prompt):
@@ -174,7 +175,7 @@ def studio(cli, connect, stage):
     def exercise(page):
         connect(page, cli)
         page.set_viewport_size(dict(width=1440, height=990))
-        page.locator(".bottom").get_by_text("任務規劃", exact=True).click()
+        visit(page, "任務規劃")
         panel = page.locator(".planning")
         report = panel.locator(".teamReport")
         detail = panel.locator(".planDetail")
@@ -193,7 +194,7 @@ def studio(cli, connect, stage):
             page.screenshot(path=str(Path(folder) / f"{stage}.png"))
         for width in (720, 390):
             page.set_viewport_size(dict(width=width, height=820))
-            for item in ["dialog", ".planDetail", ".teamReport", ".teamReceipt"]:
+            for item in [".page", ".planDetail", ".teamReport", ".teamReceipt"]:
                 assert page.locator(item).evaluate("el=>el.scrollWidth<=el.clientWidth+1"), item
         if stage == "conflict":
             panel.get_by_role("button", name="核對成果").click()

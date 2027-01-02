@@ -1,11 +1,5 @@
-dialog:has(.employeeFlow) {
-  width: min(820px, 95vw);
-}
 .employeeFlow {
-  max-height: 72vh;
-  overflow: auto;
   overflow-wrap: anywhere;
-  padding-right: 6px;
 }
 .employeeFlow .flowBar,
 .employeeFlow fieldset {
@@ -81,7 +75,7 @@ dialog:has(.employeeFlow) {
 .employeeFlow [role="alert"] {
   color: var(--error);
 }
-@media (max-width: 700px) {
+@container (max-width: 700px) {
   .employeeFlow form {
     grid-template-columns: 1fr;
   }

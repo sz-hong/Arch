@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 from check_storage import check
+from navigation import visit
 
 TARGETS = dict(
     environment="staging",
@@ -120,7 +121,7 @@ def studio(r, cli, restart):
     def exercise(page):
         connect_studio(page, cli)
         page.set_default_timeout(16000)
-        page.locator(".bottom").get_by_text("開發工作區", exact=True).click()
+        visit(page, "開發工作區")
         panel = page.locator(".cw")
 
         def button(name):

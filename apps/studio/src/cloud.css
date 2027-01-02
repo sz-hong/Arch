@@ -177,7 +177,7 @@
 .cloudPanel [role="alert"] {
   color: #e88f59;
 }
-@media (max-width: 850px) {
+@container (max-width: 850px) {
   .cloudCols,
   .cloudInputs {
     display: block;

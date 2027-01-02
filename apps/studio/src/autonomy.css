@@ -54,7 +54,7 @@
   padding: 12px;
   border-radius: 8px;
 }
-@media (max-width: 820px) {
+@container (max-width: 820px) {
   .auto .autoChoices {
     grid-template-columns: 1fr;
   }

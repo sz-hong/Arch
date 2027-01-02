@@ -9,6 +9,7 @@ import time
 from check_deployment import configure, TARGETS
 from check_storage import check
 from check_workspace import team, edit, dispatch, wait, PATH, SOURCE
+from navigation import visit
 
 INDEX = "public/index.html"
 COSTS = [500, 0, 700, 600, 0]
@@ -222,7 +223,7 @@ def agent_studio(r, cli, restart):
         connect_studio(page, cli)
         page.set_default_timeout(14000)
         page.set_viewport_size(dict(width=1440, height=960))
-        page.locator(".bottom").get_by_text("開發工作區", exact=True).click()
+        visit(page, "開發工作區")
         panel = page.locator(".cw")
         panel.get_by_role("button",name="發布中心",exact=True).click()
         panel.get_by_label("Git 來源").select_option(agent["oid"])
@@ -256,7 +257,7 @@ def studio(r, cli, restart):
         connect_studio(page, cli)
         page.set_default_timeout(14000)
         page.set_viewport_size(dict(width=1440, height=960))
-        page.locator(".bottom").get_by_text("開發工作區", exact=True).click()
+        visit(page, "開發工作區")
         panel = page.locator(".cw")
 
         def btn(name):

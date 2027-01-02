@@ -9,6 +9,7 @@ from check_storage import check
 from check_research import team
 from check_oversight import act, setup
 from check_deployment import configure
+from navigation import visit
 
 
 def scenario(r, cli, restart):
@@ -135,8 +136,8 @@ def studio(r, cli, restart):
         connect_studio(page, cli)
         page.set_viewport_size(dict(width=1440, height=960))
         page.set_default_timeout(13000)
-        page.locator(".bottom").get_by_text("研發與能力資產", exact=True).click()
-        panel = page.locator(".rd")
+        visit(page, "研發與能力資產")
+        panel = page.locator(".panel:not([hidden]) .rd")
 
         def btn(name):
             return panel.get_by_role("button", name=name, exact=True)
@@ -169,7 +170,7 @@ def studio(r, cli, restart):
             page.screenshot(path=str(Path(folder) / "official.png"))
         for width in [720, 390]:
             page.set_viewport_size(dict(width=width, height=800))
-            for sel in ("dialog", ".rd", ".rdBody", ".rdRows"):
+            for sel in (".page", ".panel:not([hidden]) .rd", ".panel:not([hidden]) .rdBody", ".panel:not([hidden]) .rdRows"):
                 assert page.locator(sel).evaluate("el=>el.scrollWidth<=el.clientWidth+1"), sel
         btn("核准並派發").click()
         expect(panel.locator(".rdBody")).to_contain_text("Skill · 有效至")

@@ -1,16 +1,8 @@
-dialog:has(.ov) {
-  width: min(1210px, 96vw);
-  max-height: 96dvh;
-}
-.dialogBody:has(.ov) {
-  padding: 18px 20px 0;
-}
 .ov {
   display: flex;
   flex-direction: column;
-  height: min(755px, calc(94dvh - 72px));
+  height: var(--room);
   font-size: 13px;
-  margin: 0 -20px;
   overflow-wrap: anywhere;
 }
 .ov fieldset {
@@ -262,7 +254,7 @@ dialog:has(.ov) {
 .ovError {
   padding: 8px 20px;
 }
-@media (max-width: 920px) {
+@container (max-width: 920px) {
   .ov {
     height: auto;
   }

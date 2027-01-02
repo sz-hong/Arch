@@ -10,6 +10,7 @@ import threading
 
 from playwright.sync_api import expect, sync_playwright
 
+from navigation import SECTIONS, leave, visit
 from synthetic import METERED, MODEL, PREFIX
 
 DIST = Path(__file__).resolve().parents[1] / "apps/studio/dist"
@@ -28,7 +29,6 @@ def scenario(request, cli, restart):
         connect_studio(page, cli)
         draft = page.get_by_label("傳送訊息給總經理")
         send = page.get_by_title("送出訊息")
-        dashboard = page.locator(".bottom").get_by_role("button", name="經費與資源")
 
         def folder(name):
             page.locator(".folder").filter(has_text=name).click()
@@ -37,12 +37,12 @@ def scenario(request, cli, restart):
             page.get_by_text("確認外送", exact=True).click()
 
         def limits(**values):
-            dashboard.click()
+            visit(page, "經費與資源")
             for name, value in values.items():
                 page.locator(f"[name={name}]").fill(value)
             page.get_by_text("儲存上限", exact=True).click()
             expect(page.locator(".resources")).to_contain_text("已儲存上限")
-            page.keyboard.press("Escape")
+            leave(page)
 
         # Drafts stay with their own project.
         folder("Orbit Commerce")
@@ -91,14 +91,14 @@ def scenario(request, cli, restart):
         expect(page.locator(".timeline")).to_contain_text("run.cancelled")
 
         # A stopped request may still be billed, so it waits for reconciliation.
-        dashboard.click()
+        visit(page, "經費與資源")
         expect(page.locator(".dispatch")).to_contain_text("待對帳 1")
         page.locator("[name=actual]").fill("1")
         page.locator("[name=ref]").fill("demo-01")
         page.get_by_text("確認入帳").click()
         expect(page.locator(".dispatch")).to_contain_text("待對帳 0")
         expect(page.locator(".balances")).to_contain_text("$0.000098")
-        page.keyboard.press("Escape")
+        leave(page)
         expect(page.locator(".timeline")).to_contain_text("usage.resolved")
 
         # A GPU ceiling cannot be measured here, so dispatch waits for the Owner.
@@ -114,6 +114,37 @@ def scenario(request, cli, restart):
         limits(gpu_percent="")
         expect(page.locator(".response p").last).to_have_text(PREFIX + "排隊測試")
 
+        # Moving between pages neither covers nor loses work in progress.
+        page.set_viewport_size({"width": 1440, "height": 900})
+        draft.fill("切換功能時保留")
+        shown = lambda selector: page.locator(".panel:not([hidden]) " + selector)
+        visit(page, "任務規劃")
+        goal = shown(".planning textarea").first
+        goal.fill("還沒送出的公司目標")
+        for title in [title for titles in SECTIONS.values() for title in titles]:
+            visit(page, title)
+            expect(page.locator("dialog")).to_have_count(0)
+            expect(page.locator(".top strong")).to_have_text(title)
+            expect(page.locator(".panel:not([hidden])")).to_have_count(1)
+            projects = page.locator(".sidebar nav").bounding_box()
+            assert projects["height"] >= 400, projects
+            entries = page.locator(".bottom").bounding_box()
+            assert projects["y"] + projects["height"] <= entries["y"] + 1
+            assert entries["y"] + entries["height"] <= 900
+            assert page.locator(".page").evaluate("el=>el.scrollWidth<=el.clientWidth"), title
+            if folder := os.getenv("ARCH_PAGE_SHOTS"):
+                page.wait_for_timeout(500)
+                page.screenshot(path=str(Path(folder) / f"{title}.png"))
+        visit(page, "任務規劃")
+        expect(goal).to_have_value("還沒送出的公司目標")
+        leave(page)
+        expect(draft).to_have_value("切換功能時保留")
+        page.keyboard.press("Control+k")
+        page.locator("dialog input").fill("監察")
+        page.locator("dialog .results button").first.click()
+        expect(page.locator(".top strong")).to_have_text("監察與決策")
+        leave(page)
+
         page.get_by_title("淺色主題").click()
         page.set_viewport_size({"width": 720, "height": 650})
         expect(page.locator(".sidebar")).to_have_count(0)
@@ -124,7 +155,7 @@ def scenario(request, cli, restart):
         assert page.locator(".app").evaluate("el=>el.scrollWidth===el.clientWidth")
         page.keyboard.press("Control+k")
         page.locator("dialog input").fill("Pulse")
-        page.locator(".results button").first.click()
+        page.locator("dialog .results button").first.click()
         expect(draft).to_have_value("另一個對話")
 
     run(exercise)

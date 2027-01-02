@@ -1,6 +1,8 @@
 import { MemoryCenter } from "./MemoryCenter"
 import { ToolCenter } from "./ToolCenter"
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
+import { Visible } from "./pages"
 import {
   Activity,
   ArrowUp,
@@ -602,8 +604,10 @@ type Props = {
   scope: Scope
   project: string
   sessionTitle: string
-  center?: "tools" | "agent" | "memory"
-  openCenter: () => void
+  page?: "tools" | "memory"
+  host: HTMLElement | null
+  agentOpen: boolean
+  openAgent: () => void
   closeCenter: () => void
   archived: boolean
   showInspector: boolean
@@ -653,6 +657,9 @@ export function Workspace(props: Props) {
   const pane = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const previousHeight = useRef(0)
+  // Pages opened from this session stay mounted until the session changes.
+  const seen = useRef(new Set<string>())
+  if (props.page) seen.current.add(props.page)
   const textarea = useRef<HTMLTextAreaElement>(null)
   const [composing, compose] = useState(false)
   const current = useRef(0)
@@ -869,43 +876,59 @@ export function Workspace(props: Props) {
       setSending(false)
     }
   }
+  const toolCenter = (startAgent: boolean) => (
+    <ToolCenter
+      speaker={speaker}
+      scope={scope}
+      project={project}
+      session={props.sessionTitle}
+      archived={props.archived}
+      paused={control.paused}
+      profile={remote}
+      limit={limit}
+      startAgent={startAgent}
+      agent={agent}
+      apply={(plan) => {
+        setAgent(plan)
+        props.closeCenter()
+      }}
+    />
+  )
   return (
     <>
-      {props.center === "memory" && (
-        <Modal title="知識與記憶" close={props.closeCenter}>
-          {offline || props.archived ? (
-            <p>目前無法讀取記憶，請確認連線與專案狀態。</p>
-          ) : (
-            <MemoryCenter
-              employee={!!props.employee}
-              scope={scope}
-              project={project}
-              session={props.sessionTitle}
-              attached={memory}
-              change={setMemory}
-              local={false}
-            />
-          )}
-        </Modal>
-      )}
-      {props.center && props.center !== "memory" && (
-        <Modal title="工具管理中心" close={props.closeCenter}>
-          <ToolCenter
-            speaker={speaker}
-            scope={scope}
-            project={project}
-            session={props.sessionTitle}
-            archived={props.archived}
-            paused={control.paused}
-            profile={remote}
-            limit={limit}
-            startAgent={props.center === "agent"}
-            agent={agent}
-            apply={(plan) => {
-              setAgent(plan)
-              props.closeCenter()
-            }}
-          />
+      {props.host &&
+        createPortal(
+          <>
+            {seen.current.has("memory") && (
+              <div className="panel panel-memory" hidden={props.page !== "memory"}>
+                <Visible value={props.page === "memory"}>
+                  {offline || props.archived ? (
+                    <p>目前無法讀取記憶，請確認連線與專案狀態。</p>
+                  ) : (
+                    <MemoryCenter
+                      employee={!!props.employee}
+                      scope={scope}
+                      project={project}
+                      session={props.sessionTitle}
+                      attached={memory}
+                      change={setMemory}
+                      local={false}
+                    />
+                  )}
+                </Visible>
+              </div>
+            )}
+            {seen.current.has("tools") && (
+              <div className="panel panel-tools" hidden={props.page !== "tools"}>
+                <Visible value={props.page === "tools"}>{toolCenter(false)}</Visible>
+              </div>
+            )}
+          </>,
+          props.host,
+        )}
+      {props.agentOpen && (
+        <Modal title="多步執行" close={props.closeCenter}>
+          {toolCenter(true)}
         </Modal>
       )}
       {remote && review && review === estimate?.approval && amount !== undefined && (
@@ -1069,7 +1092,7 @@ export function Workspace(props: Props) {
               <button
                 disabled={offline || busy || sending || props.archived}
                 aria-pressed={!!agent}
-                onClick={props.openCenter}
+                onClick={props.openAgent}
               >
                 <Route />
                 {agent ? `多步執行 · 最多 ${agent.max_steps} 步` : "設定多步執行"}

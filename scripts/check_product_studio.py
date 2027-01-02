@@ -9,6 +9,7 @@ from check_product import setup, BAD, LOGIN, TODO
 from check_storage import check
 from check_studio import expect, run
 from check_workspace import team
+from navigation import leave, visit
 
 
 def scenario(request, cli, restart):
@@ -34,7 +35,11 @@ def scenario(request, cli, restart):
             expect(panel.locator(".bpResult")).to_contain_text("計畫 "+ref["plan_id"][:8])
 
         def launch():
-            page.locator(".bottom").get_by_text("開發工作區", exact=True).click()
+            visit(page, "開發工作區")
+            # The page reopens where the Owner left it.
+            back = panel.get_by_role("button", name="返回工作區", exact=True)
+            if back.count():
+                back.click()
             expect(editor).to_be_visible()
             click("建置與預覽")
 
@@ -72,7 +77,7 @@ def scenario(request, cli, restart):
         click("返回工作區")
         click("儲存版本")
         expect(panel.locator(".cwMain")).to_contain_text("已儲存")
-        page.keyboard.press("Escape")
+        leave(page)
         page.get_by_title("淺色主題").click()
         launch()
         panel.locator(".bpTarget").last.click()
@@ -88,22 +93,22 @@ def scenario(request, cli, restart):
         shot("todo")
         for width in (720, 390):
             page.set_viewport_size(dict(width=width, height=720))
-            for selector in ("dialog", ".bp", ".bpDemo"):
+            for selector in (".page", ".bp", ".bpDemo"):
                 assert page.locator(selector).evaluate("el=>el.scrollWidth<=el.clientWidth"), selector
         page.set_viewport_size(dict(width=1440, height=950))
         click("刪除 核對錯誤訊息")
         expect(panel.locator(".bpDemo")).to_contain_text("已完成 1 / 2")
-        page.keyboard.press("Escape")
-        page.locator(".bottom").get_by_text("任務規劃", exact=True).click()
+        leave(page)
+        visit(page, "任務規劃")
         expect(page.locator(".planFoot")).to_contain_text("須重測")
         expect(page.get_by_role("button", name="驗收計畫", exact=True)).to_be_disabled()
-        page.keyboard.press("Escape")
+        leave(page)
         launch()
         panel.locator(".bpTarget").first.click()
         check_link()
         expect(panel.locator(".bpDemo")).to_be_visible()
-        page.keyboard.press("Escape")
-        page.locator(".bottom").get_by_text("任務規劃", exact=True).click()
+        leave(page)
+        visit(page, "任務規劃")
         expect(page.get_by_role("button", name="驗收計畫", exact=True)).to_be_enabled()
 
     run(exercise)
@@ -120,7 +125,7 @@ def remote(request, cli, restart, endpoint, bind, received, connect):
 
     def exercise(page):
         connect(page, cli)
-        page.locator(".bottom").get_by_text("開發工作區", exact=True).click()
+        visit(page, "開發工作區")
         panel = page.locator(".cw")
 
         def click(label):

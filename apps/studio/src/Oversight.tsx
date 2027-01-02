@@ -17,6 +17,7 @@ import {
   UserRound,
 } from "lucide-react"
 import { call, bytes, money, type Project, type Profile, type Control } from "./client"
+import { useResume } from "./pages"
 import "./oversight.css"
 
 const scopes = [
@@ -411,6 +412,9 @@ export function Oversight({ projects, profiles, control, sync }: Props) {
   useEffect(() => {
     reload({ scope: "all" })
   }, [])
+  useResume(() => {
+    if (!pending) void perform(() => load(filters, item?.seq))
+  })
   function ask(kind: Kind, subject: string, target?: Target) {
     report("")
     write("")

@@ -14,6 +14,7 @@ from check_deployment import configure
 from check_storage import check
 from check_bundle import sample as python_sample
 from check_product import setup
+from navigation import visit
 
 ROOT = Path(__file__).resolve().parents[1] / "examples/web"
 
@@ -185,7 +186,7 @@ def studio(r, cli, restart):
     def exercise(page):
         connect_studio(page, cli)
         page.set_default_timeout(15000)
-        page.locator(".bottom").get_by_text("開發工作區", exact=True).click()
+        visit(page, "開發工作區")
         panel = page.locator(".cw")
 
         def click(name):
@@ -227,7 +228,7 @@ def studio(r, cli, restart):
         shot("terminal")
         for width in (720, 390):
             page.set_viewport_size(dict(width=width, height=820))
-            for selector in ("dialog", ".wp", ".wpBrowser", ".wp aside"):
+            for selector in (".page", ".wp", ".wpBrowser", ".wp aside"):
                 assert page.locator(selector).evaluate("el=>el.scrollWidth<=el.clientWidth+1"), selector
             assert frame.locator("body").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
         command.fill("other")

@@ -7,6 +7,7 @@ import tempfile
 from check_gateway import connect_studio
 from check_storage import check
 from check_studio import expect, run
+from navigation import leave, visit
 from synthetic import MODEL, PREFIX
 
 
@@ -32,7 +33,7 @@ def scenario(request, cli, restart):
             panel.get_by_role("button", name=label, exact=True).click()
 
         def open_org():
-            page.locator(".bottom").get_by_text("組織與員工").click()
+            visit(page, "組織與員工")
 
         open_org()
         click("建立部門")
@@ -50,7 +51,7 @@ def scenario(request, cli, restart):
         shot("organization")
         for width in [720, 390]:
             page.set_viewport_size(dict(width=width, height=720))
-            for selector in ["dialog", ".orgBody", ".orgJob"]:
+            for selector in [".page", ".orgBody", ".orgJob"]:
                 assert page.locator(selector).first.evaluate("e=>e.scrollWidth<=e.clientWidth")
         page.set_viewport_size(dict(width=1440, height=950))
         person.get_by_text("直接對話").click()
@@ -63,16 +64,16 @@ def scenario(request, cli, restart):
         page.get_by_text("確認外送", exact=True).click()
         expect(page.locator(".response p")).to_have_text(PREFIX + "請整理實驗基準")
         expect(page.locator(".sender")).to_contain_text("陳映竹")
-        page.locator(".bottom").get_by_text("工具管理中心").click()
+        visit(page, "工具管理中心")
         expect(page.locator(".tc")).to_contain_text("授權給陳映竹")
-        page.keyboard.press("Escape")
-        page.locator(".bottom").get_by_text("知識與記憶").click()
+        leave(page)
+        visit(page, "知識與記憶")
         page.locator(".mc").get_by_text("新增記憶", exact=True).click()
         page.locator(".mc select").last.select_option("department")
         page.get_by_label("記憶內容").fill("初始延遲為 120 毫秒")
         page.locator(".mc").get_by_text("發布記憶", exact=True).click()
         expect(page.locator(".mcText")).to_contain_text("120 毫秒")
-        page.keyboard.press("Escape")
+        leave(page)
         open_org()
         person.get_by_text("調職").click()
         panel.get_by_label("調往部門").select_option(label="工程部")
@@ -80,7 +81,7 @@ def scenario(request, cli, restart):
         panel.get_by_role("checkbox").check()
         click("確認調職")
         expect(person).to_contain_text("軟體工程師")
-        page.keyboard.press("Escape")
+        leave(page)
         expect(draft).to_be_disabled()
         page.get_by_title("淺色主題").click()
         open_org()

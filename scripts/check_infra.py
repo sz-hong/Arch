@@ -9,6 +9,7 @@ import tempfile
 from check_deployment import TARGETS, ROADMAP
 from check_release import save, COSTS
 from check_storage import check
+from navigation import visit
 from synthetic import MODEL
 
 IMAGE = "docker.io/orbit/api@sha256:" + "a" * 64
@@ -181,7 +182,7 @@ def studio(r, cli, restart):
         connect_studio(page, cli)
         page.set_default_timeout(16000)
         page.set_viewport_size(dict(width=1440, height=980))
-        page.locator(".bottom").get_by_text("開發工作區", exact=True).click()
+        visit(page, "開發工作區")
         panel = page.locator(".cw")
 
         def btn(name):

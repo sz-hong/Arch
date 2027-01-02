@@ -1,19 +1,7 @@
-dialog:has(.org) {
-  width: min(960px, 95vw);
-  max-height: 94dvh;
-}
-dialog:has(.org) .dialogBody {
-  padding: 0;
-}
-dialog:has(.org) .dialogBody > header {
-  padding: 16px 22px;
-  margin: 0;
-  border-bottom: 1px solid var(--line);
-}
 .org {
   display: grid;
   grid-template-columns: 235px minmax(0, 1fr);
-  height: min(660px, 76dvh);
+  height: var(--room);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
@@ -211,7 +199,7 @@ dialog:has(.org) .dialogBody > header {
 .orgBody details div {
   padding-top: 6px;
 }
-@media (max-width: 760px) {
+@container (max-width: 760px) {
   .org {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(96px, 28%) minmax(0, 1fr);

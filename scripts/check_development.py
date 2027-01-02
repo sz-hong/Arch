@@ -10,6 +10,7 @@ from check_oversight import act
 from check_product import setup, BAD, LOGIN, TODO
 from check_deployment import configure
 from check_storage import check
+from navigation import leave, visit
 
 
 def wait_batch(r, p, state):
@@ -147,7 +148,7 @@ def studio(r, cli, restart):
         connect_studio(page, cli)
         page.set_default_timeout(12000)
         page.set_viewport_size(dict(width=1440, height=950))
-        page.locator(".bottom").get_by_text("開發工作區", exact=True).click()
+        visit(page, "開發工作區")
         panel = page.locator(".cw")
 
         def click(name):
@@ -160,7 +161,7 @@ def studio(r, cli, restart):
         def narrow():
             for width in (720, 390):
                 page.set_viewport_size(dict(width=width, height=820))
-                for selector in ("dialog", ".dev", ".devDecision", ".devTask"):
+                for selector in (".page", ".dev", ".devDecision", ".devTask"):
                     assert page.locator(selector).evaluate_all(
                         "rows=>rows.length>0&&rows.every(el=>el.scrollWidth<=el.clientWidth+1)"
                     ), selector
@@ -192,8 +193,8 @@ def studio(r, cli, restart):
         expect(panel.locator(".bpDemo")).to_contain_text("核對交付內容")
         click("返回工作區")
         expect(panel.get_by_label("程式碼編輯器")).to_have_value(LOGIN)
-        page.keyboard.press("Escape")
-        page.locator(".bottom").get_by_text("任務規劃", exact=True).click()
+        leave(page)
+        visit(page, "任務規劃")
         expect(page.get_by_role("button", name="驗收計畫", exact=True)).to_be_enabled()
 
     run(exercise)

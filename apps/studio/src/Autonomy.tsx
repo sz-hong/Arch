@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { ArrowRight, CircleCheck, FlaskConical, RefreshCw, ShieldCheck } from "lucide-react"
 import { call, money, type Project } from "./client"
+import { useResume } from "./pages"
 import { Experiments } from "./Experiments"
 import "./autonomy.css"
 
@@ -94,6 +95,12 @@ export function Autonomy({ project, projects }: { project: Project; projects: Pr
   useEffect(() => {
     void work(() => load(pid))
   }, [])
+  useResume(() => {
+    void work(async () => {
+      if (!item) return load(pid, before)
+      setFeed(await call<Feed>("autonomy.list", { project_id: pid, before }))
+    })
+  })
   function open(x: Item, mode: Mode) {
     if (x.branches[mode]) {
       view(x.branches[mode])

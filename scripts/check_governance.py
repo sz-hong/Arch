@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 from check_planning import wait
 from check_oversight import feed, act
+from navigation import visit
 
 
 def remote(r, cli, restart, endpoint, bind, received, connect):
@@ -180,7 +181,7 @@ def studio(cli, connect):
 
     def exercise(page):
         connect(page, cli)
-        page.locator(".bottom").get_by_text("任務規劃", exact=True).click()
+        visit(page, "任務規劃")
         panel = page.locator(".planning")
 
         def click(label):
@@ -193,7 +194,7 @@ def studio(cli, connect):
         def narrow(selector):
             for width in (720, 390):
                 page.set_viewport_size(dict(width=width, height=820))
-                for item in ["dialog", ".planDetail", selector]:
+                for item in [".page", ".planDetail", selector]:
                     assert page.locator(item).evaluate("el=>el.scrollWidth<=el.clientWidth+1"), item
             page.set_viewport_size(dict(width=1440, height=950))
 

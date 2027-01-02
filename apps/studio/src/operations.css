@@ -115,7 +115,7 @@
 .ops .rdError {
   margin-top: 9px;
 }
-@media (max-width: 860px) {
+@container (max-width: 860px) {
   .ops .rdStats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
@@ -203,7 +203,7 @@
 .gmReport .rdLine small + button {
   margin-left: 0;
 }
-@media (max-width: 600px) {
+@container (max-width: 600px) {
   .gmGoal {
     padding: 10px;
   }

@@ -8,6 +8,7 @@ from check_collaboration import setup
 from check_gateway import connect_studio
 from check_storage import check
 from check_studio import expect, run
+from navigation import leave, visit
 
 
 def scenario(request, cli, restart):
@@ -35,7 +36,7 @@ def scenario(request, cli, restart):
             turn.get_by_role("button", name="核准並派送", exact=True).click()
 
         def launch():
-            page.locator(".bottom").get_by_text("協作與會議", exact=True).click()
+            visit(page, "協作與會議")
 
         launch()
         panel.get_by_label("會議議程").fill("退款流程是否符合本週上線條件？請提出測試證據與風險。")
@@ -47,7 +48,7 @@ def scenario(request, cli, restart):
         shot("invite")
         for width in (720, 390):
             page.set_viewport_size(dict(width=width, height=720))
-            for selector in ["dialog", ".coBody", ".coPeople"]:
+            for selector in [".page", ".coBody", ".coPeople"]:
                 assert page.locator(selector).evaluate("el=>el.scrollWidth<=el.clientWidth"), selector
         page.set_viewport_size(dict(width=1440, height=950))
         click("建立會議")
@@ -61,7 +62,7 @@ def scenario(request, cli, restart):
         panel.get_by_label("追蹤事項").fill("補齊退款重試案例，附上測試紀錄。")
         click("確認決議")
         expect(panel).to_contain_text("待追蹤")
-        page.keyboard.press("Escape")
+        leave(page)
         page.get_by_title("淺色主題").click()
         launch()
         panel.locator(".coRail button").filter(has_text="待追蹤").click()

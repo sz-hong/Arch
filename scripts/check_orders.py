@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 from check_deployment import configure
 from check_storage import check
 from check_web import closed
+from navigation import visit
 
 ROOT = Path(__file__).resolve().parents[1] / "examples/orders"
 CATALOG = (ROOT / "shop.json").read_text()
@@ -208,7 +209,7 @@ def studio(r, cli, restart):
         page.set_viewport_size({"width": 1440, "height": 1130})
         connect_studio(page, cli)
         page.set_default_timeout(14000)
-        page.locator(".bottom").get_by_text("開發工作區", exact=True).click()
+        visit(page, "開發工作區")
         panel = page.locator(".cw")
 
         def click(name):

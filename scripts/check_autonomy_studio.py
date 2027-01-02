@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 from check_studio import expect, run
+from navigation import visit
 
 
 def exercise(cli, bridge):
@@ -21,12 +22,12 @@ def exercise(cli, bridge):
         def layouts():
             for width in (720, 390):
                 page.set_viewport_size(dict(width=width,height=740))
-                for selector in ("dialog", ".rdBody", ".auto"):
+                for selector in (".page", ".panel:not([hidden]) .rdBody", ".auto"):
                     assert page.locator(selector).evaluate("e=>e.scrollWidth<=e.clientWidth"), (width,selector)
             page.set_viewport_size(dict(width=1440,height=950))
             body.evaluate("e=>e.scrollTop=0")
 
-        page.locator(".bottom").get_by_text("自主研發",exact=True).click()
+        visit(page, "自主研發")
         expect(body).to_contain_text("庫存門檻判斷")
         expect(body).to_contain_text("品質缺口")
         expect(body).to_contain_text("3 / 3")

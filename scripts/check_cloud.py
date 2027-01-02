@@ -10,6 +10,7 @@ from check_storage import check
 from check_deployment import ROADMAP, fill_goals
 from check_collaboration import collect, wait
 from check_release import save, INDEX
+from navigation import visit
 from synthetic import MODEL
 
 
@@ -163,7 +164,7 @@ def studio(r, cli, restart):
         connect_studio(page, cli)
         page.set_default_timeout(16000)
         page.set_viewport_size(dict(width=1440, height=990))
-        page.locator(".bottom").get_by_text("開發工作區", exact=True).click()
+        visit(page, "開發工作區")
         panel = page.locator(".cw")
 
         def btn(name):

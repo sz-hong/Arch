@@ -14,6 +14,7 @@ import tempfile
 
 from check_product import setup
 from check_storage import check
+from navigation import visit
 
 ROOT = Path(__file__).resolve().parents[1] / "examples/frontend"
 SOURCES = {p.relative_to(ROOT).as_posix(): p.read_text() for p in ROOT.rglob("*") if p.is_file()}
@@ -63,7 +64,7 @@ def studio(r, cli, restart):
     def exercise(page):
         connect_studio(page, cli)
         page.set_default_timeout(15000)
-        page.locator(".bottom").get_by_text("開發工作區", exact=True).click()
+        visit(page, "開發工作區")
         panel = page.locator(".cw")
 
         def click(name):
@@ -119,7 +120,7 @@ def studio(r, cli, restart):
         expect(panel.locator(".feShot")).to_have_count(1)
         for width in (720, 390):
             page.set_viewport_size(dict(width=width, height=820))
-            for selector in ("dialog", ".fe", ".feStage", ".fe aside"):
+            for selector in (".page", ".fe", ".feStage", ".fe aside"):
                 assert page.locator(selector).evaluate("el=>el.scrollWidth<=el.clientWidth+1"), selector
             assert frame.locator("body").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
 

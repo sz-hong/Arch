@@ -1,17 +1,9 @@
-dialog:has(.rd) {
-  width: min(1070px, 96vw);
-  max-height: 96dvh;
-}
-.dialogBody:has(.rd) {
-  padding: 18px 21px 0;
-}
 .rd {
   font-size: 13px;
   overflow-wrap: anywhere;
-  margin: 0 -21px;
   display: flex;
   flex-direction: column;
-  height: min(785px, calc(94dvh - 68px));
+  height: var(--room);
 }
 .rd fieldset {
   min-width: 0;
@@ -277,7 +269,7 @@ dialog:has(.rd) {
   line-height: 1.8;
   color: var(--violet);
 }
-@media (max-width: 900px) {
+@container (max-width: 900px) {
   .rdGrid {
     grid-template-columns: 220px minmax(0, 1fr);
   }
@@ -296,7 +288,7 @@ dialog:has(.rd) {
     gap: 8px;
   }
 }
-@media (max-width: 740px) {
+@container (max-width: 740px) {
   .rd {
     height: auto;
   }

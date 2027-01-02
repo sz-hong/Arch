@@ -8,6 +8,7 @@ from check_gateway import connect_studio
 from check_storage import check
 from check_studio import expect, run
 from check_workspace import PATH, SOURCE, dispatch, edit, team, wait
+from navigation import leave, visit
 
 
 def scenario(request, cli, restart):
@@ -20,7 +21,7 @@ def scenario(request, cli, restart):
         editor = panel.get_by_label("程式碼編輯器")
 
         def launch():
-            page.locator(".bottom").get_by_text("開發工作區", exact=True).click()
+            visit(page, "開發工作區")
 
         def button(name):
             return panel.get_by_role("button", name=name, exact=True)
@@ -41,7 +42,7 @@ def scenario(request, cli, restart):
         path.fill(PATH)
         button("建立草稿").click()
         expect(editor).to_have_value(SOURCE)
-        page.keyboard.press("Escape")
+        leave(page)
         launch()
         expect(editor).to_have_value(SOURCE)
         save()
@@ -84,7 +85,7 @@ def scenario(request, cli, restart):
         shot("diff")
         for width in (720, 390):
             page.set_viewport_size(dict(width=width, height=720))
-            for selector in ("dialog", ".cwMain", ".cwGrid"):
+            for selector in (".page", ".cwMain", ".cwGrid"):
                 assert page.locator(selector).evaluate("el=>el.scrollWidth<=el.clientWidth"), selector
         page.set_viewport_size(dict(width=1440, height=950))
         button("檢查整合結果").click()
@@ -93,14 +94,14 @@ def scenario(request, cli, restart):
         button("整合至 Owner").click()
         button("確認整合").click()
         expect(editor).to_have_value(result)
-        page.keyboard.press("Escape")
+        leave(page)
         page.get_by_title("淺色主題").click()
         launch()
         expect(editor).to_have_value(result)
         shot("editor")
         panel.locator(".cwLog button").last.click()
         expect(panel.get_by_label("歷史版本")).to_have_value(SOURCE)
-        page.keyboard.press("Escape")
+        leave(page)
         base = request("versions", "workspace.status", project_id=project)["head"]
         conflict = dispatch(request, "conflict", edit(project, staff, base, message, result, "請檢查帳號"))
         request("parallel", "workspace.save", project_id=project, head=base, path=PATH,

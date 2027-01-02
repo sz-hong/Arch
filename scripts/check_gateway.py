@@ -15,6 +15,7 @@ import pexpect
 import psycopg
 
 from check_storage import CORE, check
+from navigation import leave, visit
 
 KEY = "arch-synthetic-only-30287"
 calls = []
@@ -172,12 +173,12 @@ def studio(request, cli, restart):
         page.get_by_text("建立專案", exact=True).click()
         page.locator(".mode").click()
         page.get_by_text("啟用任務派送", exact=True).click()
-        page.locator(".bottom").get_by_role("button", name="經費與資源").click()
+        visit(page, "經費與資源")
         page.locator("[name=budget]").fill("50000")
         page.get_by_text("儲存上限", exact=True).click()
         expect(page.locator(".balances")).to_contain_text("$0.050000")
-        page.keyboard.press("Escape")
-        page.locator(".bottom").get_by_text("模型設定", exact=True).click()
+        leave(page)
+        visit(page, "模型設定")
         for name, value in dict(endpoint=endpoint, model="sample", version="test-1", context="8192",
                                 max="32", input="1000000", output="2000000").items():
             page.locator(f"[name={name}]").fill(value)
@@ -187,7 +188,7 @@ def studio(request, cli, restart):
         bind(profile)
         page.get_by_text("檢查本機憑證").click()
         expect(page.locator(".models [role=status]")).to_contain_text("已綁定")
-        page.keyboard.press("Escape")
+        leave(page)
         page.locator(".model select").select_option(profile)
         page.locator(".composer textarea").fill("API_KEY=synthetic")
         expect(page.locator(".quote[role=status]")).to_contain_text("可能含憑證")
@@ -228,11 +229,11 @@ def studio(request, cli, restart):
         expect(page.locator(".historySources p")).to_contain_text("follow-up")
         assert len(received[-1]) == 6
 
-        page.locator(".bottom").get_by_text("模型設定", exact=True).click()
+        visit(page, "模型設定")
         page.get_by_text("停用設定", exact=True).click()
         page.get_by_text("確認停用", exact=True).click()
         expect(page.locator(".models section")).to_contain_text("此設定已停用")
-        page.keyboard.press("Escape")
+        leave(page)
         expect(page.locator(".model select")).to_have_value("")
         subprocess.run([CORE, "--forget-key", profile], check=True)
 

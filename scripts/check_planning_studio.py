@@ -7,6 +7,7 @@ import tempfile
 from check_gateway import connect_studio
 from check_studio import run, expect
 from check_storage import check
+from navigation import leave, visit
 
 
 def scenario(request, cli, restart):
@@ -28,7 +29,7 @@ def scenario(request, cli, restart):
                 page.screenshot(path=str(Path(folder) / f"{name}.png"))
 
         def launch():
-            page.locator(".bottom").get_by_text("任務規劃", exact=True).click()
+            visit(page, "任務規劃")
 
         launch()
         panel.get_by_label("專案目標").fill("設計小型電商訂閱費用試算器，支援月繳與年繳方案")
@@ -40,7 +41,7 @@ def scenario(request, cli, restart):
         shot("preview")
         for w in [720, 390]:
             page.set_viewport_size(dict(width=w, height=720))
-            for selector in ["dialog", ".planGraph", ".planDetail", ".planNav"]:
+            for selector in [".page", ".planGraph", ".planDetail", ".planNav"]:
                 assert page.locator(selector).evaluate("el=>el.scrollWidth<=el.clientWidth")
         page.set_viewport_size(dict(width=1440, height=950))
         click("確認分工並啟動")
@@ -53,7 +54,7 @@ def scenario(request, cli, restart):
         expect(panel.locator(".planTitle b")).to_have_text("待驗收", timeout=15000)
         expect(panel.locator(".planDetail details")).to_have_count(2)
         expect(panel.locator(".planDetail")).to_contain_text("保留年繳折扣")
-        page.keyboard.press("Escape")
+        leave(page)
         page.get_by_title("淺色主題").click()
         launch()
         expect(panel.locator(".planTitle b")).to_have_text("待驗收")

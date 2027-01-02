@@ -11,6 +11,7 @@ import {
   XCircle,
 } from "lucide-react"
 import { call, bytes, money, type Control, type Project } from "./client"
+import { useResume } from "./pages"
 import { Training } from "./Training"
 import "./research.css"
 
@@ -248,6 +249,12 @@ export function Research({
   useEffect(() => {
     void perform(() => load(pid))
   }, [])
+  useResume(() => {
+    void perform(async () => {
+      if (!study) return load(pid, page)
+      setFeed(await call<Feed>("research.list", { project_id: pid, before: page }))
+    })
+  })
   const team = feed?.team
   function apply() {
     if (!decision || !study) return

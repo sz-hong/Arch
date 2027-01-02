@@ -152,7 +152,7 @@
   font: 13px monospace;
   padding: 10px 0;
 }
-@media (max-width: 850px) {
+@container (max-width: 850px) {
   .wpBody {
     display: block;
     height: auto;

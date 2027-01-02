@@ -2,13 +2,14 @@
 import os
 from pathlib import Path
 from check_studio import run, expect
+from navigation import visit
 
 
 def exercise(cli, bridge, project_id):
     def test(page):
         bridge(page, cli)
         page.set_default_timeout(15000)
-        panel = page.locator(".pf")
+        panel = page.locator(".panel:not([hidden]) .pf")
         body = panel.locator(".rdBody")
         learn = body.locator(".learn")
 
@@ -22,12 +23,12 @@ def exercise(cli, bridge, project_id):
         def layouts():
             for width in (720, 390):
                 page.set_viewport_size(dict(width=width, height=740))
-                for sel in ("dialog", ".rdBody", ".learn"):
+                for sel in (".page", ".panel:not([hidden]) .rdBody", ".learn"):
                     assert page.locator(sel).evaluate("e=>e.scrollWidth<=e.clientWidth"), (sel, width)
             page.set_viewport_size(dict(width=1440, height=950))
             body.evaluate("e=>e.scrollTop=0")
 
-        page.locator(".bottom").get_by_text("員工能力與履歷", exact=True).click()
+        visit(page, "員工能力與履歷")
         # The isolation fixture has two projects, ordered by random UUID.
         project = panel.get_by_label("履歷專案")
         project.select_option(value=project_id)

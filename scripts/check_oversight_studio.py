@@ -8,6 +8,7 @@ from check_gateway import connect_studio
 from check_oversight import setup, feed
 from check_storage import check
 from check_studio import expect, run
+from navigation import leave, visit
 from synthetic import METERED, MODEL
 
 
@@ -29,7 +30,7 @@ def scenario(request, cli, restart):
         pane = panel.locator(".ovPane")
 
         def launch():
-            page.locator(".bottom").get_by_text("監察與決策", exact=True).click()
+            visit(page, "監察與決策")
             expect(pane).to_contain_text("決策證據")
 
         def click(name):
@@ -70,7 +71,7 @@ def scenario(request, cli, restart):
         decide("啟用自動凍結", "核准由監察部門在重複越權時介入")
         decide("凍結總經理", "暫停跨專案派送，複查工具授權與預算。")
         assert feed(request)["frozen"][0]["agent_id"] == feed(request)["gm"]
-        page.keyboard.press("Escape")
+        leave(page)
         page.get_by_title("淺色主題").click()
         launch()
         click("介入紀錄")
@@ -79,7 +80,7 @@ def scenario(request, cli, restart):
         shot("freeze")
         for width in (720, 390):
             page.set_viewport_size(dict(width=width, height=720))
-            for selector in ("dialog", ".ov", ".ovPane", ".ovRows"):
+            for selector in (".page", ".ov", ".ovPane", ".ovRows"):
                 assert page.locator(selector).evaluate("el=>el.scrollWidth<=el.clientWidth"), selector
         page.set_viewport_size(dict(width=1440, height=950))
         decide("解除凍結", "已結清")

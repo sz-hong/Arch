@@ -8,6 +8,7 @@ from check_gateway import connect_studio
 from check_storage import check
 from check_studio import expect, run
 from check_training import org, prepare, roster
+from navigation import visit
 
 
 def scenario(request, cli, restart):
@@ -20,7 +21,7 @@ def scenario(request, cli, restart):
     def exercise(page):
         connect_studio(page, cli)
         page.set_default_timeout(6000)
-        panel = page.locator(".rd")
+        panel = page.locator(".panel:not([hidden]) .rd")
         tab = panel.locator(".rdTraining")
 
         def click(text):
@@ -39,7 +40,7 @@ def scenario(request, cli, restart):
             if path := os.getenv("ARCH_TRAINING_SHOTS"):
                 page.screenshot(animations="disabled", path=str(Path(path) / f"{name}.png"))
 
-        page.locator(".bottom").get_by_text("研發與能力資產", exact=True).click()
+        visit(page, "研發與能力資產")
         click("部門培訓")
         panel.get_by_label("培訓部門").select_option(value=dept)
         decide("發布至部門")
@@ -62,7 +63,7 @@ def scenario(request, cli, restart):
         tab.get_by_text("Iris", exact=True).click()
         for width in (720, 390):
             page.set_viewport_size(dict(width=width, height=740))
-            for sel in ("dialog", ".rd", ".rdBody", ".rdTraining", ".rdRoster"):
+            for sel in (".page", ".panel:not([hidden]) .rd", ".panel:not([hidden]) .rdBody", ".rdTraining", ".rdRoster"):
                 assert page.locator(sel).evaluate("el=>el.scrollWidth<=el.clientWidth"), sel
         page.set_viewport_size(dict(width=1440, height=950))
         decide("撤銷授權")

@@ -8,6 +8,7 @@ from check_gateway import connect_studio
 from check_research import setup, job, until
 from check_storage import check
 from check_studio import expect, run
+from navigation import leave, visit
 
 
 def scenario(request, cli, restart):
@@ -21,11 +22,11 @@ def scenario(request, cli, restart):
 
     def exercise(page):
         connect_studio(page, cli)
-        panel = page.locator(".rd")
+        panel = page.locator(".panel:not([hidden]) .rd")
         body = panel.locator(".rdBody")
 
         def open_panel():
-            page.locator(".bottom").get_by_text("研發與能力資產", exact=True).click()
+            visit(page, "研發與能力資產")
             expect(body).to_contain_text("固定報價月均換算")
             expect(panel.locator(".rdRows button")).to_have_count(3)
 
@@ -56,7 +57,7 @@ def scenario(request, cli, restart):
         panel.get_by_label("能力輸入").fill("報價月均 TWD 120 優惠")
         click("執行能力")
         expect(panel.get_by_role("alert")).to_contain_text("沒有呼叫模型")
-        page.keyboard.press("Escape")
+        leave(page)
         page.get_by_title("淺色主題").click()
         open_panel()
         panel.get_by_label("能力輸入").fill("報價月均 TWD 2400 年繳")
@@ -65,7 +66,7 @@ def scenario(request, cli, restart):
         shot("asset")
         for width in (720, 390):
             page.set_viewport_size(dict(width=width, height=740))
-            for sel in ("dialog", ".rd", ".rdBody", ".rdRows"):
+            for sel in (".page", ".panel:not([hidden]) .rd", ".panel:not([hidden]) .rdBody", ".panel:not([hidden]) .rdRows"):
                 assert page.locator(sel).evaluate("el=>el.scrollWidth<=el.clientWidth"), sel
         page.set_viewport_size(dict(width=1440, height=950))
         decide("停用能力")
