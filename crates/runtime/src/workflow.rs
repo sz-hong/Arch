@@ -213,7 +213,12 @@ pub struct Message {
     pub reply: Option<String>,
 }
 impl Board {
-    fn dependencies<'a>(&'a self, id: &'a str, t: &'a Task) -> impl Iterator<Item = &'a String> {
+    /// Tasks that must be completed first: explicit needs, then direct children.
+    pub fn dependencies<'a>(
+        &'a self,
+        id: &'a str,
+        t: &'a Task,
+    ) -> impl Iterator<Item = &'a String> {
         t.needs.iter().chain(
             self.tasks
                 .iter()
@@ -324,9 +329,12 @@ impl Board {
         eligible.into_iter().map(|(_, id)| id).collect()
     }
     pub fn pinned(&self, t: &Task) -> Result<&Template> {
+        self.template(&t.template, t.version)
+    }
+    pub fn template(&self, name: &str, version: u64) -> Result<&Template> {
         self.templates
-            .get(&t.template)
-            .and_then(|v| v.iter().find(|v| v.version == t.version))
+            .get(name)
+            .and_then(|v| v.iter().find(|v| v.version == version))
             .ok_or("unknown_workflow")
     }
     pub fn current(&self, t: &Task) -> Result<&Stage> {

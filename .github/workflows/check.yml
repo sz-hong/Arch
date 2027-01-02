@@ -51,6 +51,7 @@ jobs:
           python -B scripts/check_budget.py
           python -B scripts/check_gateway.py
           python -B scripts/check_setup.py
+          python -B scripts/check_handoff.py
           python -B scripts/check_gateway.py --studio
           python -B scripts/check_gateway.py --agent --studio
           python -B scripts/check_studio.py

@@ -203,6 +203,9 @@ export function EmployeeFlow({ project, control, profiles }: { project: Project;
       <p>
         可逐次確認，或授權指定模型自動執行至任務累計上限。包含先前支出及退回重跑，每次最多輸出 1,024 tokens。停用會撤銷授權，已送出請求仍可能計費。
       </p>
+      <p>
+        每次執行都會附上已通過的前階段成果、相依任務的成果，以及被退回的上一版，一併送往該員工的模型供應商。
+      </p>
       {Object.entries(board.tasks)
         .sort(([, a], [, b]) => b.order - a.order)
         .map(([id, t]) => {
