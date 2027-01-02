@@ -59,6 +59,12 @@ def answer(prompt):
         # Keep the task and source versions. Repeating every upstream answer would exceed the output limit.
         lines = re.findall(r"^(?:目標|工作|退回理由|上游)　.*$", prompt, re.M)
         return PREFIX + "\n".join(dict.fromkeys(line[:160] for line in lines))
+    if prompt.startswith("{") and "objective" in (work := json.loads(prompt)):
+        # Employee workflow. Name the work and the feedback, so tests can follow each version.
+        text = f"{PREFIX}{work['goal']} / {work['stage']} / {work['feedback']}"
+        if "外洩" in work["goal"]:
+            text += " api_key: synthetic-leak"
+        return text + "。詳細內容" * 180 if "長篇" in work["goal"] else text
     return PREFIX + prompt
 
 
