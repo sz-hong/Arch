@@ -36,18 +36,11 @@
 支援 HTTPS 的 OpenAI 相容端點，路徑須以 `/chat/completions` 或 `/responses` 結尾。不支援純 HTTP 端點與供應商專屬的原生 API。
 
 1. 在「模型設定」填入網址、模型、上下文容量、最大輸出與單價（美元／百萬 tokens）。
-2. 保持 Core 執行，在終端機綁定金鑰。「模型設定」會顯示可直接複製的完整指令，也可在 `arch-core` 所在目錄執行：
-
-   ```sh
-   ./arch-core --bind-key PROFILE_ID
-   ```
-
-   Windows 請用 `.\arch-core.exe`。輸入前先核對畫面上的網址，輸入時不會顯示金鑰。
-
-   macOS 也可在「模型設定」按「綁定或更新 API Key」，在系統視窗輸入（下一個發行版起提供）。
-
+2. 按「綁定或更新金鑰」，在開啟的系統視窗核對模型與完整網址，再輸入金鑰。金鑰直接寫入系統憑證庫，不經過 Studio 畫面。
 3. 在「經費與資源」設定當月預算與執行名額。
-4. 不再使用時，先停用該設定，再執行 `./arch-core --forget-key PROFILE_ID`。
+4. 不再使用時，先停用該設定，再按「移除金鑰」。
+
+沒有桌面環境時，可在 `arch-core` 所在目錄執行 `./arch-core --bind-key PROFILE_ID` 與 `./arch-core --forget-key PROFILE_ID`。Windows 請用 `.\arch-core.exe`。
 
 端點、模型與費率建立後不能修改，要調整請新增一組設定。
 

@@ -32,7 +32,7 @@ export function ConnectHelp({ code }: { code: string }) {
       "資料庫無法啟動。請確認磁碟空間足夠，並以一般使用者帳號開啟 Arch，不要使用系統管理員或 root。若曾還原或搬移資料，請先完成還原。請勿刪除公司資料。",
     missing_core: "安裝不完整。請重新解壓或安裝，並讓 Arch Studio 與 arch-core 留在同一個資料夾。",
     timeout: "Core 沒有在時間內回應。首次啟動需要建立資料庫，可能較久，請稍候再試一次。",
-    unsupported_version: "背景執行的 Core 是其他版本。請先停止舊版 Core，再重新開啟 Arch Studio。",
+    unsupported_version: "背景執行的是其他版本的 Arch。請重新啟動電腦，再開啟 Arch Studio。",
     authentication_failed: "無法讀取本機連線憑證。請使用當初安裝 Arch 的帳號開啟，並確認家目錄可以寫入。",
   }
   return <p className="setupHelp">{help[code] ?? "請重新連線。若持續發生，請重新開啟 Arch Studio。"}</p>

@@ -1,5 +1,6 @@
 """Stage 43. Disposable company, synthetic provider responses, no live requests."""
 
+from functools import partial
 import json
 import os
 import time
@@ -9,6 +10,7 @@ import tempfile
 from check_deployment import TARGETS, ROADMAP
 from check_release import save, COSTS
 from check_storage import check
+from key_window import Display
 from navigation import visit
 from synthetic import MODEL
 
@@ -172,7 +174,7 @@ def scenario(r, cli, restart):
     print("Infrastructure isolation, preflight, idempotence, image recovery, provider scope and restart OK")
 
 
-def studio(r, cli, restart):
+def studio(r, cli, restart, display):
     from check_gateway import connect_studio
     from check_studio import run, expect
 
@@ -180,6 +182,8 @@ def studio(r, cli, restart):
 
     def exercise(page):
         connect_studio(page, cli)
+        display.connect(page, cli, [(False, "synthetic-cloud-token"), (True, "Return")])
+        page.reload()
         page.set_default_timeout(16000)
         page.set_viewport_size(dict(width=1440, height=980))
         visit(page, "開發工作區")
@@ -214,9 +218,16 @@ def studio(r, cli, restart):
         expect(panel.locator(".infraBill")).to_have_count(0)
         panel.locator(".cloudOption").first.click()
         panel.get_by_label("帳戶 ID").fill("tea-example")
+        for action, text in [("綁定或更新金鑰", "已儲存至系統憑證庫"), ("移除金鑰", "已移除"), ("移除金鑰", "沒有已儲存")]:
+            btn(action).click()
+            if action == "移除金鑰":
+                btn("確認移除金鑰").click()
+            expect(panel).to_contain_text(text)
         btn("預覽請求").click()
         expect(btn("送出至雲端")).to_be_disabled()
         expect(panel.locator(".infraPlan")).to_contain_text("CREATE staging")
+        if folder := os.getenv("ARCH_INFRA_SHOTS"):
+            page.screenshot(path=str(Path(folder) / "infra-live.png"))
         assert panel.locator(".cloudPanel").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
 
     run(exercise)
@@ -231,4 +242,5 @@ if __name__ == "__main__":
         check(Path(home), scenario)
     if "--studio" in sys.argv:
         with tempfile.TemporaryDirectory(prefix="arch43-ui-") as home:
-            check(Path(home), studio)
+            with Display() as display:
+                check(Path(home), partial(studio, display=display))

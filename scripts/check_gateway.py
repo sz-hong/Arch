@@ -130,8 +130,6 @@ def connect_studio(page, cli):
     def bridge(command, args):
         if command == "core_hello":
             return json.loads(cli("--connect", check=True).stdout)
-        if command == "core_path":
-            return str(CORE)
         if command == "studio_detach":
             return
         watch = command == "studio_watch"
@@ -185,11 +183,11 @@ def studio(request, cli, restart):
                                 max="32", input="1", output="2").items():
             page.locator(f"[name={name}]").fill(value)
         page.get_by_text("建立模型設定", exact=True).click()
-        page.get_by_title("複製綁定指令").wait_for()
-        profile = page.locator(".models button code").inner_text().split()[-1]
+        page.get_by_role("button", name="綁定或更新金鑰").wait_for()
+        profile, = [p["profile_id"] for p in request("bound", "profile.list")["items"]]
         bind(profile)
         page.get_by_text("檢查本機憑證").click()
-        expect(page.locator(".models [role=status]")).to_contain_text("已綁定")
+        expect(page.locator(".models [role=status]").last).to_contain_text("已綁定")
         leave(page)
         # The only usable model is already selected.
         expect(page.locator(".model select")).to_have_value(profile)

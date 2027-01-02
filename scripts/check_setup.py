@@ -1,13 +1,13 @@
 """First run on an empty account: reach the first task by following only what Studio shows."""
 import os
 from pathlib import Path
-import shlex
 import subprocess
 import sys
 import tempfile
 
 import synthetic
 from check_storage import CORE, check
+from key_window import Display
 from navigation import visit
 
 MODEL, INPUT, OUTPUT = "synthetic-setup", "0.25", "1"
@@ -32,21 +32,25 @@ def startup_codes(env, home):
         assert (data / "managed-v1").exists()
 
 
-def scenario(service, env):
+def scenario(service, display):
     def run_ui(request, cli, restart):
         from check_gateway import connect_studio
         from check_studio import expect, run
 
         def exercise(page):
             fault = ["missing_postgres"]
+            typed = []
+
             page.expose_function("testFault", lambda: fault[0])
             connect_studio(page, cli)
             page.add_init_script("""const invoke=window.__TAURI_INTERNALS__.invoke
             window.__TAURI_INTERNALS__.invoke=async(command,args)=>{
               const code=command==='core_hello'&&await testFault()
               if(code)throw code
+              if(command==='quit')return testQuit()
               return invoke(command,args)
             }""")
+            display.connect(page, cli, typed, shots("window"))
             page.reload()
 
             # A failed start explains the cause and the remedy, then recovers in place.
@@ -70,18 +74,26 @@ def scenario(service, env):
             shot(page, "model")
             guide.get_by_text("建立模型設定", exact=True).click()
 
-            # The displayed command works as shown, from any directory.
             expect(current).to_contain_text("綁定 API 金鑰")
             guide.get_by_text("檢查本機憑證", exact=True).click()
-            expect(guide.get_by_role("status")).to_contain_text("找不到憑證")
+            expect(guide).to_contain_text("找不到憑證")
             shot(page, "key")
             page.reload()  # Closing Studio midway resumes at the same step.
             expect(current).to_contain_text("綁定 API 金鑰")
-            expect(guide.locator("code")).to_contain_text(str(CORE))
-            command = shlex.split(guide.locator("code").inner_text())
-            assert command[:2] == [str(CORE), "--bind-key"] and len(command) == 3, command
-            synthetic.bind(command[0], command[2], env)
+            expect(guide).not_to_contain_text("終端機")
+
+            # The key is typed into a system window, and the page only learns the outcome.
+            button = guide.get_by_role("button", name="綁定或更新金鑰")
+            typed[:] = [(False, "typed-then-cancelled"), (True, "Escape")]
+            button.click()
+            expect(guide).to_contain_text("已取消")
+            typed[:] = [(False, "short"), (True, "Return")]
+            button.click()
+            expect(guide).to_contain_text("金鑰格式不符")
             guide.get_by_text("檢查本機憑證", exact=True).click()
+            expect(guide).to_contain_text("找不到憑證")
+            typed[:] = [(False, synthetic.KEY), (True, "Return")]
+            button.click()
 
             expect(current).to_contain_text("設定每月預算")
             save = guide.get_by_text("儲存並啟用任務派送", exact=True)
@@ -123,14 +135,44 @@ def scenario(service, env):
             guide.get_by_text("關閉", exact=True).click()
             expect(guide).to_have_count(0)
 
+            # A model that is no longer used leaves no key behind.
+            visit(page, "模型設定")
+            page.get_by_role("button", name="移除金鑰", exact=True).click()
+            page.get_by_role("button", name="確認移除金鑰").click()
+            expect(page.locator(".models")).to_contain_text("已移除這台電腦上的金鑰")
+            profile = request("profiles", "profile.list")["items"][0]["profile_id"]
+            assert not request("gone", "profile.check", profile_id=profile)["available"]
+            page.get_by_role("button", name="移除金鑰", exact=True).click()
+            page.get_by_role("button", name="確認移除金鑰").click()
+            expect(page.locator(".models")).to_contain_text("沒有已儲存的金鑰")
+
+            # Ending Arch asks first, then waits for Core to stop.
+            quits = []
+            page.expose_function("testQuit", lambda: quits.append(1))
+            visit(page, "工作區設定")
+            page.get_by_role("button", name="結束 Arch").click()
+            expect(page.get_by_text("目前沒有進行中的任務")).to_be_visible()
+            shot(page, "quit")
+            assert not quits
+            page.get_by_role("button", name="取消", exact=True).click()
+            page.get_by_role("button", name="結束 Arch").click()
+            page.get_by_role("button", name="確認結束").click()
+            expect(page.get_by_text("正在停止並關閉資料庫")).to_be_visible()
+            assert quits == [1]
+
         run(exercise)
     return run_ui
 
 
+def shots(name):
+    folder = os.environ.get("ARCH_SHOTS")
+    return folder and f"{folder}/setup-{name}.png"
+
+
 def shot(page, name):
-    if folder := os.environ.get("ARCH_SHOTS"):
+    if path := shots(name):
         page.wait_for_timeout(300)
-        page.screenshot(path=f"{folder}/setup-{name}.png")
+        page.screenshot(path=path)
 
 
 if __name__ == "__main__":
@@ -143,7 +185,8 @@ if __name__ == "__main__":
         try:
             startup_codes(dict(os.environ), home)
             # model=False: no profile, key, budget or project exists yet.
-            check(home, scenario(service, os.environ), model=False)
+            with Display() as display:
+                check(home, scenario(service, display), model=False)
         finally:
             service.close()
     print("Fresh install to first task OK")

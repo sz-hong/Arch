@@ -13,11 +13,11 @@ int arch_prompt_key(const char *destination, char *buffer, size_t capacity) {
         [edit.submenu addItemWithTitle:@"全選" action:@selector(selectAll:) keyEquivalent:@"a"];
         app.mainMenu = menu;
         NSAlert *alert = [NSAlert new];
-        alert.messageText = @"Arch · 綁定或更新 API Key";
+        alert.messageText = @"Arch · 綁定或更新金鑰";
         alert.informativeText = [NSString stringWithFormat:
-            @"請確認模型及完整網址。儲存將覆寫這個設定的鑰匙圈項目。\n\n%s", destination];
+            @"請確認下列目標後輸入金鑰。儲存會覆寫這個目標原有的金鑰。\n\n%s", destination];
         NSSecureTextField *field = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(0, 0, 420, 28)];
-        field.placeholderString = @"API Key";
+        field.placeholderString = @"金鑰";
         alert.accessoryView = field;
         [alert addButtonWithTitle:@"儲存至鑰匙圈"];
         [alert addButtonWithTitle:@"取消"].keyEquivalent = @"\033";

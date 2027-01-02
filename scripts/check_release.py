@@ -1,5 +1,6 @@
 """Stage 41. Disposable Git, Core and PostgreSQL. Never supply live credentials."""
 
+from functools import partial
 import os
 from pathlib import Path
 import subprocess
@@ -8,6 +9,7 @@ import tempfile
 import time
 from check_deployment import configure, TARGETS
 from check_storage import check
+from key_window import Display
 from check_workspace import team, edit, dispatch, wait, PATH, SOURCE
 from navigation import visit
 
@@ -244,7 +246,7 @@ def agent_studio(r, cli, restart):
     run(exercise)
 
 
-def studio(r, cli, restart):
+def studio(r, cli, restart, display):
     from check_gateway import connect_studio
     from check_studio import run, expect
 
@@ -255,6 +257,9 @@ def studio(r, cli, restart):
 
     def exercise(page):
         connect_studio(page, cli)
+        typed = [(False, "synthetic-release-token"), (True, "Return")]
+        display.connect(page, cli, typed)
+        page.reload()
         page.set_default_timeout(14000)
         page.set_viewport_size(dict(width=1440, height=960))
         visit(page, "開發工作區")
@@ -281,6 +286,18 @@ def studio(r, cli, restart):
         panel.get_by_label("送審位置").select_option("github")
         panel.get_by_placeholder("owner/repo").fill("demo/orbit")
         panel.get_by_placeholder("prj_…　留空只送審").fill("prj_demo")
+        # The repository and the site keep separate keys.
+        btn("綁定或更新金鑰").first.click()
+        expect(panel.get_by_text("已儲存至系統憑證庫")).to_have_count(1)
+        typed[:] = [(True, "Escape")]
+        btn("綁定或更新金鑰").last.click()
+        expect(panel.get_by_text("已取消")).to_have_count(1)
+        if folder := os.getenv("ARCH_RELEASE_SHOTS"):
+            page.screenshot(path=str(Path(folder) / "release-keys.png"))
+        for button, text in [(btn("移除金鑰").last, "沒有已儲存的金鑰"), (btn("移除金鑰").first, "已移除這台電腦上的金鑰")]:
+            button.click()
+            btn("確認移除金鑰").click()
+            expect(panel.get_by_text(text)).to_have_count(1)
         btn("預覽送審內容").click()
         expect(btn("確認上傳並送審")).to_be_visible()
         btn("修改").click()
@@ -317,6 +334,7 @@ if __name__ == "__main__":
         check(Path(home), lambda *args: scenario(*args, Path(home)))
     if "--studio" in sys.argv:
         with tempfile.TemporaryDirectory(prefix="arch41-ui-") as home:
-            check(Path(home), studio)
+            with Display() as display:
+                check(Path(home), partial(studio, display=display))
         with tempfile.TemporaryDirectory(prefix="arch41-agent-") as home:
             check(Path(home), agent_studio)

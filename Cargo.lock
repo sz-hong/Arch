@@ -91,6 +91,7 @@ version = "0.1.0"
 dependencies = [
  "arch-ipc",
  "arch-protocol",
+ "gtk",
  "reqwest",
  "semver",
  "serde_json",

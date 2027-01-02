@@ -1,4 +1,5 @@
 import { Updates } from "./Updates"
+import { Quit } from "./Quit"
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import {
@@ -885,6 +886,7 @@ function App() {
                         </button>
                       )}
                     </div>
+                    {!demo && <Quit control={control} />}
                   </>
                 )}
               </Visible>

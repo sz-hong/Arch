@@ -56,9 +56,10 @@ pub fn store(account: &str, key: &str) -> Result<(), &'static str> {
         .map_err(|_| "vault_unavailable")
 }
 pub fn remove(account: &str) -> Result<(), &'static str> {
-    entry(account)?
-        .delete_credential()
-        .map_err(|_| "vault_unavailable")
+    entry(account)?.delete_credential().map_err(|e| match e {
+        keyring::Error::NoEntry => "credential_missing",
+        _ => "vault_unavailable",
+    })
 }
 pub(crate) async fn load(account: String) -> Result<Zeroizing<String>, &'static str> {
     let task = tokio::task::spawn_blocking(move || {

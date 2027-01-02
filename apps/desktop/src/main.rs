@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "linux")]
+mod ask_key;
 mod studio;
 mod updates;
 use std::{
@@ -73,9 +75,10 @@ async fn connect(
     Err(io::ErrorKind::TimedOut.into())
 }
 
+static CONNECT: Mutex<()> = Mutex::const_new(());
+
 #[tauri::command]
 async fn core_hello() -> Result<arch_ipc::Hello, &'static str> {
-    static CONNECT: Mutex<()> = Mutex::const_new(());
     let _guard = CONNECT.lock().await;
     let dir = arch_ipc::directory().map_err(|_| "authentication_failed")?;
     connect(&dir, launch).await.map_err(|err| match err.kind() {
@@ -91,57 +94,126 @@ async fn core_hello() -> Result<arch_ipc::Hello, &'static str> {
     })
 }
 
-/// The installed Core path, so the key command works from any directory.
+/// Binds or removes one key. Only the target crosses the bridge. The helper shows the
+/// system window and writes directly to the OS credential store.
 #[tauri::command]
-fn core_path() -> Result<String, &'static str> {
-    std::env::current_exe()
-        .ok()
-        .map(|exe| exe.with_file_name(format!("arch-core{}", std::env::consts::EXE_SUFFIX)))
-        .and_then(|path| path.to_str().map(str::to_owned))
-        .ok_or("missing_core")
-}
-
-#[tauri::command]
-async fn bind_model_key(
+async fn manage_key(
     window: tauri::WebviewWindow,
-    profile_id: String,
+    action: String,
+    kind: String,
+    target: Vec<String>,
 ) -> Result<bool, &'static str> {
-    if !cfg!(target_os = "macos")
-        || window.label() != "main"
-        || !studio::uuid(&serde_json::json!(profile_id))
-    {
+    if window.label() != "main" {
         return Err("invalid_request");
     }
+    let mode = key_mode(&action, &kind, &target).ok_or("invalid_request")?;
     static LOCK: Mutex<()> = Mutex::const_new(());
     let _guard = LOCK.try_lock().map_err(|_| "busy")?;
-    // Only the immutable profile ID crosses the bridge. The helper resolves the
-    // destination from Core and writes directly to the OS credential store.
     tokio::task::spawn_blocking(move || {
         let helper = std::env::current_exe()
             .map_err(|_| "missing_core")?
-            .with_file_name("arch-core");
-        let result = Command::new(helper)
-            .args(["--bind-key-dialog", &profile_id])
+            .with_file_name(format!("arch-core{}", std::env::consts::EXE_SUFFIX));
+        let mut command = Command::new(helper);
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x08000000);
+        let result = command
+            .arg(mode)
+            .args(target)
             .stdin(Stdio::null())
-            .stderr(Stdio::null())
             .output()
             .map_err(|_| "missing_core")?;
         if !result.status.success() {
-            return Err("binding_failed");
+            let reason = String::from_utf8_lossy(&result.stderr);
+            return Err([
+                "invalid_credential",
+                "credential_missing",
+                "vault_unavailable",
+                "window_unavailable",
+            ]
+            .into_iter()
+            .find(|code| reason.contains(code))
+            .unwrap_or("binding_failed"));
         }
-        Ok(result.stdout == b"Credential saved\n")
+        Ok(result.stdout.starts_with(b"Credential "))
     })
     .await
     .map_err(|_| "binding_failed")?
 }
 
+fn key_mode(action: &str, kind: &str, target: &[String]) -> Option<&'static str> {
+    let (bind, forget, count) = match kind {
+        "model" => ("--bind-key-dialog", "--forget-key", 1),
+        "release" => ("--bind-release-key-dialog", "--forget-release-key", 4),
+        "cloud" => ("--bind-cloud-key-dialog", "--forget-cloud-key", 4),
+        _ => return None,
+    };
+    // Core validates the rest of a release or cloud target.
+    if target.len() != count
+        || !studio::uuid(&serde_json::json!(target[0]))
+        || target.iter().any(|v| v.len() > 256 || v.contains('\0'))
+    {
+        return None;
+    }
+    match action {
+        "bind" => Some(bind),
+        "forget" => Some(forget),
+        _ => None,
+    }
+}
+
+/// Stops Core and its database, then closes Studio. Updates may replace files afterwards.
+#[tauri::command]
+async fn quit(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<(), &'static str> {
+    if window.label() != "main" {
+        return Err("invalid_request");
+    }
+    let _guard = CONNECT.lock().await; // A reconnecting page must not start Core again.
+    let dir = arch_ipc::directory().map_err(|_| "authentication_failed")?;
+    stop(&dir, Duration::from_secs(40))
+        .await
+        .map_err(|err| match err.kind() {
+            io::ErrorKind::Unsupported => "unsupported_version",
+            io::ErrorKind::PermissionDenied => "authentication_failed",
+            _ => "stop_failed",
+        })?;
+    app.exit(0);
+    Ok(())
+}
+
+async fn stop(dir: &std::path::Path, limit: Duration) -> io::Result<()> {
+    match arch_ipc::shutdown(dir).await {
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::ConnectionRefused | io::ErrorKind::NotFound
+            ) =>
+        {
+            return Ok(()); // Not running.
+        }
+        result => result?,
+    }
+    // Core removes this file last, after PostgreSQL has stopped.
+    let key = dir.join("session.key");
+    tokio::time::timeout(limit, async {
+        while key.exists() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .map_err(|_| io::ErrorKind::TimedOut.into())
+}
+
 fn main() {
+    #[cfg(target_os = "linux")]
+    if std::env::args().nth(1).as_deref() == Some("--ask-key") {
+        std::process::exit(ask_key::run(&std::env::args().nth(2).unwrap_or_default()));
+    }
     tauri::Builder::default()
         .manage(studio::Streams::default())
         .invoke_handler(tauri::generate_handler![
             core_hello,
-            core_path,
-            bind_model_key,
+            manage_key,
+            quit,
             updates::check_updates,
             studio::studio_call,
             studio::studio_watch,
@@ -181,7 +253,9 @@ mod tests {
         );
         std::fs::write(&key, saved).unwrap();
         assert_eq!(services.len(), 1);
-        arch_ipc::shutdown(&dir).await.unwrap();
+        stop(&dir, Duration::from_secs(5)).await.unwrap();
+        assert!(!key.exists());
+        stop(&dir, Duration::from_secs(5)).await.unwrap(); // Already stopped.
         services.join_next().await.unwrap().unwrap().unwrap();
         for (code, reason) in [
             (arch_ipc::EXIT_POSTGRES_MISSING, "missing_postgres"),
@@ -191,5 +265,27 @@ mod tests {
             assert_eq!(connect(&dir, failed).await.unwrap_err().to_string(), reason);
         }
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn key_commands_accept_only_known_targets() {
+        let id = "0190a0c4-0000-7000-8000-000000000000".to_owned();
+        let one = [id.clone()];
+        let four = ["staging", "render", "tea-sample"];
+        let four: Vec<_> = [id].into_iter().chain(four.map(str::to_owned)).collect();
+        assert_eq!(key_mode("bind", "model", &one), Some("--bind-key-dialog"));
+        assert_eq!(
+            key_mode("forget", "cloud", &four),
+            Some("--forget-cloud-key")
+        );
+        for (action, kind, target) in [
+            ("bind", "model", &four[..]),
+            ("bind", "release", &one[..]),
+            ("serve", "model", &one[..]),
+            ("bind", "--stop", &one[..]),
+            ("bind", "model", &["--help".to_owned()][..]),
+        ] {
+            assert_eq!(key_mode(action, kind, target), None);
+        }
     }
 }

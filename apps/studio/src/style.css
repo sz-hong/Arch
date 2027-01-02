@@ -1318,6 +1318,10 @@ dialog textarea,
   gap: 12px;
   align-items: center;
 }
+.quitActions {
+  display: flex;
+  gap: 10px;
+}
 .resourceTitle {
   color: var(--text);
   border-top: 1px solid var(--line);

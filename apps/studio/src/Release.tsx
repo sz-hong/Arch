@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { ArrowLeft, GitPullRequest, History, ShieldCheck, Cloud, Files } from "lucide-react"
 import { call } from "./client"
+import { Keys } from "./Keys"
 import type { Status } from "./CodeWorkspace"
 import { Monthly, blankBudget, dollars, within, type Budget } from "./Deployment"
 import "./release.css"
@@ -309,7 +310,25 @@ export default function Release({ project_id, status, busy, work, back }: Props)
                         />
                       </label>
                     )}
-                    <p>請透過 Core 綁定憑證。此處只填目標名稱，勿輸入金鑰。</p>
+                    <p>此處只填目標名稱，勿輸入金鑰。金鑰在系統視窗輸入，僅限本專案、環境與目標使用。</p>
+                    <strong>版本庫金鑰</strong>
+                    <Keys
+                      key={provider + repository}
+                      kind="release"
+                      target={[project_id, env.targets.environment, provider, repository]}
+                      disabled={!/^[^/\s]+\/[^/\s]+$/.test(repository)}
+                    />
+                    {plan.vercel && (
+                      <>
+                        <strong>Vercel 金鑰</strong>
+                        <Keys
+                          key={vercel}
+                          kind="release"
+                          target={[project_id, env.targets.environment, "vercel", vercel]}
+                          disabled={!vercel.startsWith("prj_")}
+                        />
+                      </>
+                    )}
                   </>
                 )}
                 <h3>

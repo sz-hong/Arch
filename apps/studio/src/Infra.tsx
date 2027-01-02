@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react"
 import { Database, Server, Globe, RefreshCw, ShieldCheck, History } from "lucide-react"
 import { call } from "./client"
+import { Keys } from "./Keys"
 import { dollars } from "./Deployment"
 import "./infra.css"
 
@@ -299,15 +300,6 @@ function Operation({
     image: needsImage ? image : "",
   }
   const bill = state.bill
-  const cmd =
-    "arch-core --bind-cloud-key " +
-    project_id +
-    " " +
-    data.environment +
-    " " +
-    item.provider +
-    " " +
-    (/^[a-zA-Z0-9_-]+$/.test(account) ? account : "ACCOUNT_ID")
   function reset() {
     show(undefined)
     type("")
@@ -340,13 +332,13 @@ function Operation({
               }}
             />
           </label>
-          <details>
-            <summary>在本機鑰匙圈管理憑證</summary>
-            <p>在終端機執行，依提示輸入 Token。僅限本專案、環境、平台與帳戶。</p>
-            <code>{cmd}</code>
-            <p>移除本機憑證</p>
-            <code>{cmd.replace("--bind-", "--forget-")}</code>
-          </details>
+          <p>金鑰在系統視窗輸入，存放在這台電腦的系統憑證庫，僅限本專案、環境、平台與帳戶使用。</p>
+          <Keys
+            key={item.provider + account}
+            kind="cloud"
+            target={[project_id, data.environment, item.provider, account]}
+            disabled={!account}
+          />
         </>
       )}
       {bill && (

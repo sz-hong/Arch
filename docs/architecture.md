@@ -26,7 +26,7 @@ flowchart LR
 | Gateway | 模型協議、用量解析、送出前複核 | 不自動重送結果不明的付費請求 |
 | Worker | 在受限程序內讀檔、執行測試與預覽 | 不連網，不取得資料庫憑證 |
 
-每個作業系統帳號只會有一個 Core。Studio 啟動時先嘗試連線，沒有服務才會啟動新的 Core。關閉視窗不會停止 Core，要停止時執行 `arch-core --stop`。
+每個作業系統帳號只會有一個 Core。Studio 啟動時先嘗試連線，沒有服務才會啟動新的 Core。關閉視窗不會停止 Core，任務會繼續執行。要停止時，在「工作區設定」按「結束 Arch」。桌面殼層會等資料庫關閉後才結束。
 
 本機 IPC 在 Linux 與 macOS 使用私有目錄內的 Unix socket，在 Windows 使用限目前帳號的 named pipe。連線雙方會互相驗證。訊息格式見[本機協議](v0.1.0/API.md)。
 

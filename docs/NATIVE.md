@@ -11,14 +11,14 @@
 1. 安裝 [Git for Windows](https://git-scm.com/download/win)、[PostgreSQL 16](https://www.postgresql.org/download/windows/) 的伺服器與命令列工具，以及 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。使用預設位置 `C:\Program Files\Git` 和 `C:\Program Files\PostgreSQL\16`。
 2. 在 PowerShell 執行 `Get-FileHash .\Arch-Windows-x86_64.zip -Algorithm SHA256`，與同名 .sha256 比對。
 3. 完整解壓，進入 Arch Studio 資料夾，保留兩個 exe 在一起。雙擊 **arch-desktop.exe**。
-4. 關閉視窗後如需停止服務，確認工作已儲存，再從該資料夾執行 `.\arch-core.exe --stop`。
+4. 關閉視窗後，任務會在背景繼續執行。要完全停止，在「設定 → 工作區設定」按「結束 Arch」。
 
 ### macOS 13 以上
 
 1. 使用 [Homebrew](https://brew.sh/) 執行 `brew install git postgresql@16`。也可使用 Apple 的 Command Line Tools 和安裝於 /Library/PostgreSQL/16 的 PostgreSQL。
 2. 在下載目錄執行 `shasum -a 256 -c Arch-macOS-arm64.zip.sha256`。Intel 請替換為對應檔名。
 3. 使用 Finder 完整解壓。將 **Arch Studio.app** 拖到「應用程式」並開啟。
-4. 確認工作已儲存後，如需停止背景服務，執行 `"/Applications/Arch Studio.app/Contents/MacOS/arch-core" --stop`。
+4. 關閉視窗後，任務會在背景繼續執行。要完全停止，在「設定 → 工作區設定」按「結束 Arch」。
 
 ## 首次使用
 
