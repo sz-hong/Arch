@@ -152,7 +152,7 @@ const failures: Record<string, string> = {
   infra_no_charges: "沒有可歸屬的費用",
   infra_access: "帳戶權限不足",
   infra_rate: "請求過於頻繁",
-  credential_missing: "尚未綁定憑證",
+  credential_missing: "尚未設定金鑰",
   vault_unavailable: "無法讀取系統鑰匙圈",
   infra_network: "連線失敗",
   infra_interrupted: "作業中斷",
@@ -332,10 +332,11 @@ function Operation({
               }}
             />
           </label>
-          <p>金鑰在系統視窗輸入，存放在這台電腦的系統憑證庫，僅限本專案、環境、平台與帳戶使用。</p>
+          <p>金鑰存放在這台電腦的系統憑證庫，儲存後無法讀回，僅限本專案、環境、平台與帳戶使用。</p>
           <Keys
             key={item.provider + account}
             kind="cloud"
+            label="平台金鑰"
             target={[project_id, data.environment, item.provider, account]}
             disabled={!account}
           />

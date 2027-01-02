@@ -49,7 +49,7 @@ python3 -B scripts/arch_backup.py restore "$HOME/company.arch" "$HOME/arch-rehea
 
 把 `XDG_DATA_HOME` 設為 `$HOME/arch-rehearsal` 後啟動 Core。還原的公司會維持暫停。確認專案、費用與 Git 紀錄無誤後再恢復，並避免兩份副本同時工作。
 
-API 金鑰不包含在備份內，還原後需要重新綁定。
+API 金鑰不包含在備份內，還原後需要重新輸入。
 
 ## 限制
 

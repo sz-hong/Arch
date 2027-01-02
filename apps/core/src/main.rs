@@ -138,13 +138,13 @@ async fn run() -> io::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some(
             mode @ ("--bind-key"
-            | "--bind-key-dialog"
+            | "--bind-key-stdin"
             | "--forget-key"
             | "--bind-release-key"
-            | "--bind-release-key-dialog"
+            | "--bind-release-key-stdin"
             | "--forget-release-key"
             | "--bind-cloud-key"
-            | "--bind-cloud-key-dialog"
+            | "--bind-cloud-key-stdin"
             | "--forget-cloud-key"),
         ) => keys::run(mode, &std::env::args().skip(2).collect::<Vec<_>>()).await,
         Some("--install-skill") => {

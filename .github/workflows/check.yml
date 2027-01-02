@@ -40,11 +40,11 @@ jobs:
       - if: runner.os == 'Linux'
         name: Managed PostgreSQL recovery
         run: |
-          sudo apt-get install -y postgresql-16 gnome-keyring dbus-daemon openssl age xvfb xdotool
+          sudo apt-get install -y postgresql-16 gnome-keyring dbus-daemon openssl age
           export PATH="/usr/lib/postgresql/16/bin:$PATH"
           python -m pip install 'psycopg[binary]>=3,<4' pexpect 'playwright>=1.50,<2'
           export CHROMIUM="$(command -v google-chrome)"
-          cargo build --locked -p arch-core -p arch-desktop
+          cargo build --locked -p arch-core
           python scripts/check_storage.py
           python -B scripts/check_gateway.py --backup
           python -B scripts/check_runtime.py

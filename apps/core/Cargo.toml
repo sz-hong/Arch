@@ -16,6 +16,3 @@ dirs = "6"
 getrandom = "0.4"
 rpassword = "7"
 zeroize = "1"
-
-[build-dependencies]
-cc = "1"

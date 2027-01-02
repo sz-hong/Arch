@@ -1,11 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-#[cfg(target_os = "linux")]
-mod ask_key;
 mod studio;
 mod updates;
 use std::{
-    io,
+    io::{self, Write},
     process::{Command, Stdio},
     sync::{
         Arc,
@@ -14,6 +12,7 @@ use std::{
     time::Duration,
 };
 use tokio::sync::Mutex;
+use zeroize::Zeroizing;
 
 /// Returns where the exit code appears if the service stops early.
 fn launch() -> io::Result<Arc<AtomicI32>> {
@@ -94,19 +93,19 @@ async fn core_hello() -> Result<arch_ipc::Hello, &'static str> {
     })
 }
 
-/// Binds or removes one key. Only the target crosses the bridge. The helper shows the
-/// system window and writes directly to the OS credential store.
+/// Stores one key, or removes it when `key` is absent. Write-only: no command returns a key.
 #[tauri::command]
 async fn manage_key(
     window: tauri::WebviewWindow,
-    action: String,
     kind: String,
     target: Vec<String>,
-) -> Result<bool, &'static str> {
+    key: Option<String>,
+) -> Result<(), &'static str> {
+    let key = key.map(Zeroizing::new);
     if window.label() != "main" {
         return Err("invalid_request");
     }
-    let mode = key_mode(&action, &kind, &target).ok_or("invalid_request")?;
+    let mode = key_mode(&kind, &target, key.is_some()).ok_or("invalid_request")?;
     static LOCK: Mutex<()> = Mutex::const_new(());
     let _guard = LOCK.try_lock().map_err(|_| "busy")?;
     tokio::task::spawn_blocking(move || {
@@ -116,49 +115,49 @@ async fn manage_key(
         let mut command = Command::new(helper);
         #[cfg(windows)]
         std::os::windows::process::CommandExt::creation_flags(&mut command, 0x08000000);
-        let result = command
+        let mut child = command
             .arg(mode)
             .args(target)
-            .stdin(Stdio::null())
-            .output()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
             .map_err(|_| "missing_core")?;
-        if !result.status.success() {
-            let reason = String::from_utf8_lossy(&result.stderr);
-            return Err([
-                "invalid_credential",
-                "credential_missing",
-                "vault_unavailable",
-                "window_unavailable",
-            ]
-            .into_iter()
-            .find(|code| reason.contains(code))
-            .unwrap_or("binding_failed"));
+        // The key travels through a private pipe, never in arguments that other programs can
+        // list. Dropping the pipe ends the input. A failed write shows in the exit status.
+        if let (Some(mut pipe), Some(key)) = (child.stdin.take(), key) {
+            let _ = pipe.write_all(key.as_bytes());
         }
-        Ok(result.stdout.starts_with(b"Credential "))
+        let result = child.wait_with_output().map_err(|_| "key_failed")?;
+        if result.status.success() {
+            return Ok(());
+        }
+        let reason = String::from_utf8_lossy(&result.stderr);
+        Err([
+            "invalid_credential",
+            "credential_missing",
+            "vault_unavailable",
+        ]
+        .into_iter()
+        .find(|code| reason.contains(code))
+        .unwrap_or("key_failed"))
     })
     .await
-    .map_err(|_| "binding_failed")?
+    .map_err(|_| "key_failed")?
 }
 
-fn key_mode(action: &str, kind: &str, target: &[String]) -> Option<&'static str> {
+fn key_mode(kind: &str, target: &[String], save: bool) -> Option<&'static str> {
     let (bind, forget, count) = match kind {
-        "model" => ("--bind-key-dialog", "--forget-key", 1),
-        "release" => ("--bind-release-key-dialog", "--forget-release-key", 4),
-        "cloud" => ("--bind-cloud-key-dialog", "--forget-cloud-key", 4),
+        "model" => ("--bind-key-stdin", "--forget-key", 1),
+        "release" => ("--bind-release-key-stdin", "--forget-release-key", 4),
+        "cloud" => ("--bind-cloud-key-stdin", "--forget-cloud-key", 4),
         _ => return None,
     };
     // Core validates the rest of a release or cloud target.
-    if target.len() != count
-        || !studio::uuid(&serde_json::json!(target[0]))
-        || target.iter().any(|v| v.len() > 256 || v.contains('\0'))
-    {
-        return None;
-    }
-    match action {
-        "bind" => Some(bind),
-        "forget" => Some(forget),
-        _ => None,
-    }
+    (target.len() == count
+        && studio::uuid(&serde_json::json!(target[0]))
+        && target.iter().all(|v| v.len() <= 256 && !v.contains('\0')))
+    .then_some(if save { bind } else { forget })
 }
 
 /// Stops Core and its database, then closes Studio. Updates may replace files afterwards.
@@ -204,10 +203,6 @@ async fn stop(dir: &std::path::Path, limit: Duration) -> io::Result<()> {
 }
 
 fn main() {
-    #[cfg(target_os = "linux")]
-    if std::env::args().nth(1).as_deref() == Some("--ask-key") {
-        std::process::exit(ask_key::run(&std::env::args().nth(2).unwrap_or_default()));
-    }
     tauri::Builder::default()
         .manage(studio::Streams::default())
         .invoke_handler(tauri::generate_handler![
@@ -273,19 +268,15 @@ mod tests {
         let one = [id.clone()];
         let four = ["staging", "render", "tea-sample"];
         let four: Vec<_> = [id].into_iter().chain(four.map(str::to_owned)).collect();
-        assert_eq!(key_mode("bind", "model", &one), Some("--bind-key-dialog"));
-        assert_eq!(
-            key_mode("forget", "cloud", &four),
-            Some("--forget-cloud-key")
-        );
-        for (action, kind, target) in [
-            ("bind", "model", &four[..]),
-            ("bind", "release", &one[..]),
-            ("serve", "model", &one[..]),
-            ("bind", "--stop", &one[..]),
-            ("bind", "model", &["--help".to_owned()][..]),
+        assert_eq!(key_mode("model", &one, true), Some("--bind-key-stdin"));
+        assert_eq!(key_mode("cloud", &four, false), Some("--forget-cloud-key"));
+        for (kind, target) in [
+            ("model", &four[..]),
+            ("release", &one[..]),
+            ("--stop", &one[..]),
+            ("model", &["--help".to_owned()][..]),
         ] {
-            assert_eq!(key_mode(action, kind, target), None);
+            assert_eq!(key_mode(kind, target, true), None);
         }
     }
 }

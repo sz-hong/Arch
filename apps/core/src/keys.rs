@@ -1,13 +1,16 @@
-//! Binds provider keys from a system window or a terminal. Keys never reach Studio.
+//! Stores provider keys in the OS vault, from Studio through a private pipe or from a terminal.
 use crate::cluster;
 use arch_adapters::vault;
 use serde_json::json;
-use std::io;
+use std::io::{self, Read};
 use zeroize::Zeroizing;
 
-/// Handles `--bind-KIND`, `--bind-KIND-dialog` and `--forget-KIND`.
+/// Leaves room for the line break that a pasted key may carry.
+const MAX_INPUT: usize = 1100;
+
+/// Handles `--bind-KIND`, `--bind-KIND-stdin` and `--forget-KIND`.
 pub async fn run(mode: &str, args: &[String]) -> io::Result<()> {
-    let (mode, dialog) = match mode.strip_suffix("-dialog") {
+    let (mode, piped) = match mode.strip_suffix("-stdin") {
         Some(mode) => (mode, true),
         None => (mode, false),
     };
@@ -64,10 +67,12 @@ pub async fn run(mode: &str, args: &[String]) -> io::Result<()> {
         println!("Credential removed");
         return Ok(());
     }
-    let key = if dialog {
-        let Some(key) = ask(&target)? else {
-            return Ok(());
-        };
+    let key = if piped {
+        let mut key = Zeroizing::new(String::with_capacity(MAX_INPUT + 1));
+        let mut input = io::stdin().take(MAX_INPUT as u64 + 1);
+        if input.read_to_string(&mut key).is_err() || key.len() > MAX_INPUT {
+            return Err(io::Error::other("invalid_credential"));
+        }
         key
     } else {
         eprintln!("{target}");
@@ -81,112 +86,4 @@ pub async fn run(mode: &str, args: &[String]) -> io::Result<()> {
     vault::store(&account, key.trim()).map_err(io::Error::other)?;
     println!("Credential saved");
     Ok(())
-}
-
-/// The system window on macOS and Windows. Returns `None` when the Owner cancels.
-#[cfg(not(target_os = "linux"))]
-fn ask(target: &str) -> io::Result<Option<Zeroizing<String>>> {
-    use std::ffi::{CString, c_char};
-    unsafe extern "C" {
-        fn arch_prompt_key(destination: *const c_char, buffer: *mut c_char, capacity: usize)
-        -> i32;
-    }
-    let target = if cfg!(windows) {
-        target.replace('\n', "\r\n")
-    } else {
-        target.to_owned()
-    };
-    let label = CString::new(target)?;
-    let mut bytes = Zeroizing::new([0u8; 1025]);
-    // SAFETY: the synchronous system call on the main thread borrows both buffers
-    // only for this call and writes at most the passed capacity.
-    let len = unsafe { arch_prompt_key(label.as_ptr(), bytes.as_mut_ptr().cast(), bytes.len()) };
-    match len {
-        0 => Ok(None),
-        1..=1024 => text(&bytes[..len as usize]).map(Some),
-        _ => Err(io::Error::other("invalid_credential")),
-    }
-}
-
-/// Core has no window toolkit on Linux, so the installed desktop binary shows the
-/// window in its own process and returns the key through a private pipe.
-#[cfg(target_os = "linux")]
-fn ask(target: &str) -> io::Result<Option<Zeroizing<String>>> {
-    use std::io::Read;
-    use std::process::{Command, Stdio};
-    let mut child = Command::new(std::env::current_exe()?.with_file_name("arch-desktop"))
-        .args(["--ask-key", target])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()?;
-    let mut bytes = Zeroizing::new(Vec::with_capacity(1026));
-    let pipe = child.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?;
-    let read = pipe.take(1025).read_to_end(&mut bytes);
-    let status = child.wait()?;
-    read?;
-    if !status.success() {
-        return Err(io::Error::other("window_unavailable"));
-    }
-    match bytes.len() {
-        0 => Ok(None),
-        1..=1024 => text(&bytes).map(Some),
-        _ => Err(io::Error::other("invalid_credential")),
-    }
-}
-
-fn text(bytes: &[u8]) -> io::Result<Zeroizing<String>> {
-    std::str::from_utf8(bytes)
-        .map(|key| Zeroizing::new(key.to_owned()))
-        .map_err(|_| io::Error::other("invalid_credential"))
-}
-
-#[cfg(all(test, windows))]
-mod tests {
-    use super::ask;
-    use std::{ffi::c_void, iter::once, ptr::null, time::Duration};
-
-    #[link(name = "user32")]
-    unsafe extern "system" {
-        fn FindWindowW(class: *const u16, title: *const u16) -> *mut c_void;
-        fn GetDlgItem(window: *mut c_void, id: i32) -> *mut c_void;
-        fn SendMessageW(window: *mut c_void, message: u32, wide: usize, data: isize) -> isize;
-    }
-    fn wide(text: &str) -> Vec<u16> {
-        text.encode_utf16().chain(once(0)).collect()
-    }
-
-    /// Types into the real window from another thread, then presses a button.
-    fn answer(key: &str, button: usize) -> std::io::Result<Option<String>> {
-        let key = wide(key);
-        let typist = std::thread::spawn(move || {
-            let class = wide("ArchKeyPrompt");
-            for _ in 0..200 {
-                std::thread::sleep(Duration::from_millis(50));
-                // SAFETY: the strings outlive each synchronous call.
-                unsafe {
-                    let window = FindWindowW(class.as_ptr(), null());
-                    let field = GetDlgItem(window, 100);
-                    if !window.is_null() && !field.is_null() {
-                        std::thread::sleep(Duration::from_millis(200));
-                        SendMessageW(field, 0x000C, 0, key.as_ptr() as isize); // WM_SETTEXT
-                        SendMessageW(window, 0x0111, button, 0); // WM_COMMAND
-                        return;
-                    }
-                }
-            }
-            panic!("the key window did not open");
-        });
-        let result = ask("模型　sample\nhttps://provider.example/v1/chat/completions");
-        typist.join().unwrap();
-        result.map(|key| key.map(|key| key.to_string()))
-    }
-
-    #[test]
-    fn window_returns_the_typed_key_or_nothing() {
-        let long = "k".repeat(1024);
-        assert_eq!(answer(&long, 1).unwrap().as_deref(), Some(long.as_str()));
-        assert_eq!(answer("typed-then-cancelled", 2).unwrap(), None);
-        assert!(answer("", 1).is_err());
-    }
 }

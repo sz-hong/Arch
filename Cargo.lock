@@ -76,7 +76,6 @@ dependencies = [
  "arch-ipc",
  "arch-protocol",
  "arch-runtime",
- "cc",
  "dirs 6.0.0",
  "getrandom 0.4.4",
  "rpassword",
@@ -91,13 +90,13 @@ version = "0.1.0"
 dependencies = [
  "arch-ipc",
  "arch-protocol",
- "gtk",
  "reqwest",
  "semver",
  "serde_json",
  "tauri",
  "tauri-build",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]

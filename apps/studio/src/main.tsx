@@ -54,7 +54,8 @@ import { Research } from "./Research"
 import { Oversight } from "./Oversight"
 import { Organization } from "./Organization"
 import { Resources } from "./Resources"
-import { Models } from "./Models"
+import { saveKey } from "./Keys"
+import { Models, type ApplyModel } from "./Models"
 import { Connecting, Setup } from "./Setup"
 import { pages as catalog, sectionOf, sections, Visible, type PageName, type SectionTitle } from "./pages"
 import "./style.css"
@@ -433,12 +434,13 @@ function App() {
   const enabled = !!control && !control.paused
   const settings = () => go("settings")
   const guiding = !offline && !!control && !page && (guide ?? !projects.length)
-  const saveModel = (method: string, params: object, done: (id: string) => void) =>
+  const saveModel: ApplyModel = (method, params, done, key) =>
     void perform(async () => {
       const result = await call<{ profile_id: string }>(method, params)
+      const failure = key === undefined ? "" : await saveKey("model", [result.profile_id], key)
       await loadProfiles()
       refresh((n) => n + 1)
-      done(result.profile_id)
+      done(result.profile_id, failure)
     })
   const finishSetup = (name: string, profile: string) =>
     void perform(async () => {

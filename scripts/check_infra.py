@@ -1,6 +1,5 @@
 """Stage 43. Disposable company, synthetic provider responses, no live requests."""
 
-from functools import partial
 import json
 import os
 import time
@@ -10,7 +9,6 @@ import tempfile
 from check_deployment import TARGETS, ROADMAP
 from check_release import save, COSTS
 from check_storage import check
-from key_window import Display
 from navigation import visit
 from synthetic import MODEL
 
@@ -174,7 +172,7 @@ def scenario(r, cli, restart):
     print("Infrastructure isolation, preflight, idempotence, image recovery, provider scope and restart OK")
 
 
-def studio(r, cli, restart, display):
+def studio(r, cli, restart):
     from check_gateway import connect_studio
     from check_studio import run, expect
 
@@ -182,8 +180,6 @@ def studio(r, cli, restart, display):
 
     def exercise(page):
         connect_studio(page, cli)
-        display.connect(page, cli, [(False, "synthetic-cloud-token"), (True, "Return")])
-        page.reload()
         page.set_default_timeout(16000)
         page.set_viewport_size(dict(width=1440, height=980))
         visit(page, "開發工作區")
@@ -218,10 +214,12 @@ def studio(r, cli, restart, display):
         expect(panel.locator(".infraBill")).to_have_count(0)
         panel.locator(".cloudOption").first.click()
         panel.get_by_label("帳戶 ID").fill("tea-example")
-        for action, text in [("綁定或更新金鑰", "已儲存至系統憑證庫"), ("移除金鑰", "已移除"), ("移除金鑰", "沒有已儲存")]:
-            btn(action).click()
-            if action == "移除金鑰":
-                btn("確認移除金鑰").click()
+        panel.get_by_label("平台金鑰").fill("synthetic-cloud-token")
+        btn("儲存金鑰").click()
+        expect(panel).to_contain_text("已儲存。")
+        for text in ["已移除這台電腦上的金鑰", "沒有已儲存的金鑰"]:
+            btn("移除金鑰").click()
+            btn("確認移除金鑰").click()
             expect(panel).to_contain_text(text)
         btn("預覽請求").click()
         expect(btn("送出至雲端")).to_be_disabled()
@@ -242,5 +240,4 @@ if __name__ == "__main__":
         check(Path(home), scenario)
     if "--studio" in sys.argv:
         with tempfile.TemporaryDirectory(prefix="arch43-ui-") as home:
-            with Display() as display:
-                check(Path(home), partial(studio, display=display))
+            check(Path(home), studio)

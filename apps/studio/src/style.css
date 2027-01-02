@@ -1318,7 +1318,8 @@ dialog textarea,
   gap: 12px;
   align-items: center;
 }
-.quitActions {
+.quitActions,
+.keyActions {
   display: flex;
   gap: 10px;
 }
